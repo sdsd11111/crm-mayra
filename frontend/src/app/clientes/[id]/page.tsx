@@ -33,6 +33,7 @@ import {
   Filter,
   MessageSquare,
   ExternalLink,
+  Mail,
   Bot,
   UserCheck,
   ChevronRight,
@@ -488,6 +489,21 @@ function ClientDetailView() {
   // ── Sub-tab de la ficha ───────────────────────────────────────────────────
   const [activeSubTab, setActiveSubTab] = useState<'FICHA' | 'BOVEDA' | 'CONTABILIDAD' | 'CHAT'>('FICHA');
 
+  // ── Estado Devolución IVA 3ra Edad ──────────────────────────────────────
+  const [devIvaRecords, setDevIvaRecords] = useState<any[]>([]);
+  const [loadingDevIva, setLoadingDevIva] = useState(false);
+  const [isDevIvaModalOpen, setIsDevIvaModalOpen] = useState(false);
+  const [devIvaYear, setDevIvaYear] = useState(new Date().getFullYear());
+  const [devIvaMonth, setDevIvaMonth] = useState(new Date().getMonth() + 1);
+  const [devIvaAmount, setDevIvaAmount] = useState('');
+  const [submittingDevIva, setSubmittingDevIva] = useState(false);
+  const [devIvaError, setDevIvaError] = useState<string | null>(null);
+  const [devIvaCommMode, setDevIvaCommMode] = useState<'PERCENT' | 'FIXED'>('PERCENT');
+  const [devIvaCommPct, setDevIvaCommPct] = useState('10');
+  const [devIvaCommFixed, setDevIvaCommFixed] = useState('');
+
+
+
   // ── Estado Chat ───────────────────────────────────────────────────────────
   const [chatTickets, setChatTickets] = useState<ChatTicketItem[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
@@ -510,6 +526,7 @@ function ClientDetailView() {
   // ── Formulario Tab 1: Titular (Owner) ────────────────────────────────────
   const [ownerName, setOwnerName] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPin, setOwnerPin] = useState('');
   const [ownerIsVip, setOwnerIsVip] = useState(false);
   const [ownerConsent, setOwnerConsent] = useState(false);
@@ -601,6 +618,14 @@ function ClientDetailView() {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  // Modal Enviar Documento por Correo Oficial
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [selectedDocForEmail, setSelectedDocForEmail] = useState<any | null>(null);
+  const [emailRecipient, setEmailRecipient] = useState('');
+  const [emailNotes, setEmailNotes] = useState('');
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<{ success?: boolean; message?: string } | null>(null);
+
   // Modal Registrar Abono
   const [isAbonoModalOpen, setIsAbonoModalOpen] = useState(false);
   const [abonoMonto, setAbonoMonto] = useState('');
@@ -631,6 +656,7 @@ function ClientDetailView() {
   const [taxpayerDetailModalOpen, setTaxpayerDetailModalOpen] = useState(false);
   const [selectedTaxpayerDetail, setSelectedTaxpayerDetail] = useState<TaxpayerItem | null>(null);
   const [cobrosModalOpen, setCobrosModalOpen] = useState(false);
+  const [expandedServiceKey, setExpandedServiceKey] = useState<string | null>(null);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Helpers de copia
@@ -757,6 +783,25 @@ function ClientDetailView() {
 
   const activeTaxpayer = client?.taxpayers.find(t => t.id === activeTaxpayerId) ?? client?.taxpayers[0] ?? null;
 
+  const fetchDevIvaRecords = useCallback(async (taxpayerId?: number) => {
+    const targetId = taxpayerId || activeTaxpayer?.id;
+    if (!targetId || !token) return;
+    try {
+      setLoadingDevIva(true);
+      const res = await fetch(`/api/ledger/dev-iva/${targetId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (json.success) {
+        setDevIvaRecords(json.data || []);
+      }
+    } catch (err) {
+      console.error('Error cargando devoluciones IVA:', err);
+    } finally {
+      setLoadingDevIva(false);
+    }
+  }, [activeTaxpayer?.id, token]);
+
   // ─────────────────────────────────────────────────────────────────────────
   // Abrir modal de edición
   // ─────────────────────────────────────────────────────────────────────────
@@ -829,6 +874,7 @@ function ClientDetailView() {
     // Prellenar Tab 1 (Owner)
     setOwnerName(client.fullName);
     setOwnerPhone(client.whatsappPhone);
+    setOwnerEmail(client.email || '');
     setOwnerPin(client.securityPin);
     setOwnerIsVip(client.isVip);
     setOwnerConsent(client.dataConsentSigned);
@@ -872,6 +918,7 @@ function ClientDetailView() {
           body: JSON.stringify({
             fullName: ownerName,
             whatsappPhone: ownerPhone,
+            email: ownerEmail || null,
             securityPin: ownerPin,
             isVip: ownerIsVip,
             dataConsentSigned: ownerConsent,
@@ -1268,7 +1315,7 @@ function ClientDetailView() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:pl-64 overflow-x-hidden max-w-full">
+    <div className="min-h-screen bg-slate-50 flex flex-col pb-24 md:pb-12 md:pl-64 overflow-x-hidden max-w-full">
       <Navbar />
 
       {/* Toast de copia */}
@@ -1321,13 +1368,32 @@ function ClientDetailView() {
             </div>
 
             {/* Acciones */}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => handleOpenEditModal('OWNER')}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#166BA3] text-white text-sm font-semibold rounded-lg hover:bg-[#125989] transition-colors shadow-sm"
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-[#166BA3] text-white text-xs font-semibold rounded-lg hover:bg-[#125989] transition-colors shadow-xs"
               >
                 <Edit2 className="w-3.5 h-3.5" /> Editar Todo
               </button>
+              <button
+                onClick={() => handleOpenEditModal('NEW_TAXPAYER')}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" /> Razón Social
+              </button>
+              <button
+                onClick={() => {
+                  setUploadError(null);
+                  setUploadFile(null);
+                  setUploadTitle('');
+                  setUploadTaxpayerId(activeTaxpayer?.id ? String(activeTaxpayer.id) : '');
+                  setIsUploadModalOpen(true);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" /> Subir Documento
+              </button>
+
             </div>
           </div>
 
@@ -1348,12 +1414,7 @@ function ClientDetailView() {
                     {t.razonSocial}
                   </button>
                 ))}
-                <button
-                  onClick={() => handleOpenEditModal('NEW_TAXPAYER')}
-                  className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all flex items-center gap-1 border border-dashed border-slate-300"
-                >
-                  <Plus className="w-3 h-3" /> RUC
-                </button>
+
               </div>
             </div>
           )}
@@ -1825,14 +1886,55 @@ function ClientDetailView() {
                             {new Date(doc.createdAt).toLocaleDateString('es-EC')}
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <a
-                              href={doc.bunnyUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#166BA3] text-white text-xs font-semibold rounded-lg hover:bg-[#125989] transition-colors"
-                            >
-                              <Download className="w-3 h-3" /> Descargar
-                            </a>
+                            <div className="inline-flex items-center gap-1.5 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDocForEmail(doc);
+                                  setEmailRecipient(doc.taxpayer?.email || client.email || '');
+                                  setEmailNotes('');
+                                  setEmailStatus(null);
+                                  setIsEmailModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors border border-slate-200"
+                                title="Enviar por correo electrónico institucional"
+                              >
+                                <Mail className="w-3 h-3 text-[#166BA3]" /> Correo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!client.whatsappPhone || client.whatsappPhone.startsWith('PENDING_')) {
+                                    alert('Este cliente no tiene número de WhatsApp registrado.');
+                                    return;
+                                  }
+                                  try {
+                                    const res = await fetch(`/api/documents/${doc.id}/send-whatsapp`, {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                      body: JSON.stringify({ phone: client.whatsappPhone }),
+                                    });
+                                    const json = await res.json();
+                                    if (!res.ok || !json.success) throw new Error(json.message || 'Error al enviar.');
+                                    alert(`✅ Documento enviado por WhatsApp a ${client.fullName}`);
+                                  } catch (err: any) {
+                                    alert(err.message || 'Error al enviar por WhatsApp.');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-semibold rounded-lg transition-colors"
+                                title="Enviar documento por WhatsApp al cliente"
+                              >
+                                <Send className="w-3 h-3" /> WhatsApp
+                              </button>
+                              <a
+                                href={doc.bunnyUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#166BA3] text-white text-xs font-semibold rounded-lg hover:bg-[#125989] transition-colors"
+                              >
+                                <Download className="w-3 h-3" /> Descargar
+                              </a>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1886,6 +1988,46 @@ function ClientDetailView() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 text-white text-xs md:text-sm font-semibold rounded-lg hover:bg-slate-900 transition-colors shadow-sm"
                 >
                   <Plus className="w-4 h-4" /> Agregar Cargo
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`/api/ledger/send-statement/${client.id}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                        body: JSON.stringify({ channel: 'EMAIL' }),
+                      });
+                      const data = await res.json();
+                      alert(data.message || (data.success ? 'Estado de cuenta enviado por correo.' : 'Error al enviar.'));
+                    } catch (err: any) {
+                      alert(err.message || 'Error al enviar por correo.');
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-[#166BA3] text-white text-xs md:text-sm font-semibold rounded-lg hover:bg-[#125989] transition-colors shadow-sm"
+                  title="Enviar Estado de Cuenta PDF por Correo"
+                >
+                  <Mail className="w-4 h-4" /> Enviar Correo
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`/api/ledger/send-statement/${client.id}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                        body: JSON.stringify({ channel: 'WHATSAPP' }),
+                      });
+                      const data = await res.json();
+                      alert(data.message || (data.success ? 'Estado de cuenta enviado por WhatsApp.' : 'Error al enviar.'));
+                    } catch (err: any) {
+                      alert(err.message || 'Error al enviar por WhatsApp.');
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-[#25D366] text-white text-xs md:text-sm font-semibold rounded-lg hover:bg-[#1fb858] transition-colors shadow-sm"
+                  title="Enviar Estado de Cuenta PDF por WhatsApp"
+                >
+                  <Send className="w-4 h-4" /> Enviar WhatsApp
                 </button>
                 <div className="flex items-center gap-3">
                   <div className="text-right bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-1.5">
@@ -2030,9 +2172,111 @@ function ClientDetailView() {
                 </div>
               );
             })()}
+            {/* ── SECCIÓN: DEVOLUCIÓN DE IVA 3RA EDAD (MES | MONTO | COMISIÓN MAYRA) ── */}
+            <div className="mt-4 pt-5 border-t border-slate-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 className="text-sm font-bold text-[#1E2A3C] flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    Devolución de IVA 3ra Edad
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Registro mensual (Mes, Monto solicitado al SRI y Comisión Mayra por % o valor fijo).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDevIvaError(null);
+                    setDevIvaAmount('');
+                    setDevIvaYear(new Date().getFullYear());
+                    setDevIvaMonth(new Date().getMonth() + 1);
+                    setDevIvaCommMode('PERCENT');
+                    setDevIvaCommPct(String(activeTaxpayer?.devIvaPercent || 10));
+                    setDevIvaCommFixed('');
+                    setIsDevIvaModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg transition-colors shadow-xs self-start sm:self-auto"
+                >
+                  <Plus className="w-4 h-4" /> Registrar Dev. IVA
+                </button>
+              </div>
+
+              {loadingDevIva ? (
+                <div className="py-6 flex items-center justify-center text-slate-400 gap-2 text-xs">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#166BA3]" /> Cargando devoluciones...
+                </div>
+              ) : devIvaRecords.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                  No hay devoluciones de IVA registradas para esta razón social.
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl shadow-xs max-w-2xl">
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase text-[11px]">
+                      <tr>
+                        <th className="py-2.5 px-4">MES</th>
+                        <th className="py-2.5 px-4 text-right">MONTO</th>
+                        <th className="py-2.5 px-4 text-right">COMISIÓN MAYRA</th>
+                        <th className="py-2.5 px-4 text-right">ACCIÓN</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {devIvaRecords.map((r) => {
+                        const shortMonths = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+                        const label = `${shortMonths[r.periodMonth] || r.periodMonth}-${String(r.periodYear).slice(-2)}`;
+                        return (
+                          <tr key={r.id} className="hover:bg-slate-50/80">
+                            <td className="py-2.5 px-4 font-semibold text-slate-800">{label}</td>
+                            <td className="py-2.5 px-4 text-right font-mono">${Number(r.requestedAmount).toFixed(2)}</td>
+                            <td className="py-2.5 px-4 text-right font-mono font-semibold text-emerald-700">
+                              ${Number(r.commissionTotal || 0).toFixed(2)}
+                              <span className="text-[10px] text-slate-400 ml-1">({Number(r.commissionPct || 0)}%)</span>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!confirm(`¿Anular devolución ${label}? Se extornará el cargo de cuenta corriente.`)) return;
+                                  const delRes = await fetch(`/api/ledger/dev-iva/${r.id}`, {
+                                    method: 'DELETE',
+                                    headers: { Authorization: `Bearer ${token}` },
+                                  });
+                                  const delJson = await delRes.json();
+                                  if (delJson.success) {
+                                    fetchDevIvaRecords();
+                                    fetchClient();
+                                  } else {
+                                    alert(delJson.message || 'Error al anular.');
+                                  }
+                                }}
+                                className="text-red-500 hover:text-red-700 font-semibold text-[11px] hover:underline"
+                              >
+                                Anular
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="bg-[#5B9BD5]/15 border-t-2 border-[#5B9BD5]/40 font-bold text-slate-900">
+                      <tr>
+                        <td className="py-2.5 px-4">TOTAL</td>
+                        <td className="py-2.5 px-4 text-right font-mono">
+                          ${devIvaRecords.reduce((acc, r) => acc + Number(r.requestedAmount || 0), 0).toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono text-emerald-800">
+                          ${devIvaRecords.reduce((acc, r) => acc + Number(r.commissionTotal || 0), 0).toFixed(2)}
+                        </td>
+                        <td />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
-
         {/* ── SUB-TAB: CHAT DE WHATSAPP CON EL CLIENTE ── */}
         {activeSubTab === 'CHAT' && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col flex-1 min-h-[550px]">
@@ -2432,6 +2676,11 @@ function ClientDetailView() {
                               className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
                           </div>
                           <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">Correo Electrónico (Titular)</label>
+                            <input type="email" value={ownerEmail} onChange={e => setOwnerEmail(e.target.value)} placeholder="cliente@ejemplo.com"
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
+                          </div>
+                          <div>
                             <label className="block text-xs font-semibold text-slate-600 mb-1">PIN de Seguridad (4 dígitos)</label>
                             <input type="text" maxLength={4} value={ownerPin} onChange={e => setOwnerPin(e.target.value)}
                               className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
@@ -2652,18 +2901,75 @@ function ClientDetailView() {
                                 </div>
                                 {services.length > 0 ? (
                                   <div className="divide-y divide-slate-100">
-                                    {services.map((sv, i) => (
-                                      <div key={i} className="flex items-center justify-between px-4 py-2 text-xs">
-                                        <div className="flex items-center gap-2">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                          <span className="text-slate-700 font-medium">{sv.concepto}</span>
-                                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                                            {sv.freq || 'MENSUAL'}
-                                          </span>
+                                    {services.map((sv, i) => {
+                                      const svcKey = `card-${tp.id}-${i}`;
+                                      const isExpanded = expandedServiceKey === svcKey;
+                                      const svUpper = (sv.concepto || '').trim().toUpperCase();
+                                      const matchingCharges = (client.ledgerEntries || []).filter((e: any) => {
+                                        const isCharge = e.entryType === 'CARGO_AUTOMATICO' || e.entryType === 'CARGO_MANUAL' || e.entryType === 'CARGO_COMISION_DEV';
+                                        if (!isCharge) return false;
+                                        if (e.taxpayerId && e.taxpayerId !== tp.id) return false;
+                                        const cUpper = (e.concept || '').trim().toUpperCase();
+                                        return cUpper === svUpper || cUpper.startsWith(svUpper + ' (') || cUpper.startsWith(svUpper + ' -') || cUpper.startsWith(svUpper + ' ·');
+                                      });
+                                      const totalCharged = matchingCharges.reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
+
+                                      return (
+                                        <div key={i} className="transition-colors">
+                                          <button
+                                            type="button"
+                                            onClick={() => setExpandedServiceKey(isExpanded ? null : svcKey)}
+                                            className="w-full flex items-center justify-between px-4 py-2.5 text-xs hover:bg-slate-50/90 text-left"
+                                          >
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                              <span className="text-slate-700 font-medium">{sv.concepto}</span>
+                                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                                {sv.freq || 'MENSUAL'}
+                                              </span>
+                                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-[#166BA3] border border-blue-100">
+                                                {matchingCharges.length} {matchingCharges.length === 1 ? 'cobro' : 'cobros'}
+                                              </span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                              <span className="font-bold font-mono text-slate-800">{formatMoney(sv.monto)}</span>
+                                              <ChevronRight className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                                            </div>
+                                          </button>
+
+                                          {isExpanded && (
+                                            <div className="bg-slate-50/80 px-5 py-2.5 border-t border-slate-100 text-[11px] space-y-1.5">
+                                              <div className="flex items-center justify-between text-slate-500 font-semibold pb-1 border-b border-slate-200/70">
+                                                <span>Historial de cobros ({matchingCharges.length} {matchingCharges.length === 1 ? 'vez' : 'veces'})</span>
+                                                <span className="font-mono text-slate-700">Acumulado: {formatMoney(totalCharged)}</span>
+                                              </div>
+                                              {matchingCharges.length === 0 ? (
+                                                <p className="text-slate-400 italic py-1">Aún no se han generado cargos registrados para este servicio.</p>
+                                              ) : (
+                                                <div className="space-y-1 max-h-40 overflow-y-auto">
+                                                  {matchingCharges.map((ch: any, idx: number) => (
+                                                    <div key={ch.id || idx} className="flex items-center justify-between text-slate-600 py-0.5">
+                                                      <div className="flex items-center gap-2 truncate pr-2">
+                                                        <span className="text-slate-400 font-mono text-[10px]">
+                                                          {new Date(ch.entryDate).toLocaleDateString('es-EC')}
+                                                        </span>
+                                                        {ch.periodText && (
+                                                          <span className="px-1.5 py-0.2 bg-white border border-slate-200 rounded text-[10px] font-mono text-slate-600">
+                                                            {ch.periodText}
+                                                          </span>
+                                                        )}
+                                                        <span className="truncate">{ch.concept}</span>
+                                                      </div>
+                                                      <span className="font-mono font-semibold text-slate-800 shrink-0">{formatMoney(ch.amount)}</span>
+                                                    </div>
+                                                  ))}
+                                                </div>
+                                              )}
+                                            </div>
+                                          )}
                                         </div>
-                                        <span className="font-bold font-mono text-slate-800">{formatMoney(sv.monto)}</span>
-                                      </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 ) : (
                                   <div className="px-4 py-3 text-xs text-slate-400 italic flex items-center justify-between">
@@ -2787,6 +3093,138 @@ function ClientDetailView() {
       {/* ════════════════════════════════════════════════════════════════════
           MODAL — SUBIR DOCUMENTO A BÓVEDA DIGITAL
       ════════════════════════════════════════════════════════════════════ */}
+      {/* ══════════════════════════════════════════════════════════════
+          MODAL — ENVIAR DOCUMENTO POR CORREO OFICIAL
+      ══════════════════════════════════════════════════════════════ */}
+      {isEmailModalOpen && selectedDocForEmail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={e => { if (e.target === e.currentTarget && !sendingEmail) setIsEmailModalOpen(false); }}
+        >
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#0f172a] text-white">
+              <div className="flex items-center gap-2.5">
+                <Mail className="w-5 h-5 text-blue-300" />
+                <h3 className="font-bold text-base">Enviar Documento por Correo</h3>
+              </div>
+              <button
+                disabled={sendingEmail}
+                onClick={() => setIsEmailModalOpen(false)}
+                className="p-1 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
+                <div className="font-semibold text-slate-800">📄 {selectedDocForEmail.title}</div>
+                <div className="text-slate-500">
+                  Contribuyente: {selectedDocForEmail.taxpayer?.razonSocial || client.fullName}
+                </div>
+                <div className="text-[11px] text-blue-700 font-mono">
+                  Remitente: Ing. Mayra Castillo &lt;email@ingmayracastillo.com&gt;
+                </div>
+              </div>
+
+              {emailStatus && (
+                <div className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
+                  emailStatus.success ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200'
+                }`}>
+                  {emailStatus.success ? <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" /> : <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />}
+                  <span>{emailStatus.message}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Correo Electrónico de Destino *
+                </label>
+                <input
+                  type="email"
+                  value={emailRecipient}
+                  onChange={e => setEmailRecipient(e.target.value)}
+                  placeholder="ejemplo@cliente.com"
+                  required
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                />
+                <span className="text-[11px] text-slate-400 mt-0.5 block">
+                  Puedes editarlo antes de enviar si el cliente desea recibirlo en otra dirección.
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Mensaje o Nota Adicional (Opcional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={emailNotes}
+                  onChange={e => setEmailNotes(e.target.value)}
+                  placeholder="Ej: Adjunto declaración correspondiente al mes de octubre..."
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={sendingEmail}
+                  onClick={() => setIsEmailModalOpen(false)}
+                  className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingEmail || !emailRecipient.trim()}
+                  onClick={async () => {
+                    try {
+                      setSendingEmail(true);
+                      setEmailStatus(null);
+                      const res = await fetch(`/api/documents/${selectedDocForEmail.id}/send-email`, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({
+                          recipientEmail: emailRecipient.trim(),
+                          customNotes: emailNotes.trim() || undefined,
+                        }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok || !json.success) {
+                        throw new Error(json.message || 'Error al enviar correo.');
+                      }
+                      setEmailStatus({ success: true, message: `Correo oficial enviado exitosamente a ${emailRecipient}` });
+                      setTimeout(() => {
+                        setIsEmailModalOpen(false);
+                      }, 2500);
+                    } catch (err: any) {
+                      setEmailStatus({ success: false, message: err.message || 'Fallo de envío.' });
+                    } finally {
+                      setSendingEmail(false);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-5 py-2 bg-[#166BA3] hover:bg-[#125989] text-white text-xs font-bold rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {sendingEmail ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Enviando...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" /> Enviar Correo Oficial
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isUploadModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
@@ -3513,35 +3951,106 @@ function ClientDetailView() {
 
                       <div className="p-3">
                         {servicesList.length > 0 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                            {servicesList.map((svc, sIdx) => (
-                              <div key={sIdx} className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
-                                <div>
-                                  <p className="text-xs font-semibold text-slate-700 truncate" title={svc.concepto}>
-                                    {svc.concepto || 'Servicio'}
-                                  </p>
-                                  {svc.freq && (
-                                    <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                                      {svc.freq}
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-sm font-bold font-mono text-[#166BA3] mt-2">
-                                  {formatMoney(Number(svc.monto))}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                            <span>Honorario Base ({tp.autoBillFreq || 'MENSUAL'})</span>
-                            <span className="font-mono font-bold text-sm text-[#166BA3]">{formatMoney(tp.autoBillAmount)}</span>
-                          </div>
-                        )}
+                            <div className="space-y-2">
+                              {servicesList.map((svc, sIdx) => {
+                                const modalKey = `modal-${tp.id}-${sIdx}`;
+                                const isExpanded = expandedServiceKey === modalKey;
+                                const svUpper = (svc.concepto || '').trim().toUpperCase();
+                                const matchingCharges = (client.ledgerEntries || []).filter((e: any) => {
+                                  const isCharge = e.entryType === 'CARGO_AUTOMATICO' || e.entryType === 'CARGO_MANUAL' || e.entryType === 'CARGO_COMISION_DEV';
+                                  if (!isCharge) return false;
+                                  if (e.taxpayerId && e.taxpayerId !== tp.id) return false;
+                                  const cUpper = (e.concept || '').trim().toUpperCase();
+                                  return cUpper === svUpper || cUpper.startsWith(svUpper + ' (') || cUpper.startsWith(svUpper + ' -') || cUpper.startsWith(svUpper + ' ·');
+                                });
+                                const totalCharged = matchingCharges.reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
+
+                                return (
+                                  <div key={sIdx} className="bg-slate-50 border border-slate-200 rounded-lg overflow-hidden">
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedServiceKey(isExpanded ? null : modalKey)}
+                                      className="w-full p-2.5 flex items-center justify-between hover:bg-slate-100/70 transition-colors text-left"
+                                    >
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-xs font-semibold text-slate-700">{svc.concepto || 'Servicio'}</span>
+                                        {svc.freq && (
+                                          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                                            {svc.freq}
+                                          </span>
+                                        )}
+                                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-[#166BA3] border border-blue-100">
+                                          {matchingCharges.length} {matchingCharges.length === 1 ? 'vez' : 'veces'}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-sm font-bold font-mono text-[#166BA3]">
+                                          {formatMoney(Number(svc.monto))}
+                                        </span>
+                                        <span
+                                          role="button"
+                                          tabIndex={0}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setCobrosModalOpen(false);
+                                            setCargoError(null);
+                                            setCargoTaxpayerId(String(tp.id));
+                                            setCargoConcepto(svc.concepto || 'Servicio');
+                                            setCargoMonto(String(Number(svc.monto || 0)));
+                                            const now = new Date();
+                                            setCargoPeriodo(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+                                            setIsCargoModalOpen(true);
+                                          }}
+                                          className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                                          title="Registrar +1 cobro de este servicio"
+                                        >
+                                          +1
+                                        </span>
+                                        <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                                      </div>
+                                    </button>
+
+                                    {isExpanded && (
+                                      <div className="bg-white px-3.5 py-2.5 border-t border-slate-200 text-[11px] space-y-1.5">
+                                        <div className="flex items-center justify-between text-slate-500 font-semibold pb-1 border-b border-slate-100">
+                                          <span>Detalle de cobros ({matchingCharges.length} {matchingCharges.length === 1 ? 'vez' : 'veces'})</span>
+                                          <span className="font-mono text-slate-800">Total cobrado: {formatMoney(totalCharged)}</span>
+                                        </div>
+                                        {matchingCharges.length === 0 ? (
+                                          <p className="text-slate-400 italic py-1">Aún no se han registrado cargos para este servicio.</p>
+                                        ) : (
+                                          <div className="space-y-1 max-h-40 overflow-y-auto">
+                                            {matchingCharges.map((ch: any, idx: number) => (
+                                              <div key={ch.id || idx} className="flex items-center justify-between text-slate-600 py-0.5">
+                                                <div className="flex items-center gap-2 truncate pr-2">
+                                                  <span className="text-slate-400 font-mono text-[10px]">
+                                                    {new Date(ch.entryDate).toLocaleDateString('es-EC')}
+                                                  </span>
+                                                  {ch.periodText && (
+                                                    <span className="px-1.5 py-0.2 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600">
+                                                      {ch.periodText}
+                                                    </span>
+                                                  )}
+                                                  <span className="truncate">{ch.concept}</span>
+                                                </div>
+                                                <span className="font-mono font-semibold text-slate-800 shrink-0">{formatMoney(ch.amount)}</span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-400 italic">Sin servicios configurados</p>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
             </div>
 

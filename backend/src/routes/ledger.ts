@@ -3,6 +3,9 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { PdfService } from '../services/PdfService';
+import { EmailService } from '../services/EmailService';
+import { EvolutionApiService } from '../services/EvolutionApiService';
+import { BunnyStorageService } from '../services/BunnyStorageService';
 import { BillingCron } from '../services/BillingCron';
 import { calculateClientBalance } from '../utils/balanceUtils';
 import { EntryType, BankAccount } from '@prisma/client';
@@ -125,14 +128,31 @@ router.post(
         nextChargeDate = base;
       }
 
+      const parsedTaxpayerId = taxpayerId ? parseInt(taxpayerId, 10) : null;
+      let finalPeriodText = periodText ? String(periodText).trim() : null;
+
+      // Evitar colisión P2002 en LedgerEntry_taxpayerId_periodText_entryType_key cuando se cobran varios servicios distintos en el mismo período
+      if (parsedTaxpayerId && finalPeriodText) {
+        const existingSamePeriod = await prisma.ledgerEntry.findFirst({
+          where: {
+            taxpayerId: parsedTaxpayerId,
+            periodText: finalPeriodText,
+            entryType: EntryType.CARGO_MANUAL,
+          },
+        });
+        if (existingSamePeriod) {
+          finalPeriodText = `${finalPeriodText} · ${concept.trim().slice(0, 24)} (${Date.now().toString().slice(-4)})`;
+        }
+      }
+
       const entry = await prisma.ledgerEntry.create({
         data: {
           clientOwnerId: parseInt(clientOwnerId, 10),
-          taxpayerId: taxpayerId ? parseInt(taxpayerId, 10) : null,
+          taxpayerId: parsedTaxpayerId,
           entryType: EntryType.CARGO_MANUAL,
           concept: concept.trim(),
           amount: numAmount,
-          periodText: periodText || null,
+          periodText: finalPeriodText,
           bankAccount: BankAccount.NO_APLICA,
           createdById: req.user!.id,
           recurringFreq: freq,
@@ -226,7 +246,14 @@ router.post(
  */
 router.post('/dev-iva', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { taxpayerId, periodYear, periodMonth, requestedAmount } = req.body;
+    const {
+      taxpayerId,
+      periodYear,
+      periodMonth,
+      requestedAmount,
+      customCommissionPct,
+      customCommissionAmount,
+    } = req.body;
 
     if (!taxpayerId || !periodYear || !periodMonth || requestedAmount === undefined) {
       res.status(400).json({
@@ -242,8 +269,12 @@ router.post('/dev-iva', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const parsedTaxpayerId = parseInt(taxpayerId, 10);
+    const parsedYear = parseInt(periodYear, 10);
+    const parsedMonth = parseInt(periodMonth, 10);
+
     const taxpayer = await prisma.taxpayer.findUnique({
-      where: { id: parseInt(taxpayerId, 10) },
+      where: { id: parsedTaxpayerId },
       include: { clientOwner: true },
     });
 
@@ -252,36 +283,66 @@ router.post('/dev-iva', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const commissionPct = Number(taxpayer.devIvaPercent || 10.0);
-    const commissionTotal = Number(((numRequested * commissionPct) / 100).toFixed(2));
-
-    // Guardar registro histórico
-    const record = await prisma.devIvaRecord.create({
-      data: {
-        taxpayerId: taxpayer.id,
-        periodYear: parseInt(periodYear, 10),
-        periodMonth: parseInt(periodMonth, 10),
-        requestedAmount: numRequested,
-        commissionPct,
-        commissionTotal,
+    // Validar duplicado exacto para el mismo contribuyente y período
+    const existingRecord = await prisma.devIvaRecord.findFirst({
+      where: {
+        taxpayerId: parsedTaxpayerId,
+        periodYear: parsedYear,
+        periodMonth: parsedMonth,
       },
     });
 
-    // Cargar automáticamente a la bolsa de deuda del cliente
-    await prisma.ledgerEntry.create({
-      data: {
-        clientOwnerId: taxpayer.clientOwnerId,
-        taxpayerId: taxpayer.id,
-        entryType: EntryType.CARGO_COMISION_DEV,
-        concept: `Comisión Dev. IVA ${periodMonth}/${periodYear} - ${taxpayer.razonSocial}`,
-        periodText: `${periodYear}-${String(periodMonth).padStart(2, '0')}`,
-        amount: commissionTotal,
-        bankAccount: BankAccount.NO_APLICA,
-        createdById: req.user!.id,
-      },
-    });
+    if (existingRecord) {
+      res.status(409).json({
+        success: false,
+        message: `Ya existe una solicitud de devolución de IVA registrada para el período ${parsedMonth}/${parsedYear}.`,
+      });
+      return;
+    }
 
     const isAssistant = req.user?.role === 'ASISTENTE';
+    let commissionPct = Number(taxpayer.devIvaPercent || 10.0);
+    let commissionTotal = Number(((numRequested * commissionPct) / 100).toFixed(2));
+
+    if (!isAssistant) {
+      if (customCommissionAmount !== undefined && customCommissionAmount !== null && !isNaN(Number(customCommissionAmount)) && Number(customCommissionAmount) >= 0) {
+        commissionTotal = Number(Number(customCommissionAmount).toFixed(2));
+        commissionPct = numRequested > 0 ? Number(((commissionTotal / numRequested) * 100).toFixed(2)) : 0;
+      } else if (customCommissionPct !== undefined && customCommissionPct !== null && !isNaN(Number(customCommissionPct)) && Number(customCommissionPct) >= 0) {
+        commissionPct = Number(customCommissionPct);
+        commissionTotal = Number(((numRequested * commissionPct) / 100).toFixed(2));
+      }
+    }
+    const periodText = `${parsedYear}-${String(parsedMonth).padStart(2, '0')}`;
+
+    // Ejecutar en transacción atómica: DevIvaRecord + LedgerEntry (CARGO_COMISION_DEV)
+    const { record } = await prisma.$transaction(async (tx) => {
+      const newRec = await tx.devIvaRecord.create({
+        data: {
+          taxpayerId: taxpayer.id,
+          periodYear: parsedYear,
+          periodMonth: parsedMonth,
+          requestedAmount: numRequested,
+          commissionPct,
+          commissionTotal,
+        },
+      });
+
+      await tx.ledgerEntry.create({
+        data: {
+          clientOwnerId: taxpayer.clientOwnerId,
+          taxpayerId: taxpayer.id,
+          entryType: EntryType.CARGO_COMISION_DEV,
+          concept: `Comisión Dev. IVA ${parsedMonth}/${parsedYear} - ${taxpayer.razonSocial}`,
+          periodText,
+          amount: commissionTotal,
+          bankAccount: BankAccount.NO_APLICA,
+          createdById: req.user!.id,
+        },
+      });
+
+      return { record: newRec };
+    });
 
     res.status(201).json({
       success: true,
@@ -297,11 +358,121 @@ router.post('/dev-iva', async (req: Request, res: Response): Promise<void> => {
           }
         : record,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error al procesar devolución de IVA:', error);
-    res.status(500).json({ success: false, message: 'Error interno al procesar la devolución de IVA.' });
+    res.status(500).json({ success: false, message: error.message || 'Error interno al procesar la devolución de IVA.' });
   }
 });
+
+/**
+ * GET /api/ledger/dev-iva/:taxpayerId
+ * Lista el historial de devoluciones de IVA de un contribuyente.
+ * Sanitizado por rol (Modo Ciego para ASISTENTE).
+ */
+router.get('/dev-iva/:taxpayerId', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const taxpayerId = parseInt(req.params.taxpayerId as string, 10);
+    if (isNaN(taxpayerId)) {
+      res.status(400).json({ success: false, message: 'ID de contribuyente inválido.' });
+      return;
+    }
+
+    const isAssistant = req.user?.role === 'ASISTENTE';
+
+    const records = await prisma.devIvaRecord.findMany({
+      where: { taxpayerId },
+      orderBy: [
+        { periodYear: 'desc' },
+        { periodMonth: 'desc' },
+        { createdAt: 'desc' },
+      ],
+    });
+
+    const sanitized = records.map((r) => {
+      if (isAssistant) {
+        return {
+          id: r.id,
+          taxpayerId: r.taxpayerId,
+          periodYear: r.periodYear,
+          periodMonth: r.periodMonth,
+          requestedAmount: Number(r.requestedAmount),
+          status: 'REGISTRADO_SRI',
+          createdAt: r.createdAt,
+        };
+      }
+      return {
+        id: r.id,
+        taxpayerId: r.taxpayerId,
+        periodYear: r.periodYear,
+        periodMonth: r.periodMonth,
+        requestedAmount: Number(r.requestedAmount),
+        commissionPct: Number(r.commissionPct),
+        commissionTotal: Number(r.commissionTotal),
+        createdAt: r.createdAt,
+      };
+    });
+
+    res.json({
+      success: true,
+      count: sanitized.length,
+      data: sanitized,
+    });
+  } catch (error: any) {
+    console.error('Error al listar devoluciones de IVA:', error);
+    res.status(500).json({ success: false, message: 'Error al consultar historial de devoluciones.' });
+  }
+});
+
+/**
+ * DELETE /api/ledger/dev-iva/:id
+ * Anula un trámite de devolución de IVA y extorna el cargo de cuenta corriente.
+ * Solo ADMIN_MAYRA.
+ */
+router.delete(
+  '/dev-iva/:id',
+  requireRole(['ADMIN_MAYRA']),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'ID inválido.' });
+        return;
+      }
+
+      const record = await prisma.devIvaRecord.findUnique({
+        where: { id },
+        include: { taxpayer: true },
+      });
+
+      if (!record) {
+        res.status(404).json({ success: false, message: 'Registro de devolución no encontrado.' });
+        return;
+      }
+
+      const periodText = `${record.periodYear}-${String(record.periodMonth).padStart(2, '0')}`;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.devIvaRecord.delete({ where: { id } });
+
+        await tx.ledgerEntry.deleteMany({
+          where: {
+            taxpayerId: record.taxpayerId,
+            periodText,
+            entryType: EntryType.CARGO_COMISION_DEV,
+          },
+        });
+      });
+
+      res.json({
+        success: true,
+        message: `Devolución del período ${record.periodMonth}/${record.periodYear} anulada y cargo extornado con éxito.`,
+      });
+    } catch (error: any) {
+      console.error('Error al anular devolución de IVA:', error);
+      res.status(500).json({ success: false, message: 'Error al anular la devolución de IVA.' });
+    }
+  }
+);
 
 /**
  * GET /api/ledger/statement-pdf/:clientOwnerId
@@ -372,6 +543,135 @@ router.get(
     } catch (error) {
       console.error('Error al generar PDF de estado de cuenta:', error);
       res.status(500).json({ success: false, message: 'Error interno al generar el PDF.' });
+    }
+  }
+);
+
+/**
+ * POST /api/ledger/send-statement/:clientOwnerId
+ * Envía el PDF de Estado de Cuenta Consolidado en 1 clic por Correo o WhatsApp.
+ */
+router.post(
+  '/send-statement/:clientOwnerId',
+  requireRole(['ADMIN_MAYRA']),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const clientOwnerId = parseInt(req.params.clientOwnerId as string, 10);
+      const { channel, email, phone } = req.body as {
+        channel: 'EMAIL' | 'WHATSAPP';
+        email?: string;
+        phone?: string;
+      };
+
+      if (isNaN(clientOwnerId)) {
+        res.status(400).json({ success: false, message: 'ID de cliente inválido.' });
+        return;
+      }
+      if (channel !== 'EMAIL' && channel !== 'WHATSAPP') {
+        res.status(400).json({ success: false, message: 'Canal inválido. Use EMAIL o WHATSAPP.' });
+        return;
+      }
+
+      const client = await prisma.clientOwner.findUnique({
+        where: { id: clientOwnerId },
+        include: {
+          taxpayers: true,
+          ledgerEntries: { orderBy: { entryDate: 'asc' } },
+        },
+      });
+
+      if (!client) {
+        res.status(404).json({ success: false, message: 'Cliente no encontrado.' });
+        return;
+      }
+
+      const totalBalance = calculateClientBalance(client.ledgerEntries);
+      const formattedEntries = client.ledgerEntries.map((e) => ({
+        entryDate: e.entryDate,
+        entryType: e.entryType,
+        concept: e.concept,
+        bankAccount: e.bankAccount,
+        amount: Number(e.amount),
+      }));
+
+      const pdfBuffer = await PdfService.generateAccountStatement({
+        clientName: client.fullName,
+        phone: client.whatsappPhone,
+        taxpayers: client.taxpayers.map((t) => ({ razonSocial: t.razonSocial, ruc: t.ruc })),
+        entries: formattedEntries,
+        totalBalance: Number(totalBalance.toFixed(2)),
+      });
+
+      const fileName = `Estado_Cuenta_${client.fullName.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+
+      if (channel === 'EMAIL') {
+        const targetEmail = email?.trim() || client.email || client.taxpayers[0]?.email;
+        if (!targetEmail) {
+          res.status(400).json({
+            success: false,
+            message: 'Este cliente no tiene un correo electrónico registrado.',
+          });
+          return;
+        }
+
+        const html = EmailService.getDocumentDeliveryHtml({
+          clientName: client.fullName,
+          documentTitle: `Estado de Cuenta Consolidado (Saldo pendiente: $${totalBalance.toFixed(2)})`,
+          notes: 'Adjuntamos el detalle actualizado de trabajos realizados, cargos y abonos registrados en el Estudio Contable.',
+        });
+
+        const mailRes = await EmailService.sendEmail({
+          to: targetEmail,
+          subject: `Estado de Cuenta - ${client.fullName} | Estudio Contable Mayra Castillo`,
+          html,
+          attachments: [{ filename: fileName, content: pdfBuffer, contentType: 'application/pdf' }],
+        });
+
+        if (!mailRes.success) {
+          res.status(500).json({ success: false, message: mailRes.error || 'Error enviando correo.' });
+          return;
+        }
+
+        res.json({ success: true, message: `Estado de cuenta enviado por correo a ${targetEmail}.` });
+        return;
+      }
+
+      // WHATSAPP
+      const targetPhone = (phone?.trim() || client.whatsappPhone || '').replace(/\D/g, '');
+      if (!targetPhone || client.whatsappPhone.startsWith('PENDING_')) {
+        res.status(400).json({
+          success: false,
+          message: 'Este cliente aún no tiene un número de WhatsApp real registrado.',
+        });
+        return;
+      }
+
+      const uploadRes = await BunnyStorageService.uploadFile({
+        ruc: client.taxpayers[0]?.ruc || String(client.id),
+        year: new Date().getFullYear(),
+        category: 'ESTADO_CUENTA',
+        fileName,
+        fileBuffer: pdfBuffer,
+        contentType: 'application/pdf',
+      });
+
+      const caption = `📄 *Estado de Cuenta — Estudio Contable Mayra Castillo*\nEstimado(a) *${client.fullName}*, adjuntamos el detalle de sus servicios y abonos.\n💰 *Saldo pendiente actual:* $${totalBalance.toFixed(2)}`;
+      const waRes = await EvolutionApiService.sendMediaMessage({
+        number: targetPhone,
+        mediaUrl: uploadRes.bunnyUrl,
+        fileName,
+        caption,
+      });
+
+      if (!waRes.success) {
+        res.status(500).json({ success: false, message: waRes.error || 'Error enviando por WhatsApp (¿sesión desconectada?).' });
+        return;
+      }
+
+      res.json({ success: true, message: `Estado de cuenta enviado por WhatsApp a ${targetPhone}.` });
+    } catch (error: any) {
+      console.error('Error enviando estado de cuenta:', error);
+      res.status(500).json({ success: false, message: error.message || 'Error interno al enviar estado de cuenta.' });
     }
   }
 );

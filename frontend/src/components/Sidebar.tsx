@@ -1,7 +1,7 @@
 // frontend/src/components/Sidebar.tsx
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,8 +14,8 @@ import {
   MessageSquare,
   FileCheck,
   Settings,
+  CheckSquare,
   ChevronRight,
-  Menu,
   X,
 } from 'lucide-react';
 
@@ -36,40 +36,7 @@ export default function Sidebar() {
   const { user, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  // ── Scroll-aware header: se oculta al bajar, aparece al subir ──
-  const [headerVisible, setHeaderVisible] = useState(true);
-  const lastScrollY = useRef(0);
-  const ticking = useRef(false);
-
-  useEffect(() => {
-    const handleScroll = (e: Event) => {
-      if (ticking.current) return;
-      ticking.current = true;
-      requestAnimationFrame(() => {
-        // Leer scrollTop del elemento que realmente scrolleó (puede ser window o un div)
-        const target = e.target as Element | Document;
-        const currentY =
-          target === document
-            ? (document.documentElement.scrollTop || document.body.scrollTop)
-            : (target as Element).scrollTop ?? window.scrollY;
-
-        const delta = currentY - lastScrollY.current;
-        if (Math.abs(delta) > 3) {
-          setHeaderVisible(currentY < 60 || delta < 0);
-          lastScrollY.current = currentY;
-        }
-        ticking.current = false;
-      });
-    };
-
-    // capture:true para interceptar el scroll de CUALQUIER contenedor hijo
-    window.addEventListener('scroll', handleScroll, { passive: true, capture: true });
-    return () => {
-      window.removeEventListener('scroll', handleScroll, { capture: true } as EventListenerOptions);
-    };
-  }, []);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (!user) return null;
 
@@ -81,7 +48,8 @@ export default function Sidebar() {
 
   const navLinks = [
     { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
-    { href: '/clientes', label: 'Directorio de Clientes', icon: <Users size={18} /> },
+    { href: '/tareas', label: 'Tareas y Calendario', icon: <CheckSquare size={18} /> },
+    { href: '/clientes', label: 'Directorio Clientes', icon: <Users size={18} /> },
     { href: '/whatsapp', label: 'Centro WhatsApp', icon: <MessageSquare size={18} /> },
     { href: '/supercias', label: 'Informes Supercias', icon: <FileCheck size={18} /> },
     ...(user.role === 'ADMIN_MAYRA'
@@ -91,10 +59,22 @@ export default function Sidebar() {
       : []),
   ];
 
+  // Ítems para la barra inferior en celular (todos los módulos según rol)
+  const mobileBottomItems = [
+    { href: '/dashboard', label: 'Inicio', icon: <LayoutDashboard size={18} /> },
+    { href: '/tareas', label: 'Tareas', icon: <CheckSquare size={18} /> },
+    { href: '/clientes', label: 'Clientes', icon: <Users size={18} /> },
+    { href: '/whatsapp', label: 'WhatsApp', icon: <MessageSquare size={18} /> },
+    { href: '/supercias', label: 'Supercias', icon: <FileCheck size={18} /> },
+    ...(user.role === 'ADMIN_MAYRA'
+      ? [{ href: '/configuracion', label: 'Config.', icon: <Settings size={18} /> }]
+      : []),
+  ];
+
   const sidebarContent = (
     <div className="h-full flex flex-col justify-between">
       <div>
-        {/* Brand Header — Solo el Logo de Mayra limpio */}
+        {/* Brand Header — Logo limpio */}
         <div className="h-20 px-6 border-b border-gray-100 flex items-center justify-between">
           <Link href="/dashboard" className="flex items-center">
             <img
@@ -106,9 +86,9 @@ export default function Sidebar() {
               }}
             />
           </Link>
-          {mobileOpen && (
+          {mobileMenuOpen && (
             <button
-              onClick={() => setMobileOpen(false)}
+              onClick={() => setMobileMenuOpen(false)}
               className="md:hidden p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100"
             >
               <X size={18} />
@@ -161,7 +141,7 @@ export default function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
+                onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${isActive
                     ? 'bg-[#1E2A3C] text-white shadow-xs'
                     : 'text-gray-600 hover:bg-gray-100 hover:text-[#1E2A3C]'
@@ -196,41 +176,69 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* ═════════ BARRA MÓVIL SUPERIOR (< md) ═════════ */}
-      {/* Spacer para compensar el header fixed en móvil */}
-      <div className="md:hidden h-14 shrink-0" aria-hidden="true" />
-      <header
-        className={`md:hidden fixed top-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200 px-4 h-14 flex items-center justify-between transition-transform duration-300 ease-in-out ${
-          headerVisible ? 'translate-y-0' : '-translate-y-full'
-        }`}
-      >
+      {/* ════════════════════════════════════════════════════════════════════
+          BARRA DE NAVEGACIÓN INFERIOR PARA MÓVIL (< md)
+          Reemplaza el header de hamburguesa en celulares con todos los botones
+      ════════════════════════════════════════════════════════════════════ */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around overflow-x-auto">
+        {mobileBottomItems.map((item) => {
+          const isActive =
+            pathname === item.href ||
+            (item.href !== '/dashboard' && pathname?.startsWith(item.href)) ||
+            (item.href === '/configuracion' &&
+              (pathname === '/configuracion' ||
+                pathname === '/whatsapp/configuracion' ||
+                pathname === '/usuarios'));
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex flex-col items-center justify-center py-1 px-1.5 min-w-[48px] rounded-xl transition-all ${
+                isActive
+                  ? 'text-[#166BA3] font-bold'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <div className={`p-1 rounded-lg ${isActive ? 'bg-[#166BA3]/10' : ''}`}>
+                {item.icon}
+              </div>
+              <span className="text-[9.5px] mt-0.5 tracking-tight whitespace-nowrap">{item.label}</span>
+            </Link>
+          );
+        })}
+
+        {/* Botón de Cuenta / Cerrar Sesión */}
         <button
-          onClick={() => setMobileOpen(true)}
-          className="p-2 rounded-xl text-gray-700 hover:bg-gray-100 border border-gray-200"
+          onClick={() => setMobileMenuOpen(true)}
+          className={`flex flex-col items-center justify-center py-1 px-1.5 min-w-[48px] rounded-xl transition-all ${
+            mobileMenuOpen ? 'text-[#166BA3] font-bold' : 'text-slate-500 hover:text-slate-800'
+          }`}
         >
-          <Menu size={20} />
+          <div className="p-1 rounded-lg">
+            <User size={18} />
+          </div>
+          <span className="text-[9.5px] mt-0.5 tracking-tight whitespace-nowrap">Cuenta</span>
         </button>
+      </nav>
 
-        <img src="/Logo.jpg" alt="Mayra Castillo" className="h-8 w-auto object-contain" />
-
-        <div className="w-8 h-8 rounded-full bg-[#1E2A3C] text-white flex items-center justify-center text-xs font-bold uppercase">
-          {user.username.charAt(0)}
-        </div>
-      </header>
-
-      {/* ═════════ SIDEBAR FIJO DE ESCRITORIO (md en adelante) ═════════ */}
+      {/* ════════════════════════════════════════════════════════════════════
+          SIDEBAR FIJO DE ESCRITORIO (md en adelante)
+      ════════════════════════════════════════════════════════════════════ */}
       <aside className="hidden md:flex flex-col w-64 bg-white border-r border-gray-200/90 h-screen fixed left-0 top-0 z-30 shadow-xs">
         {sidebarContent}
       </aside>
 
-      {/* ═════════ DRAWER MÓVIL ═════════ */}
-      {mobileOpen && (
-        <div className="md:hidden fixed inset-0 z-50 flex">
+      {/* ════════════════════════════════════════════════════════════════════
+          SHEET / DRAWER LATERAL PARA "MÁS" EN MÓVIL
+      ════════════════════════════════════════════════════════════════════ */}
+      {mobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex justify-end">
           <div
             className="fixed inset-0 bg-[#1E2A3C]/40 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileOpen(false)}
+            onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-72 max-w-[85%] bg-white h-full shadow-2xl z-10 animate-in slide-in-from-left duration-200">
+          <div className="relative w-72 max-w-[85%] bg-white h-full shadow-2xl z-10 animate-in slide-in-from-right duration-200">
             {sidebarContent}
           </div>
         </div>

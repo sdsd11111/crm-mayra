@@ -60,6 +60,7 @@ export interface ClientOwnerItem {
   id: number;
   fullName: string;
   whatsappPhone: string;
+  email?: string | null;
   securityPin: string;
   isVip: boolean;
   dataConsentSigned: boolean;

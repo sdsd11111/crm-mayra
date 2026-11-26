@@ -501,7 +501,7 @@ function ClientesView() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#EEF3FA] to-[#E2EAF6] pb-16 md:pl-64 overflow-x-hidden max-w-full">
+    <div className="min-h-screen bg-gradient-to-br from-[#EEF3FA] to-[#E2EAF6] pb-24 md:pb-16 md:pl-64 overflow-x-hidden max-w-full">
       <Navbar />
 
       {/* Toast flotante de copiado de clave */}

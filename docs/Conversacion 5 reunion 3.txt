@@ -1,0 +1,141 @@
+Eso, eso de la renta. Ah. Ah. Es anual eso. Ya. Eh, lo del IVA, eso es mensual.
+Mensual y semestral.
+Menual y semestral.
+Depende.
+Ya. Lo de la firma es anual también. Ya. ¿Qué más?
+Lo que pasa es que ahí, por ejemplo, no habría problema porque como yo conozco a mi cliente, por ejemplo, yo me voy a Pascaltech, yo sé que la declaración de IVA de ellos es semestral, pero en que la tesis es Entonces, no hay problema, yo lo podría marcar, no hay inconveniente. Con que yo lo pueda marcar y me quede ya configurado,
+buenazo.
+Ya.
+Sí, es que sí en el sistema de aquí tenemos aquí en directorios, usted cuando crea un cliente lo lo tiene creado aquí, puede agregar otra razón social aparte de la de la persona natural o dividir las razones sociales con todos los datos de cada quien.
+Ah. Ah, ya ya. Digamos aquí le da marro y se le agrega una nueva razón social. Le sale
+de la misma
+de la misma tuviera empresa.
+Ajá. De abad car Gabriel.
+Ahí por ejemplo le puedo agregar las empresas que tiene para que me genere el estado de cuenta que le va a ir mensual. Si.
+Ajá. Claro. Eso eso en realidad lo del estado de cuenta le dejé aparte para que no se haga un champú. En realidad aquí le le agregué, digamos, aquí en resumen de cobras. como servicios para y ahí usted escoge si pues es mensual o semestral o anual y ahí le deja como un servicio nada más de lo que le va a hacer, o sea, puede ser declaración IVA o o lo que usted vaya a colocar ahí de esa persona. Entonces, ahí tiene todos los servicios que le va a cobrar y aparte tiene la ficha técnica de de
+los primeros días me va a tener jodiéndolo mucho.
+Aquí cámara, pero solo los primeros días que sí. Si no, no pasa nada, e sí de esto ya. Ah, esto ya está. Lo del bot conectar feliz, papi. Sí, está enfermos. Así dice. A ver, entonces lo del bot, lo que digamos la otra vez que le que lo probó sin querer, aquí usted le mandó cualquier cosa y así, ¿cuál es el objetivo que usted tiene, digamos, con el bot? Es decir, que sea informativo o que sea tipo call center que lleve a las a sus a sus o le lleve directamente a usted o de información general de su servicio.
+No, no. Yo quiero que el momento en que la el cliente lleve escríbele direcciones.
+Dirección.
+Ajá.
+Vamos a a estoy en eso en estos días ya pongo un teléfono en la oficina un número muy bueno este que tengo aquí para yo conseguir uno personal para mí. Este, por ejemplo, llega el mensaje y el bot le dice, "¿Qué servicio deseas? Mm.
+Por ejemplo, facturación directo a las chicas,
+¿ya?
+E
+okay.
+Asesoría, directo a mí.
+Ajá.
+Declaraciones, puede ser a las chicas. A las chicas. Este, firma electrónica directamente a las chicas
+y que el bot vaya informando, por ejemplo.
+Sí. Lo de firma electrónica me acuerdo que si me comenté el flejo de cómo quería.
+Sí,
+pero cuando se lo vaya a vencer. En realidad,
+sí, cuando se les vaya a vencer. Mm.
+Ajá. O por ejemplo, hablate con tu nuevo cliente
+que no lo tengo yo, entonces quiero que le vayas direccionando. ¿Qué deseas? Eres nuevo, ya tienes el servicio. Así como como cuando una entra y a cualquier
+Claro.
+Ya. Eh, devolución de IVA igual todo sería prácticamente para las chicas, ¿no? Solo
+Sí, solamente cuando es asesoría sería yo.
+Sería para usted.
+Ahí iría yo.
+De ahí el resto todo que vaya para las chicas, porque son ellas las que hacen es trabajo.
+Clarom,
+está bien. Entonces, aquí le comento un poco de cómo cómo lo teníamos pensado aquí, que funciona, digamos, aquí el tiene el sistema este de en del centro de WhatsApp. Entonces, esto en en producción en producción le va a servir como en WhatsApp en realidad. y se le va a quedar guardado todos los mensajes eh mensajes que entren y que se vayan. Es decir, todo lo que haga el bot, todo lo que hagan las eh sus empleadas eh se queda guardado cómo se vayan contactando y qué servicios se le hayan dado. Mira, por ejemplo, aquí pues yo le escribí con mi número, me contestó el bot, le dije facturación y me preguntó los datos. Eh, me preguntó los datos para pasarle directamente a la a la la otra persona, tenemos al a la otra persona con todos los datos específicos, es decir, yo le doy los datos de aquí que me pide los cinco y le mando un mensaje al WhatsApp o sí, al WhatsApp, ¿no? Eh, de las de las de la persona que se va a encargar de esto, le llega y abre aquí el CRM y le contesta desde aquí.
+M,
+entonces ahí o le contesta es para que tengan para que no tengan que
+Sí, lo que me interesa es que lleguen los pedidos. Sí, sí, está bien. Es que que me lleguen los pedidos ahí para que yo no tenga que estar pasando eso.
+Claro, igual esto le va le va a avisar a las a las personas encargadas y ya estaría. Eh, ya simplemente esto del bot así va a funcionar y ya cuando esté en producción eh habría que ver si es que hay que hacerle algún ajuste o además porque pues las personas sí son no entienden y generalmente ponen cualquier cosa. Entonces, habría que ver si el bot le funciona de esa manera o habría que ajustarlo.
+Iría haciendo algún ajuste. Claro, claro. En el camino, sí.
+Ah, lo de aquí de las esto de aquí si no no le hice nada realmente de las supersias que dijo que me iba a pasar un un ejemplo de cómo le hacían. Sí. Eh, pero bueno, no le entendí muy bien la otra vez.
+Ya. A ver, entonces lo de la s de compañías y quiero algo similar. Ah, para el informe es para el otro por cliente se va cargando.
+Ya paso. Es es una plantilla.
+Sí,
+donde verá eh, por ejemplo, dice informe de gerente. ¿Qué hace el gerente? Que durante el periodo ta ta ta este informa que la compañía ha tenido no tenía utilidad de que yo pueda e seleccionar esas dos.
+Ajá.
+Ya. Entonces, eh y que se ha hecho todo, que bla bla, que está de acuerdo a las NIP, pum, firma. abajo. Adicional tiene un documento que se llama nots a los estados financieros, donde por ejemplo yo puedo mandar el el plan de cuentas general de una empresa y donde yo puedo ir cogiendo el activo, el pasivo patrimonio y me genere una nota que yo pueda ir.
+Eso sería. Muy bien.
+Y una acta de la asamblea, que por lo general son lo mismo, solo que poner en qué fecha fue, los socios que fueron, que que si lo podemos digitar.
+Mm. y las resoluciones a las que se llegó, por ejemplo, acumulamos utilidades, repartimos utilidades, bla bla bla, cosas así. Y
+entonces yo envío los modelos y para que usted le vea cómo le puede adaptar. Ya.
+Ya.
+Otra otra cosa solo para mostrarle lo que es el cómo se ve lo de las personas de las personas que van a ocupar esto.
+Anitis, por favor, descargando la el de María Daniela Jaramillo Rubio y pásame la clavecita. Ya, ya, Danielita, ya pedí que me pasen su R y le paso. Danielita, ¿cómo le va? Ya pedí que me pasen su R y le paso la clavecita.
+En realidad prácticamente sería lo mismo. el semáforo que esto se va acá. Aquí está está en local y en la otra en producción. Aquí le muestra cuáles van a ser la siguiente semana, mañana y bla bla. Entonces, todo lo que se tiene que hacer de la declaración se le va a mostrar ahí lo de las tareas, pero le quiero hacer una parte para que tenga lo del lo del calendario que le estaba mostrando acá para que ahí se puedan guiar lo que son sus tareas específicas. Aquí también le implementé algo. Eh, usted digamos desde el otro número que va a tener del WhatsApp, se puede comunicar al que esté conectado aquí al al CRM para mandarle tareas a las personas con las que trabaje, digamos. Si si necesita eso, que que hagan algo específico este día o el otro.
+Ah, sí, sí, eso siempre tenemos. Claro, eso siempre ellas llegan y digamos que hoy no hay mucho movimiento. Claro,
+hoy día necesito que me concilien tales empresas conciliación bancaria. Hoy día quiero esto. Sí, está bien.
+Ajá. Entonces, usted no más le mando un audio de voz al número que esté conectado aquí y este mismo se conecta al CRAM y le genera la tarea a las personas designadas. ¿Ya? Entonces, simplemente eso sería sería eh lo de los clientes, las tareas, lo del WhatsApp, esto que aún lo voy a hacer y el dashboard para que se pueda mover más rápidamente.
+Ya, buenazo, buenazo, buenazo. Eh, otra cosa que le iba a decir, ah, el tema de las devoluciones, el porcentaje
+de tercera edad de del IVA. Ah, ya, ya me acordé. Déjame ver cómo está esto. Vamos aquí porque aquí era, no, eso no, no lo he tenido, no lo he tenido registrado. Claro, esto es aquí. Entonces, eso le tengo que agregar digamos, en el IVA de la de la tercera edad, el porcentaje, digamos, que va a usted determinar y quiere que sea por porcentaje o por valor en realidad, digamos, si es que
+mire como yo les mando a mis
+Es es que siempre me dijo que era 10%, pero en algunos dijo que cambiaba.
+Ah, sí, hay algunos son marqueados. Miren, siempre les mando así el mes que que se pidió, el valor que se pidió y la comisión. Sí, ve.
+Ah, ya,
+ya, ya. Entonces, eso le voy a agregar. Y lo del Chrome nada más está del uno al cco. Del uno al cinco iniciando el mes y se y se envía.
+Ya. Sí, sí, sí.
+Eh, las tareas se envían a las 8 a las 8 a las 8 de la mañana se envían por WhatsApp también. Sí, está bien que le llegue el WhatsApp.
+Perfecto. Sí,
+al WhatsApp. Y aquí le aparece en el dashboard también.
+Mm. Sí, eso.
+Ya. Entonces, ahora llego a la oficina y le envío
+el modelo de las plantillas que necesito para lo de la s de compañías. ¿Qué más era?
+Los números.
+Ah, los números.
+Los números de Pero son altísimos.
+Es que no los tengo.
+Ese si quiere eh no las tiene. Ah, ya.
+Entonces, lo que podemos hacer Ay,
+ahí tiene, no los tiene guardados.
+Los tengo solo en el celular, no están en ninguna plantilla de
+Eh, pero se lo puede conectar al al Gmail en Google Contact y de ahí se los extrae. Me acuerdo que eso se hizo. Mire, por ejemplo, este es mi número y aquí me aparecen todito los contactos que tengo. Ajá.
+Sí,
+sí, pero no me acuerdo cómo se hacía esto. Para que
+por no hay problema. Si es que ya lo dejamos ahí yo. Ah, pero lo que queremos hacer pruebas o qué.
+No, o sea, si quiere yo le puedo hacer que el flujo nada más le pregunte si usted ya es cliente o no es cliente y si es cliente, pues no sé si se puede conectar con el número de cédula de cada uno. Podría ser,
+o sea, porque lo que yo puedo hacer es ir los añ Endo después
+la información que falte yo irla poniendo.
+Claro.
+Mm.
+Claro. Si no en
+eso se puede irlo poniendo así
+en cada cliente le agregan.
+Claro. Ahora, por ejemplo, también hay personas que son viejitas y que no les gusta mucho que uno les mande al WhatsApp. Ah,
+ellos quieren al correo. ¿Sí habrá cómo hacer eso,
+sí? Pero, ¿qué cosa? Eh,
+por ejemplo, los documentos
+que tengamos archivados ahí.
+Sí, sí, sí, sí. Como
+ya que tengo por ahí unos cuatro o cinco viejillos que no, ellos odian que les manden al WhatsApp.
+Entonces, ellos quieren al correo.
+Claro. Eh, lo del correo si usted ocupa uno de Gmail por ahí o
+se supone que como tenemos el dominio íbamos a hacer un hay profesionales. Sí.
+Lo que pasa es que
+pagué el dominio para lo de la página web,
+entonces se supone que tengo un dominio y que ahí puedo crear un correo.
+Claro. Ahí se puede crear los correos. Sí.
+Ya. Entonces, pero no sé cómo estará,
+¿no? Creo yo. Eso,
+porfa, no sea malito. Sí, porque tenía el dominio de lo de la página web.
+Lo lo que sí, eh, ¿cómo cómo sería lo del envío, digamos?
+Es que eso eso en eso quedamos, ¿se acuerda?
+Ajá.
+Por ejemplo, me piden el rook y yo ahí, por ejemplo, que me salga, mire, mire, por ejemplo, así. Ay, es cierto, me olvidé. Hola, Brian, ¿cómo estás? Oye, estaba en una reunioncita y todavía no termino, pero ya ya les pido a las chicas que te hagan perdón. Anita Isabel, hagan por favor una factura de Mojifru. Urgente. Es urgente una factura de Mojif a la misma empresa que hicimos ese día con el mismo chóer, con la misma guía de revisión, los mismos datos, pero solamente que sean 300 cajas. Ya sería 300 * 20 multiplícale para el peso neto y 300* 22 para el peso bruto. Ya. Ya. O sea, lo que va a enviar son archivos, ¿no?
+Claro.
+Ah, ya. Entonces, desde aquí no más desde donde se suben los los archivos, se le puede agregar un botoncito de enviar por correo. Lo que sí sería que ellos agreguen el correo, el cual se va a enviar y nada más. O sea, el sistema se conecta con tu correo.
+Sí. O sea, lo que pasa es que justo eso le quería mostrar. Por ejemplo, yo tengo aquí el el sistema. Vamos al sistema contable. Sistema contable. Ya, digamos, yo aquí tengo estas facturas de esta empresa. Ya, digamos esta de aquí que me da la opción que me da la opción de reenviarla por correo. Sí, este va, mire, enví por correo.
+Es que se
+Ya
+podemos hacer eso.
+Claro. Lo que sí solamente Aquí en lo del directorio de clientes nada más agregarle una un puntito más del correo,
+por favor.
+Claro.
+Sí, sí. Para ir a ver, porque eso tendría que buscar las direcciones. Mi Gmail, no tengo un archivo donde estén los correos. Tendría que ir buscando en el Gmail y añadiéndole.
+Bueno, yo sé que va a ser trabajoso, pero al final me va a simplificar mucho la vida.
+Eso es está fácil.
+¿Algo más?
+No, hasta ahí vamos bien. Envié una solicitud urgente de factura y y guía de remisión. Gracias.
+Bueno, con eso ya estaría, me parece. Entonces, cuando tenga los cambios que quedamos ahorita, le aviso
+ya por Sí, porque mis días, todos mis días son complicados, pero bueno, yo me doy una escapadita. Ya,
+ya,
+ya listo. A finales de esta semana hago el otro anticirco, el otro,
+ya,
+perdón, estoy tratando de recuperar unas convergüenzas.

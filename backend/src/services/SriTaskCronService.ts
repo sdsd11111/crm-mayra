@@ -1,6 +1,7 @@
 // backend/src/services/SriTaskCronService.ts
 import { prisma } from '../lib/prisma';
 import { getSriLegalDueDate, extractNovenoDigito } from '../utils/sriUtils';
+import { EvolutionApiService } from './EvolutionApiService';
 
 let ioInstance: any = null;
 
@@ -153,6 +154,9 @@ export class SriTaskCronService {
             dueDate: legalDueDate,
             createdById: mayra.id,
             assignedToId: targetAssigneeId,
+            taxpayerId: t.id,
+            serviceConcept: 'Declaración SRI',
+            serviceAmount: Number(t.autoBillAmount || 0) > 0 ? Number(t.autoBillAmount) : null,
           },
           include: {
             assignedTo: { select: { id: true, fullName: true, username: true } },
@@ -183,6 +187,17 @@ export class SriTaskCronService {
 
     console.log(`✅ [SriTaskCronService] Finalizado: ${createdTasks} tareas creadas, ${skippedExisting} omitidas por idempotencia.`);
 
+    // 6. Enviar resumen matutino por WhatsApp a las 8:00 AM (Mayra y Asistentes)
+    if (createdTasks > 0) {
+      await this.dispatchMorningWhatsAppNotification({
+        mayra,
+        assistants,
+        createdTasks,
+        details: details.filter((d) => d.action === 'CREATED'),
+        dateStr: ecNow.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      });
+    }
+
     return {
       evaluated: taxpayers.length,
       createdTasks,
@@ -190,5 +205,76 @@ export class SriTaskCronService {
       errors,
       details,
     };
+  }
+
+  /**
+   * Envía la lista de tareas del día generadas a las 8:00 AM por WhatsApp
+   * al teléfono de Mayra y al de las asistentes registradas.
+   */
+  private static async dispatchMorningWhatsAppNotification(params: {
+    mayra: { fullName: string; phone?: string | null };
+    assistants: Array<{ fullName: string; phone?: string | null }>;
+    createdTasks: number;
+    details: Array<{ taxpayer: string; ruc: string; dueDate: string }>;
+    dateStr: string;
+  }): Promise<void> {
+    const { mayra, assistants, createdTasks, details, dateStr } = params;
+
+    // Destinatarios: teléfono personal de Mayra (o el configurado en .env) + asistentes con teléfono
+    const recipients: Array<{ name: string; phone: string; role: 'MAYRA' | 'ASISTENTE' }> = [];
+
+    const mayraPhone = process.env.MAYRA_PERSONAL_PHONE || mayra.phone;
+    if (mayraPhone && mayraPhone.trim().length >= 9) {
+      recipients.push({ name: mayra.fullName, phone: mayraPhone.trim(), role: 'MAYRA' });
+    }
+
+    for (const a of assistants) {
+      if (a.phone && a.phone.trim().length >= 9) {
+        recipients.push({ name: a.fullName, phone: a.phone.trim(), role: 'ASISTENTE' });
+      }
+    }
+
+    if (recipients.length === 0) {
+      console.log('ℹ️ [SriTaskCronService] No hay teléfonos registrados para enviar WhatsApp matutino.');
+      return;
+    }
+
+    // Formatear el resumen de empresas que vencen hoy
+    const clientListPreview = details
+      .slice(0, 15)
+      .map((d, idx) => `${idx + 1}. *${d.taxpayer}* (RUC: ${d.ruc})`)
+      .join('\n');
+
+    const extraCount = details.length > 15 ? `\n_...y ${details.length - 15} cliente(s) más._` : '';
+
+    for (const r of recipients) {
+      const isMayra = r.role === 'MAYRA';
+      const greeting = isMayra
+        ? `👩‍💼 *Resumen Matutino de Obligaciones SRI — Ing. Mayra Castillo*`
+        : `👋 *Hola ${r.name} — Lista de Tareas SRI para Hoy*`;
+
+      const message = [
+        greeting,
+        `📅 *Fecha:* ${dateStr}`,
+        `⚡ *Total de declaraciones que vencen hoy:* ${createdTasks}`,
+        ``,
+        `📋 *Clientes a declarar:*`,
+        clientListPreview + extraCount,
+        ``,
+        isMayra
+          ? `_Las tareas ya han sido distribuidas automáticamente a tus asistentes en el CRM._`
+          : `_Por favor revisa tu módulo de tareas en el CRM para registrar comprobantes y liquidaciones._`,
+      ].join('\n');
+
+      try {
+        await EvolutionApiService.sendTextMessage({
+          number: r.phone,
+          text: message,
+        });
+        console.log(`📲 [SriTaskCronService] WhatsApp matutino enviado con éxito a ${r.name} (${r.phone})`);
+      } catch (err: any) {
+        console.error(`❌ [SriTaskCronService] Error enviando WhatsApp matutino a ${r.name}:`, err.message);
+      }
+    }
   }
 }

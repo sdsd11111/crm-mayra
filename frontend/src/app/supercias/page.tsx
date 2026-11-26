@@ -81,7 +81,7 @@ function SuperciasView() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#EEF3FA] to-[#E2EAF6] pb-16 md:pl-64 overflow-x-hidden max-w-full">
+    <div className="min-h-screen bg-gradient-to-br from-[#EEF3FA] to-[#E2EAF6] pb-24 md:pb-16 md:pl-64 overflow-x-hidden max-w-full">
       <Navbar />
 
       <main className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 space-y-6 overflow-x-hidden">

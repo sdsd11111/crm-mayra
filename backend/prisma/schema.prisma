@@ -41,6 +41,7 @@ model ClientOwner {
   id                Int      @id @default(autoincrement())
   fullName          String
   whatsappPhone     String   @unique
+  email             String?
   securityPin       String   @default("0000")
   isVip             Boolean  @default(false)
   dataConsentSigned Boolean  @default(false)
@@ -130,6 +131,7 @@ model Taxpayer {
   documents     Document[]
   ledgerEntries LedgerEntry[]
   devIvaRecords DevIvaRecord[]
+  tasks         Task[]
 }
 
 // ==========================================
@@ -326,6 +328,11 @@ model Task {
   
   assignedToId Int
   assignedTo   User      @relation("TaskAssignedTo", fields: [assignedToId], references: [id])
+
+  taxpayerId     Int?
+  taxpayer       Taxpayer? @relation(fields: [taxpayerId], references: [id], onDelete: SetNull)
+  serviceConcept String?
+  serviceAmount  Decimal?  @db.Decimal(10, 2)
   
   completedAt  DateTime?
   createdAt    DateTime  @default(now())

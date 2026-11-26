@@ -4,6 +4,8 @@ import multer from 'multer';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
+import { EmailService } from '../services/EmailService';
+import { EvolutionApiService } from '../services/EvolutionApiService';
 import { DocCategory } from '@prisma/client';
 
 const router = Router();
@@ -266,6 +268,146 @@ router.post('/from-chat-media', async (req: Request, res: Response): Promise<voi
   } catch (error: any) {
     console.error('Error al guardar media de chat en Bóveda:', error);
     res.status(500).json({ success: false, message: error.message || 'Error interno.' });
+  }
+});
+
+/**
+ * POST /api/documents/:id/send-email
+ * Envía un documento de la bóveda digital por correo electrónico oficial al cliente.
+ */
+router.post('/:id/send-email', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const docId = parseInt(req.params.id as string, 10);
+    const { recipientEmail, customNotes } = req.body;
+
+    if (isNaN(docId)) {
+      res.status(400).json({ success: false, message: 'ID de documento inválido.' });
+      return;
+    }
+
+    const doc = await prisma.document.findUnique({
+      where: { id: docId },
+      include: {
+        taxpayer: {
+          include: {
+            clientOwner: true,
+          },
+        },
+      },
+    });
+
+    if (!doc) {
+      res.status(404).json({ success: false, message: 'Documento no encontrado en la bóveda.' });
+      return;
+    }
+
+    const targetEmail = recipientEmail?.trim() || doc.taxpayer.email || doc.taxpayer.clientOwner.email;
+    if (!targetEmail) {
+      res.status(400).json({
+        success: false,
+        message: 'No se encontró un correo registrado para este cliente ni se proporcionó un destinatario.',
+      });
+      return;
+    }
+
+    const clientName = doc.taxpayer.clientOwner.fullName || doc.taxpayer.razonSocial;
+    const emailHtml = EmailService.getDocumentDeliveryHtml({
+      clientName,
+      documentTitle: doc.title,
+      notes: customNotes,
+    });
+
+    const emailResult = await EmailService.sendEmail({
+      to: targetEmail,
+      subject: `Documento Contable: ${doc.title} - ${doc.taxpayer.razonSocial}`,
+      html: emailHtml,
+      attachments: [
+        {
+          filename: `${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.${doc.fileType}`,
+          path: doc.bunnyUrl,
+        },
+      ],
+    });
+
+    if (!emailResult.success) {
+      res.status(500).json({
+        success: false,
+        message: `Error al enviar el correo: ${emailResult.error}`,
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: `Documento enviado con éxito a ${targetEmail}`,
+      messageId: emailResult.messageId,
+    });
+  } catch (error: any) {
+    console.error('Error enviando documento por correo:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error interno del servidor.' });
+  }
+});
+
+/**
+ * POST /api/documents/:id/send-whatsapp
+ * Envía un documento de la bóveda digital por WhatsApp al cliente (URL del archivo en BunnyCDN).
+ */
+router.post('/:id/send-whatsapp', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const docId = parseInt(req.params.id as string, 10);
+    const { phone } = req.body;
+
+    if (isNaN(docId)) {
+      res.status(400).json({ success: false, message: 'ID de documento inválido.' });
+      return;
+    }
+
+    const doc = await prisma.document.findUnique({
+      where: { id: docId },
+      include: {
+        taxpayer: {
+          include: { clientOwner: true },
+        },
+      },
+    });
+
+    if (!doc) {
+      res.status(404).json({ success: false, message: 'Documento no encontrado en la bóveda.' });
+      return;
+    }
+
+    const targetPhone = phone || doc.taxpayer.clientOwner.whatsappPhone;
+    if (!targetPhone || targetPhone.startsWith('PENDING_')) {
+      res.status(400).json({
+        success: false,
+        message: 'El cliente no tiene número de WhatsApp registrado.',
+      });
+      return;
+    }
+
+    const clientName = doc.taxpayer.clientOwner.fullName || doc.taxpayer.razonSocial;
+    const caption =
+      `📄 *${doc.title}*\n` +
+      `Empresa: ${doc.taxpayer.razonSocial}\n` +
+      `Categoría: ${doc.category.replace(/_/g, ' ')}\n\n` +
+      `_Enviado por Estudio Contable Mayra Castillo_`;
+
+    // Enviar como documento/media a través de Evolution API
+    await EvolutionApiService.sendMediaMessage({
+      number: targetPhone,
+      mediaUrl: doc.bunnyUrl,
+      caption,
+      mediaType: 'document',
+      fileName: `${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.${doc.fileType || 'pdf'}`,
+    });
+
+    res.json({
+      success: true,
+      message: `Documento "${doc.title}" enviado por WhatsApp a ${clientName} (${targetPhone}).`,
+    });
+  } catch (error: any) {
+    console.error('Error enviando documento por WhatsApp:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error interno del servidor.' });
   }
 });
 

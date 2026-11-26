@@ -2,7 +2,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
-import { extractNovenoDigito, calculateFechaDecla } from '../utils/sriUtils';
+import { extractNovenoDigito, calculateFechaDecla, getSriLegalDueDate } from '../utils/sriUtils';
 import { calculateClientBalance } from '../utils/balanceUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import { TaxRegime, BillingFrequency, EntryType, BankAccount } from '@prisma/client';
@@ -158,19 +158,23 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
 
     const semaforo = taxpayers.map((t) => {
       const digit = t.novenoDigito ?? 0;
-      const dueDay = SRI_DUE_DAYS[digit] ?? 28;
+      const legalDueDate = t.ruc ? getSriLegalDueDate(currentYear, currentMonth, t.ruc) : null;
+      const dueDay = legalDueDate ? legalDueDate.getDate() : (SRI_DUE_DAYS[digit] ?? 28);
       const hasDeclaration = t.documents.length > 0;
       const daysUntilDue = dueDay - currentDay;
 
       let estado: 'VERDE' | 'AMARILLO' | 'ROJO';
       if (hasDeclaration) {
         estado = 'VERDE';
-      } else if (daysUntilDue <= 1 && daysUntilDue >= 0) {
+      } else if (daysUntilDue >= 0 && daysUntilDue <= 1) {
+        // Vence HOY o MAÑANA (estrictamente de hoy en adelante)
         estado = 'ROJO';
-      } else if (daysUntilDue < 0) {
-        estado = 'ROJO';
-      } else {
+      } else if (daysUntilDue > 1) {
+        // Vence en días posteriores del mes en curso
         estado = 'AMARILLO';
+      } else {
+        // Fechas de días pasados: por regla de negocio "de hoy en adelante", no generan alarma
+        estado = 'VERDE';
       }
 
       return {
@@ -320,9 +324,11 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
  * POST /api/clients
  * Crea un nuevo Dueño Pagador
  */
+const generateRandomPin = (): string => String(Math.floor(1000 + Math.random() * 9000));
+
 router.post('/', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { fullName, whatsappPhone, securityPin, isVip, dataConsentSigned, notes } = req.body;
+    const { fullName, whatsappPhone, email, securityPin, isVip, dataConsentSigned, notes } = req.body;
 
     if (!fullName || !fullName.trim()) {
       res.status(400).json({ success: false, message: 'El nombre completo es obligatorio.' });
@@ -351,7 +357,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       data: {
         fullName: fullName.trim(),
         whatsappPhone: cleanPhone,
-        securityPin: securityPin || '0000',
+        email: email ? email.trim() : null,
+        securityPin: securityPin || generateRandomPin(),
         isVip: Boolean(isVip),
         dataConsentSigned: Boolean(dataConsentSigned),
         notes: notes || null,
@@ -397,14 +404,34 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const { fullName, whatsappPhone, securityPin, isVip, dataConsentSigned, notes } = req.body;
+    const { fullName, whatsappPhone, email, securityPin, isVip, dataConsentSigned, notes } = req.body;
+
+    const existingClient = await prisma.clientOwner.findUnique({ where: { id } });
+    if (!existingClient) {
+      res.status(404).json({ success: false, message: 'Cliente no encontrado.' });
+      return;
+    }
+
+    const cleanPhone = whatsappPhone ? whatsappPhone.trim().replace(/\D/g, '') : undefined;
+    const isSettingRealPhone = Boolean(cleanPhone && !cleanPhone.startsWith('PENDING_'));
+    const shouldAutoGeneratePin =
+      isSettingRealPhone &&
+      (!securityPin || securityPin === '0000') &&
+      (!existingClient.securityPin || existingClient.securityPin === '0000');
+
+    const finalPin = shouldAutoGeneratePin
+      ? generateRandomPin()
+      : securityPin !== undefined
+        ? securityPin
+        : undefined;
 
     const updated = await prisma.clientOwner.update({
       where: { id },
       data: {
         ...(fullName ? { fullName: fullName.trim() } : {}),
-        ...(whatsappPhone ? { whatsappPhone: whatsappPhone.trim().replace(/\D/g, '') } : {}),
-        ...(securityPin !== undefined ? { securityPin } : {}),
+        ...(cleanPhone ? { whatsappPhone: cleanPhone } : {}),
+        ...(email !== undefined ? { email: email ? email.trim() : null } : {}),
+        ...(finalPin !== undefined ? { securityPin: finalPin } : {}),
         ...(isVip !== undefined ? { isVip: Boolean(isVip) } : {}),
         ...(dataConsentSigned !== undefined ? { dataConsentSigned: Boolean(dataConsentSigned) } : {}),
         ...(notes !== undefined ? { notes } : {}),

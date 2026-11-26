@@ -740,7 +740,7 @@ function WhatsAppView() {
 
   return (
     <>
-      <div className="h-[100dvh] w-full overflow-hidden flex flex-col md:pl-64 bg-[#EFEAE2]">
+      <div className="h-[100dvh] w-full overflow-hidden flex flex-col pb-16 md:pb-0 md:pl-64 bg-[#EFEAE2]">
         <Navbar />
 
         <div className="flex-1 flex overflow-hidden relative">

@@ -123,7 +123,12 @@ export class WhatsAppBotEngine {
       // Saludo inicial a desconocido
       const reply =
         '¡Hola! Bienvenido al Estudio Contable de la Ing. Mayra Castillo en Loja, Ecuador. 👋\n\n' +
-        '¿Eres un *cliente nuevo* o nos escribes de parte de alguna *empresa ya registrada*?';
+        'Por favor coméntanos qué servicio requieres para canalizarte de inmediato:\n' +
+        '1️⃣ *Facturación o Planillas* (Bandeja de Asistentes)\n' +
+        '2️⃣ *Declaraciones IVA / Renta / Anexos* (Bandeja de Asistentes)\n' +
+        '3️⃣ *Firma Electrónica* (Emisión / Renovación)\n' +
+        '4️⃣ *Devolución de IVA 3ra Edad*\n' +
+        '5️⃣ *Asesoría Tributaria o Caso Especial* (Ing. Mayra Castillo directo)';
 
       await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
       this.broadcastMessageToCrm(rawPhone, originalText, reply, 'OPERATIVA_CHICAS', 'Desconocido');
@@ -205,17 +210,51 @@ export class WhatsAppBotEngine {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // FLUJO 2: AUTOSERVICIO DE DOCUMENTOS DESDE BÓVEDA BUNNY.NET
+    // FLUJO 2: DEVOLUCIÓN DE IVA 3RA EDAD (PRIORIDAD ALTA - BANDEJA CHICAS)
     // ══════════════════════════════════════════════════════════════════
     if (
-      cleanText.includes('declaracion') ||
-      cleanText.includes('declaraciones') ||
-      cleanText.includes('iva') ||
-      cleanText.includes('renta') ||
-      cleanText.includes('ruc') ||
-      cleanText.includes('prestamo') ||
-      cleanText.includes('préstamo')
+      cleanText.includes('devolucion') ||
+      cleanText.includes('devolución') ||
+      cleanText.includes('tercera edad') ||
+      cleanText.includes('3ra edad') ||
+      cleanText === '4'
     ) {
+      await prisma.chatTicket.create({
+        data: {
+          clientOwnerId: client.id,
+          whatsappPhone: rawPhone,
+          queueType: 'OPERATIVA_CHICAS',
+          subject: `Trámite Devolución IVA 3ra Edad: "${originalText.slice(0, 80)}"`,
+          status: 'ABIERTO',
+        },
+      });
+
+      const reply =
+        `Estimado(a) ${client.fullName}, recibimos tu solicitud para el trámite de *Devolución de IVA de Tercera Edad*. 👵🧓\n\n` +
+        `Nuestro equipo de asistentes revisará tus facturas y liquidación para procesar la solicitud ante el SRI inmediatamente.`;
+
+      await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
+      this.broadcastMessageToCrm(rawPhone, originalText, reply, 'OPERATIVA_CHICAS', client.fullName);
+      await this.createOperationalTaskFromBot(client, 'Devolución de IVA', originalText);
+
+      return { handled: true, replyText: reply, flow: 'DEVOLUCION_IVA_CHICAS', ticketCreated: true };
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // FLUJO 3: AUTOSERVICIO DE DOCUMENTOS DESDE BÓVEDA BUNNY.NET
+    // (Solo cuando explícitamente pide descargar o consultar documento existente)
+    // ══════════════════════════════════════════════════════════════════
+    const isDocDownloadRequest =
+      cleanText.includes('descargar') ||
+      cleanText.includes('enviar documento') ||
+      cleanText.includes('mandar documento') ||
+      cleanText.includes('pasar documento') ||
+      cleanText.includes('copia de') ||
+      cleanText.includes('certificado ruc') ||
+      cleanText.includes('prestamo') ||
+      cleanText.includes('préstamo');
+
+    if (isDocDownloadRequest) {
       const allDocs = client.taxpayers.flatMap((t) => t.documents);
 
       if (allDocs.length > 0) {
@@ -259,32 +298,128 @@ export class WhatsAppBotEngine {
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // FLUJO 3: ENRUTAMIENTO OPERATIVO (FACTURAS O PLANILLAS IESS)
+    // FLUJO 3: ENRUTAMIENTO DETERMINISTA POR SERVICIO (REUNIÓN 5)
     // ══════════════════════════════════════════════════════════════════
+    
+    // 3.A: ASESORÍA / CONSULTA GERENCIAL -> INGENIERA MAYRA CASTILLO (GERENCIAL_MAYRA)
     if (
-      cleanText.includes('factura') ||
-      cleanText.includes('planilla') ||
-      cleanText.includes('iess') ||
-      cleanText.includes('sut')
+      cleanText.includes('asesoria') ||
+      cleanText.includes('asesoría') ||
+      cleanText.includes('consulta mayra') ||
+      cleanText.includes('hablar con mayra') ||
+      cleanText.includes('caso especial') ||
+      cleanText.includes('cita') ||
+      cleanText.includes('reunion') ||
+      cleanText.includes('reunión') ||
+      cleanText === '5'
+    ) {
+      await prisma.chatTicket.create({
+        data: {
+          clientOwnerId: client.id,
+          whatsappPhone: rawPhone,
+          queueType: 'GERENCIAL_MAYRA',
+          subject: `Asesoría Directa Mayra: "${originalText.slice(0, 80)}"`,
+          status: 'ABIERTO',
+        },
+      });
+
+      const reply =
+        `Estimado(a) ${client.fullName}, tu mensaje fue remitido directamente a la bandeja prioritaria de la *Ing. Mayra Castillo*. 👩‍💼\n\n` +
+        `En breve ella revisará tu consulta para atenderte de manera personalizada. ¡Gracias por comunicarte!`;
+
+      await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
+      this.broadcastMessageToCrm(rawPhone, originalText, reply, 'GERENCIAL_MAYRA', client.fullName);
+
+      return { handled: true, replyText: reply, flow: 'CANALIZADO_GERENCIAL_MAYRA', ticketCreated: true };
+    }
+
+    // 3.B: DEVOLUCIÓN DE IVA 3RA EDAD -> BANDEJA OPERATIVA CHICAS
+    if (
+      cleanText.includes('devolucion') ||
+      cleanText.includes('devolución') ||
+      cleanText.includes('tercera edad') ||
+      cleanText.includes('3ra edad') ||
+      cleanText === '4'
     ) {
       await prisma.chatTicket.create({
         data: {
           clientOwnerId: client.id,
           whatsappPhone: rawPhone,
           queueType: 'OPERATIVA_CHICAS',
-          subject: `Trámite operativo: "${originalText.slice(0, 80)}"`,
+          subject: `Trámite Devolución IVA 3ra Edad: "${originalText.slice(0, 80)}"`,
           status: 'ABIERTO',
         },
       });
 
       const reply =
-        `Entendido ${client.fullName}. He ingresado tu requerimiento a la bandeja operativa de nuestras asistentes. ` +
-        `Apenas emitan tu documento te lo remitimos por aquí inmediatamente. 📋`;
+        `Estimado(a) ${client.fullName}, recibimos tu solicitud para el trámite de *Devolución de IVA de Tercera Edad*. 👵🧓\n\n` +
+        `Nuestro equipo de asistentes revisará tus facturas y liquidación para procesar la solicitud ante el SRI inmediatamente.`;
 
       await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
       this.broadcastMessageToCrm(rawPhone, originalText, reply, 'OPERATIVA_CHICAS', client.fullName);
+      await this.createOperationalTaskFromBot(client, 'Devolución de IVA', originalText);
 
-      return { handled: true, replyText: reply, flow: 'OPERATIVA_CHICAS', ticketCreated: true };
+      return { handled: true, replyText: reply, flow: 'DEVOLUCION_IVA_CHICAS', ticketCreated: true };
+    }
+
+    // 3.C: FACTURAS, GUÍAS, PLANILLAS IESS, SUT -> BANDEJA OPERATIVA CHICAS
+    if (
+      cleanText.includes('factura') ||
+      cleanText.includes('planilla') ||
+      cleanText.includes('iess') ||
+      cleanText.includes('sut') ||
+      cleanText.includes('guia') ||
+      cleanText.includes('guía') ||
+      cleanText === '1'
+    ) {
+      await prisma.chatTicket.create({
+        data: {
+          clientOwnerId: client.id,
+          whatsappPhone: rawPhone,
+          queueType: 'OPERATIVA_CHICAS',
+          subject: `Facturación / Trámite operativo: "${originalText.slice(0, 80)}"`,
+          status: 'ABIERTO',
+        },
+      });
+
+      const reply =
+        `Entendido ${client.fullName}. He ingresado tu pedido de *Facturación / Planillas* a la bandeja operativa de nuestras asistentes. 📋\n\n` +
+        `Apenas emitan tu documento o comprobante te lo remitimos por aquí inmediatamente.`;
+
+      await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
+      this.broadcastMessageToCrm(rawPhone, originalText, reply, 'OPERATIVA_CHICAS', client.fullName);
+      await this.createOperationalTaskFromBot(client, 'Facturación / Planillas', originalText);
+
+      return { handled: true, replyText: reply, flow: 'FACTURACION_OPERATIVA_CHICAS', ticketCreated: true };
+    }
+
+    // 3.D: DECLARACIONES, RENTA, ANEXOS -> BANDEJA OPERATIVA CHICAS
+    if (
+      cleanText.includes('declaracion') ||
+      cleanText.includes('declaración') ||
+      cleanText.includes('anexo') ||
+      cleanText.includes('ats') ||
+      cleanText === '2'
+    ) {
+      await prisma.chatTicket.create({
+        data: {
+          clientOwnerId: client.id,
+          whatsappPhone: rawPhone,
+          queueType: 'OPERATIVA_CHICAS',
+          subject: `Declaración Tributaria: "${originalText.slice(0, 80)}"`,
+          status: 'ABIERTO',
+        },
+      });
+
+      const reply =
+        `Perfecto ${client.fullName}. Tu requerimiento de *Declaración / Anexos* está en la bandeja de nuestras asistentes contables. 🧾\n\n` +
+        `Procedemos a la verificación de tu noveno dígito y te confirmamos en breve.`;
+
+      await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
+      this.broadcastMessageToCrm(rawPhone, originalText, reply, 'OPERATIVA_CHICAS', client.fullName);
+      await this.createOperationalTaskFromBot(client, 'Declaración IVA', originalText);
+
+      return { handled: true, replyText: reply, flow: 'DECLARACIONES_OPERATIVA_CHICAS', ticketCreated: true };
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -498,6 +633,69 @@ export class WhatsAppBotEngine {
         await EvolutionApiService.sendTextMessage({ number: rawPhone, text: reply });
         return { handled: true, replyText: reply, flow: 'FIRMA_SESION_RESET' };
       }
+    }
+  }
+
+  /**
+   * Crea automáticamente una Tarea operativa vinculada al cliente y su servicio
+   * cuando el cliente solicita un trámite por WhatsApp.
+   */
+  private static async createOperationalTaskFromBot(
+    client: any,
+    serviceConcept: string,
+    originalText: string
+  ): Promise<void> {
+    try {
+      const [mayra, assistant] = await Promise.all([
+        prisma.user.findFirst({ where: { role: 'ADMIN_MAYRA' } }),
+        prisma.user.findFirst({ where: { role: 'ASISTENTE', isActive: true } }),
+      ]);
+      if (!mayra) return;
+
+      const primaryTaxpayer = client.taxpayers?.[0] || null;
+      let matchedAmount: number | null = null;
+      let matchedConcept = serviceConcept;
+
+      if (primaryTaxpayer?.servicesBreakdown) {
+        try {
+          const services = JSON.parse(primaryTaxpayer.servicesBreakdown);
+          if (Array.isArray(services)) {
+            const firstWord = serviceConcept.split(' ')[0].toUpperCase();
+            const found = services.find((s: any) =>
+              String(s.concepto || '').toUpperCase().includes(firstWord)
+            );
+            if (found && Number(found.monto) > 0) {
+              matchedAmount = Number(found.monto);
+              matchedConcept = found.concepto;
+            }
+          }
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+
+      const newTask = await prisma.task.create({
+        data: {
+          title: `📲 WhatsApp: ${matchedConcept} — ${client.fullName}`.slice(0, 120),
+          description: `Solicitud recibida por WhatsApp:\n"${originalText}"`,
+          priority: 'ALTA',
+          status: 'PENDIENTE',
+          dueDate: new Date(),
+          createdById: mayra.id,
+          assignedToId: assistant ? assistant.id : mayra.id,
+          taxpayerId: primaryTaxpayer?.id ?? null,
+          serviceConcept: matchedConcept,
+          serviceAmount: matchedAmount,
+        },
+        include: {
+          assignedTo: { select: { id: true, fullName: true, username: true } },
+          createdBy: { select: { id: true, fullName: true, username: true } },
+        },
+      });
+
+      io.emit('task:created', { task: newTask, source: 'WHATSAPP_BOT' });
+    } catch (err) {
+      console.error('❌ [BotEngine] Error creando tarea desde WhatsApp:', err);
     }
   }
 

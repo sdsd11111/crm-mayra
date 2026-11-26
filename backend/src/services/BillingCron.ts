@@ -7,6 +7,7 @@ import { BunnyStorageService } from './BunnyStorageService';
 import { OutboundQueueService } from './bot/outboundQueueService';
 import { calculateClientBalance } from '../utils/balanceUtils';
 import { SriTaskCronService } from './SriTaskCronService';
+import { EmailService } from './EmailService';
 
 export class BillingCron {
   /**
@@ -199,12 +200,32 @@ export class BillingCron {
           contentType: 'application/pdf',
         });
 
+        // Si el teléfono aún es PENDING_, no encolar en WhatsApp; enviar por correo si tiene email
+        if (client.whatsappPhone.startsWith('PENDING_')) {
+          const fallbackEmail = client.email || client.taxpayers[0]?.email;
+          if (fallbackEmail) {
+            await EmailService.sendEmail({
+              to: fallbackEmail,
+              subject: `Estado de Cuenta - ${client.fullName} | Estudio Contable Mayra Castillo`,
+              html: EmailService.getDocumentDeliveryHtml({
+                clientName: client.fullName,
+                documentTitle: `Estado de Cuenta Consolidado (Saldo pendiente: $${balance.toFixed(2)})`,
+                notes: 'Adjuntamos el detalle actualizado de sus servicios y abonos en el Estudio Contable.',
+              }),
+              attachments: [{ filename: fileName, content: pdfBuffer, contentType: 'application/pdf' }],
+            });
+            enqueued++;
+            console.log(`   📧 Cobranza enviada por correo a ${client.fullName} (${fallbackEmail}) — Saldo: $${balance.toFixed(2)}`);
+          }
+          continue;
+        }
+
         await OutboundQueueService.enqueue({
           whatsappPhone: client.whatsappPhone,
           jobType: 'COBRANZA_MENSUAL',
           textContent,
           mediaUrl: uploadResult?.bunnyUrl || undefined,
-          fileName: `Estado_Cuenta_${client.fullName.replace(/\s+/g, '_')}.pdf`,
+          fileName,
         });
 
         enqueued++;
@@ -366,14 +387,8 @@ export class BillingCron {
     // Iniciar worker de la cola anti-baneo persistente
     OutboundQueueService.startWorker();
 
-    // 1. Facturación automática: Día 1 de cada mes a las 00:05 AM
-    cron.schedule('5 0 1 * *', async () => {
-      try {
-        await this.executeBillingRun();
-      } catch (err) {
-        console.error('❌ Error ejecutando BillingCron:', err);
-      }
-    });
+    // 1. Facturación automática masiva del día 1 DESACTIVADA:
+    // El cobro se genera al completar la tarea del servicio en el día exacto del 9no dígito (SriTaskCronService -> PATCH /tasks/:id) o con +1.
 
     // 2. Cobranza masiva WhatsApp: Días 1 al 5 de cada mes a las 09:00 AM
     cron.schedule('0 9 1-5 * *', async () => {
@@ -421,8 +436,8 @@ export class BillingCron {
       }
     });
 
-    console.log('⏰ BillingCron iniciado con 6 jobs programados:');
-    console.log('   📋 Facturación automática: Día 1 de mes a las 00:05 AM');
+    console.log('⏰ BillingCron iniciado con 5 jobs programados:');
+    console.log('   📋 Facturación automática: Por tarea completada (9no dígito / +1)');
     console.log('   📲 Cobranza WhatsApp: Días 1-5 de mes a las 09:00 AM');
     console.log('   📅 Recordatorio promesas: Diario a las 09:00 AM');
     console.log('   🔁 Recordatorio cargos recurrentes: Diario a las 09:05 AM');

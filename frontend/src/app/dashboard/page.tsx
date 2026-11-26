@@ -167,11 +167,11 @@ function DashboardView() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [isTasksModalOpen, setIsTasksModalOpen] = useState(false);
-  const [modalTaskTab, setModalTaskTab] = useState<'HOY' | 'AYER' | 'PENDIENTES'>('HOY');
+  const [modalTaskTab, setModalTaskTab] = useState<'HOY' | 'PROXIMAS' | 'TODAS'>('HOY');
   const [selectedTaskDetail, setSelectedTaskDetail] = useState<TaskItem | null>(null);
   const [dashCancelNote, setDashCancelNote] = useState('');
   const [dashShowCancelForm, setDashShowCancelForm] = useState(false);
-  const [taskFilterTab, setTaskFilterTab] = useState<'HOY' | 'PASADAS' | 'TODAS'>('HOY');
+  const [taskFilterTab, setTaskFilterTab] = useState<'HOY' | 'PROXIMAS'>('HOY');
 
   // Bloque Atención de Mayra
   const [mayraAttention, setMayraAttention] = useState<MayraAttention | null>(null);
@@ -475,34 +475,32 @@ function DashboardView() {
     );
   };
 
-  const isDatePastOrYesterday = (dStr?: string | null) => {
+  const isDateFuture = (dStr?: string | null) => {
     if (!dStr) return false;
     const d = new Date(dStr);
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const target = new Date(d);
-    target.setHours(0, 0, 0, 0);
-    return target < today;
+    today.setHours(23, 59, 59, 999);
+    return d > today;
   };
 
   // Tareas de Hoy: Únicamente las que tienen dueDate de hoy (o creadas hoy si no tienen dueDate)
   const tasksToday = pendingTasks.filter((t) => (t.dueDate ? isDateToday(t.dueDate) : isDateToday(t.createdAt)));
-  // Tareas de Ayer: Específicamente las del día de ayer
-  const tasksYesterday = pendingTasks.filter((t) => (t.dueDate ? isDateYesterday(t.dueDate) : isDateYesterday(t.createdAt)));
-  // Tareas Pasadas / Atrasadas: Las que tienen dueDate anterior a hoy (o creadas antes de hoy)
-  const tasksPast = pendingTasks.filter((t) => (t.dueDate ? isDatePastOrYesterday(t.dueDate) : isDatePastOrYesterday(t.createdAt)));
+  // Tareas Próximas / Futuras: Con fecha posterior a hoy
+  const tasksFuture = pendingTasks.filter((t) => (t.dueDate ? isDateFuture(t.dueDate) : false));
+  // Tareas vigentes (De hoy en adelante)
+  const tasksTodayAndFuture = [...tasksToday, ...tasksFuture];
 
-  // Tareas filtradas para el modal "Ver todas" (excluye las completadas por requerimiento explícito)
+  // Tareas filtradas para el modal "Ver todas" (excluye pasadas; solo de hoy en adelante)
   const modalFilteredTasks = modalTaskTab === 'HOY'
     ? tasksToday
-    : modalTaskTab === 'AYER'
-    ? tasksYesterday
-    : pendingTasks; // Todas las pendientes acumuladas que quedaron sin hacer
+    : modalTaskTab === 'PROXIMAS'
+    ? tasksFuture
+    : tasksTodayAndFuture;
 
-  // Filtro estricto y exacto según la pestaña activa
+  // Filtro estricto según la pestaña activa en la Card
   const displayedCardTasks = taskFilterTab === 'HOY'
     ? tasksToday
-    : tasksPast;
+    : tasksFuture;
 
   if (authLoading) {
     return (
@@ -515,7 +513,7 @@ function DashboardView() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] pb-12 md:pl-64 overflow-x-hidden max-w-full">
+    <div className="min-h-screen bg-[#F4F6F9] pb-24 md:pb-12 md:pl-64 overflow-x-hidden max-w-full">
       <Navbar />
 
       <main className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-5 space-y-5 overflow-x-hidden">
@@ -712,7 +710,7 @@ function DashboardView() {
                   {/* Pestañas de filtrado */}
                   <div className="flex items-center gap-1.5 mb-3">
                     {([
-                      { key: 'all', label: `Todos críticos (${taxAlerts.semaforo.rojo})` },
+                      { key: 'all', label: `Urgentes hoy/mañana (${taxAlerts.semaforo.rojo})` },
                       { key: 'today', label: `Vencen hoy (${semaforoItems.filter(i => i.daysUntilDue === 0).length})` },
                       { key: 'tomorrow', label: `Vencen mañana (${semaforoItems.filter(i => i.daysUntilDue === 1).length})` },
                     ] as { key: 'all' | 'today' | 'tomorrow'; label: string }[]).map((tab) => (
@@ -806,30 +804,41 @@ function DashboardView() {
                 </button>
               </div>
 
-              {/* Botoncitos para filtrar: Hoy vs Ayer / Pasadas */}
-              <div className="flex items-center gap-1.5 mb-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setTaskFilterTab('HOY')}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                    taskFilterTab === 'HOY'
-                      ? 'bg-[#166BA3] text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+              {/* Botoncitos para filtrar: Hoy vs Próximas + Enlace a Calendario */}
+              <div className="flex items-center justify-between gap-1.5 mb-2.5 pt-1">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTaskFilterTab('HOY')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                      taskFilterTab === 'HOY'
+                        ? 'bg-[#166BA3] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    Hoy ({tasksToday.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskFilterTab('PROXIMAS')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                      taskFilterTab === 'PROXIMAS'
+                        ? 'bg-[#1E2A3C] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    Próximas ({tasksFuture.length})
+                  </button>
+                </div>
+
+                <Link
+                  href="/tareas?view=calendar"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 hover:text-[#166BA3] border border-slate-200/80 transition-all"
+                  title="Ver calendario mensual e historial de tareas"
                 >
-                  Hoy ({tasksToday.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTaskFilterTab('PASADAS')}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                    taskFilterTab === 'PASADAS'
-                      ? 'bg-rose-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  Ayer / Pasadas ({tasksPast.length})
-                </button>
+                  <Calendar size={11} className="text-[#166BA3]" />
+                  <span>Calendario</span>
+                </Link>
               </div>
 
               {tasksLoading ? (
@@ -844,9 +853,9 @@ function DashboardView() {
                   <span>
                     {taskFilterTab === 'HOY'
                       ? 'No hay tareas asignadas para hoy.'
-                      : 'No hay tareas atrasadas de días anteriores.'}
+                      : 'No hay tareas programadas para los próximos días.'}
                   </span>
-                  <Link href="/configuracion?tab=TAREAS&action=new-task" className="text-[11px] text-[#166BA3] underline font-semibold mt-1">
+                  <Link href="/tareas?action=new-task" className="text-[11px] text-[#166BA3] underline font-semibold mt-1">
                     + Crear tarea
                   </Link>
                 </div>
@@ -1311,7 +1320,7 @@ function DashboardView() {
               </div>
               <div className="flex items-center gap-2">
                 <Link
-                  href="/configuracion?tab=TAREAS&action=new-task"
+                  href="/tareas?action=new-task"
                   className="text-xs font-semibold text-[#166BA3] hover:underline px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-100"
                 >
                   + Nueva Tarea
@@ -1325,41 +1334,52 @@ function DashboardView() {
               </div>
             </div>
 
-            {/* Pestañas de filtrado de tareas pendientes (Excluye las completadas) */}
-            <div className="flex items-center gap-2 pt-3 pb-2 border-b border-slate-100">
-              <button
-                type="button"
-                onClick={() => setModalTaskTab('HOY')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  modalTaskTab === 'HOY'
-                    ? 'bg-[#166BA3] text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
+            {/* Pestañas de filtrado de tareas vigentes (De hoy para adelante) */}
+            <div className="flex items-center justify-between gap-2 pt-3 pb-2 border-b border-slate-100 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setModalTaskTab('HOY')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    modalTaskTab === 'HOY'
+                      ? 'bg-[#166BA3] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  Hoy ({tasksToday.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalTaskTab('PROXIMAS')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    modalTaskTab === 'PROXIMAS'
+                      ? 'bg-[#1E2A3C] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  Próximas ({tasksFuture.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalTaskTab('TODAS')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    modalTaskTab === 'TODAS'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  Todas Vigentes ({tasksTodayAndFuture.length})
+                </button>
+              </div>
+
+              <Link
+                href="/tareas?view=calendar"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-[#166BA3] bg-sky-50 hover:bg-sky-100 border border-sky-100 transition-all"
+                title="Abrir vista calendario con historial completo"
               >
-                Hoy ({tasksToday.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalTaskTab('AYER')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  modalTaskTab === 'AYER'
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                Ayer ({tasksYesterday.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalTaskTab('PENDIENTES')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  modalTaskTab === 'PENDIENTES'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                Todas Pendientes que Quedaron ({pendingTasks.length})
-              </button>
+                <Calendar size={13} />
+                <span>Abrir en Calendario</span>
+              </Link>
             </div>
 
             {/* Lista de Tareas en el modal con scroll independiente */}
@@ -1368,8 +1388,8 @@ function DashboardView() {
                 <div className="text-center py-12 text-gray-400 text-xs">
                   <CheckCheck size={28} className="mx-auto text-emerald-600 mb-2" />
                   {modalTaskTab === 'HOY' ? 'No hay tareas asignadas para hoy.' :
-                   modalTaskTab === 'AYER' ? 'No quedaron tareas pendientes de ayer.' :
-                   '¡Excelente! No hay ninguna tarea pendiente acumulada.'}
+                   modalTaskTab === 'PROXIMAS' ? 'No hay tareas programadas para los próximos días.' :
+                   '¡Excelente! No hay tareas pendientes de hoy en adelante.'}
                 </div>
               ) : (
                 modalFilteredTasks.map((t) => (

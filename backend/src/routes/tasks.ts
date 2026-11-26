@@ -201,13 +201,51 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
       dataToUpdate.fileUrl = uploadRes.bunnyUrl;
     }
 
-    const task = await prisma.task.update({
-      where: { id },
-      data: dataToUpdate,
-      include: {
-        createdBy: { select: { id: true, fullName: true, username: true } },
-        assignedTo: { select: { id: true, fullName: true, username: true } },
-      },
+    const task = await prisma.$transaction(async (tx) => {
+      const updatedTask = await tx.task.update({
+        where: { id },
+        data: dataToUpdate,
+        include: {
+          createdBy: { select: { id: true, fullName: true, username: true } },
+          assignedTo: { select: { id: true, fullName: true, username: true } },
+          taxpayer: { select: { id: true, clientOwnerId: true, razonSocial: true } },
+        },
+      });
+
+      // Si se marcó COMPLETADA y la tarea está vinculada a un servicio con tarifa, cargar automáticamente a la cartera
+      if (
+        status === 'COMPLETADA' &&
+        updatedTask.taxpayerId &&
+        updatedTask.taxpayer &&
+        updatedTask.serviceAmount &&
+        Number(updatedTask.serviceAmount) > 0
+      ) {
+        const periodKey = `TASK-${updatedTask.id}`;
+        const existingCharge = await tx.ledgerEntry.findFirst({
+          where: {
+            taxpayerId: updatedTask.taxpayerId,
+            periodText: periodKey,
+            entryType: 'CARGO_AUTOMATICO',
+          },
+        });
+
+        if (!existingCharge) {
+          await tx.ledgerEntry.create({
+            data: {
+              clientOwnerId: updatedTask.taxpayer.clientOwnerId,
+              taxpayerId: updatedTask.taxpayerId,
+              entryType: 'CARGO_AUTOMATICO',
+              concept: updatedTask.serviceConcept || updatedTask.title,
+              periodText: periodKey,
+              amount: updatedTask.serviceAmount,
+              bankAccount: 'NO_APLICA',
+              createdById: req.user?.id ?? null,
+            },
+          });
+        }
+      }
+
+      return updatedTask;
     });
 
     res.json({
