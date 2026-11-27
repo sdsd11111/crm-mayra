@@ -22,6 +22,7 @@ export interface TaxpayerItem {
   claveFirma: string | null;
   firmaFileUrl?: string | null;
   firmaExpira: string | null;
+  ultimaDeclaracion?: string | null;
   claveSalar: string | null;
   claveSut: string | null;
   claveIess: string | null;

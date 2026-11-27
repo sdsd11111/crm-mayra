@@ -90,6 +90,7 @@ model Taxpayer {
   claveFirma     String?
   firmaFileUrl   String?
   firmaExpira    DateTime?
+  ultimaDeclaracion DateTime?
   claveSalar     String?
   claveSut       String?
   claveIess      String?

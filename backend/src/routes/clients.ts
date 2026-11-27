@@ -148,10 +148,10 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
         clientOwner: true,
         documents: {
           where: {
-            periodYear: currentYear,
-            periodMonth: currentMonth,
             category: { in: ['DECLARACION_IVA', 'DECLARACION_RENTA', 'ANEXO_ATS'] },
           },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
         },
       },
     });
@@ -160,11 +160,31 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
       const digit = t.novenoDigito ?? 0;
       const legalDueDate = t.ruc ? getSriLegalDueDate(currentYear, currentMonth, t.ruc) : null;
       const dueDay = legalDueDate ? legalDueDate.getDate() : (SRI_DUE_DAYS[digit] ?? 28);
-      const hasDeclaration = t.documents.length > 0;
+
+      const currentMonthDocs = t.documents.filter(
+        (d) => d.periodYear === currentYear && d.periodMonth === currentMonth
+      );
+      const hasDeclaration = currentMonthDocs.length > 0;
+      const lastDoc = t.documents[0] || null;
+      const lastDeclarationDate = lastDoc ? lastDoc.createdAt : (t.ultimaDeclaracion || null);
+
+      // Determinar si le toca declarar en el mes actual según su régimen
+      let isDeclarationMonth = true;
+      if (t.regimen === 'SEMESTRAL') {
+        isDeclarationMonth = currentMonth === 1 || currentMonth === 7;
+      } else if (t.regimen === 'ANUAL') {
+        isDeclarationMonth = currentMonth === 3;
+      } else if (t.regimen === 'COMPANIA_SUPERCIAS') {
+        // Supercias tiene mensual/anual; si es anual en abril o mensual todos los meses
+        isDeclarationMonth = true;
+      } else if (t.regimen === 'DEVOLUCION_IVA_3RA_EDAD') {
+        isDeclarationMonth = false;
+      }
+
       const daysUntilDue = dueDay - currentDay;
 
       let estado: 'VERDE' | 'AMARILLO' | 'ROJO';
-      if (hasDeclaration) {
+      if (!isDeclarationMonth || hasDeclaration) {
         estado = 'VERDE';
       } else if (daysUntilDue >= 0 && daysUntilDue <= 1) {
         // Vence HOY o MAÑANA (estrictamente de hoy en adelante)
@@ -182,12 +202,15 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
         clientId: t.clientOwner.id,
         razonSocial: t.razonSocial,
         ruc: t.ruc,
+        regimen: t.regimen,
         claveSri: t.claveSri || null,
         clientName: t.clientOwner.fullName,
         novenoDigito: digit,
         dueDay,
         daysUntilDue,
         hasDeclaration,
+        isDeclarationMonth,
+        lastDeclarationDate,
         estado,
       };
     });
@@ -470,6 +493,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       claveSri,
       claveFirma,
       firmaExpira,
+      ultimaDeclaracion,
       claveSalar,
       claveSut,
       claveIess,
@@ -510,6 +534,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       claveSri: claveSri || null,
       claveFirma: claveFirma || null,
       firmaExpira: firmaExpira ? new Date(firmaExpira) : null,
+      ultimaDeclaracion: ultimaDeclaracion ? new Date(ultimaDeclaracion) : null,
       claveSalar: claveSalar || null,
       claveSut: claveSut || null,
       claveIess: claveIess || null,
@@ -636,6 +661,9 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     if (body.claveFirma !== undefined) dataToUpdate.claveFirma = body.claveFirma;
     if (body.firmaExpira !== undefined) {
       dataToUpdate.firmaExpira = body.firmaExpira ? new Date(body.firmaExpira) : null;
+    }
+    if (body.ultimaDeclaracion !== undefined) {
+      dataToUpdate.ultimaDeclaracion = body.ultimaDeclaracion ? new Date(body.ultimaDeclaracion) : null;
     }
     if (body.claveSalar !== undefined) dataToUpdate.claveSalar = body.claveSalar;
     if (body.claveSut !== undefined) dataToUpdate.claveSut = body.claveSut;

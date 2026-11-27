@@ -143,6 +143,8 @@ interface TaxpayerFormFieldsProps {
   setRegimen: (v: TaxRegime) => void;
   email: string;
   setEmail: (v: string) => void;
+  ultimaDeclaracion: string;
+  setUltimaDeclaracion: (v: string) => void;
   claveSri: string;
   setClaveSri: (v: string) => void;
   claveFirma: string;
@@ -215,6 +217,7 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
   ruc, setRuc,
   regimen, setRegimen,
   email, setEmail,
+  ultimaDeclaracion, setUltimaDeclaracion,
   claveSri, setClaveSri,
   claveFirma, setClaveFirma,
   firmaExpira, setFirmaExpira,
@@ -267,12 +270,21 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
               {Object.entries(REGIMEN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <div className="md:col-span-2">
+          <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Email Contribuyente</label>
             <input
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Última Declaración (Semestral / Anual)</label>
+            <input
+              type="date"
+              value={ultimaDeclaracion}
+              onChange={e => setUltimaDeclaracion(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
             />
           </div>
@@ -537,6 +549,7 @@ function ClientDetailView() {
   const [editRuc, setEditRuc] = useState('');
   const [editRegimen, setEditRegimen] = useState<TaxRegime>('MENSUAL');
   const [editEmail, setEditEmail] = useState('');
+  const [editUltimaDeclaracion, setEditUltimaDeclaracion] = useState('');
   const [editClaveSri, setEditClaveSri] = useState('');
   const [editClaveFirma, setEditClaveFirma] = useState('');
   const [editFirmaExpira, setEditFirmaExpira] = useState('');
@@ -566,6 +579,7 @@ function ClientDetailView() {
   const [newRuc, setNewRuc] = useState('');
   const [newRegimen, setNewRegimen] = useState<TaxRegime>('MENSUAL');
   const [newEmail, setNewEmail] = useState('');
+  const [newUltimaDeclaracion, setNewUltimaDeclaracion] = useState('');
   const [newClaveSri, setNewClaveSri] = useState('');
   const [newClaveFirma, setNewClaveFirma] = useState('');
   const [newFirmaExpira, setNewFirmaExpira] = useState('');
@@ -813,6 +827,7 @@ function ClientDetailView() {
     setEditRuc(tp.ruc || '');
     setEditRegimen(tp.regimen);
     setEditEmail(tp.email || '');
+    setEditUltimaDeclaracion(tp.ultimaDeclaracion ? tp.ultimaDeclaracion.slice(0, 10) : '');
     setEditClaveSri(tp.claveSri || '');
     setEditClaveFirma(tp.claveFirma || '');
     setEditFirmaExpira(tp.firmaExpira ? tp.firmaExpira.substring(0, 10) : '');
@@ -888,6 +903,7 @@ function ClientDetailView() {
 
     // Limpiar Tab 3
     setNewRazonSocial(''); setNewRuc(''); setNewRegimen('MENSUAL'); setNewEmail('');
+    setNewRazonSocial(''); setNewRuc(''); setNewRegimen('MENSUAL'); setNewEmail(''); setNewUltimaDeclaracion('');
     setNewClaveSri(''); setNewClaveFirma(''); setNewFirmaExpira('');
     setNewClaveIess(''); setNewClaveSut(''); setNewClaveSalar(''); setNewClaveSupercias('');
     setNewClaveSercop('');
@@ -948,6 +964,7 @@ function ClientDetailView() {
             ruc: editRuc || null,
             regimen: editRegimen,
             email: editEmail || null,
+            ultimaDeclaracion: editUltimaDeclaracion || null,
             claveSri: editClaveSri || null,
             claveFirma: editClaveFirma || null,
             firmaExpira: editFirmaExpira || null,
@@ -1006,6 +1023,7 @@ function ClientDetailView() {
           ruc: newRuc || null,
           regimen: newRegimen,
           email: newEmail || null,
+          ultimaDeclaracion: newUltimaDeclaracion || null,
           claveSri: newClaveSri || null,
           claveFirma: newClaveFirma || null,
           firmaExpira: newFirmaExpira || null,
@@ -2716,6 +2734,7 @@ function ClientDetailView() {
                       ruc={editRuc} setRuc={setEditRuc}
                       regimen={editRegimen} setRegimen={setEditRegimen}
                       email={editEmail} setEmail={setEditEmail}
+                      ultimaDeclaracion={editUltimaDeclaracion} setUltimaDeclaracion={setEditUltimaDeclaracion}
                       claveSri={editClaveSri} setClaveSri={setEditClaveSri}
                       claveFirma={editClaveFirma} setClaveFirma={setEditClaveFirma}
                       firmaExpira={editFirmaExpira} setFirmaExpira={setEditFirmaExpira}
@@ -2748,6 +2767,7 @@ function ClientDetailView() {
                       ruc={newRuc} setRuc={setNewRuc}
                       regimen={newRegimen} setRegimen={setNewRegimen}
                       email={newEmail} setEmail={setNewEmail}
+                      ultimaDeclaracion={newUltimaDeclaracion} setUltimaDeclaracion={setNewUltimaDeclaracion}
                       claveSri={newClaveSri} setClaveSri={setNewClaveSri}
                       claveFirma={newClaveFirma} setClaveFirma={setNewClaveFirma}
                       firmaExpira={newFirmaExpira} setFirmaExpira={setNewFirmaExpira}

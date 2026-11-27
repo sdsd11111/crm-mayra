@@ -159,6 +159,17 @@ function DashboardView() {
   const [whatsappStats, setWhatsappStats] = useState<WhatsappStats>({
     pendingMessages: { gerencial: 0, operativa: 0, cobranza: 0 },
   });
+  const [recentChats, setRecentChats] = useState<any[]>([]);
+  const [chatsLoading, setChatsLoading] = useState(true);
+  const [dismissedChatIds, setDismissedChatIds] = useState<number[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem('wa_alert_dismissed_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [debtors, setDebtors] = useState<Debtor[]>([]);
   const [debtorsLoading, setDebtorsLoading] = useState(true);
@@ -319,17 +330,34 @@ function DashboardView() {
     }
   }, [token]);
 
+  const fetchRecentChats = useCallback(async () => {
+    if (!token) return;
+    setChatsLoading(true);
+    try {
+      const res = await fetch('/api/whatsapp/chats', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) setRecentChats(data.data || []);
+    } catch {
+      // silently fail
+    } finally {
+      setChatsLoading(false);
+    }
+  }, [token]);
+
   useEffect(() => {
     if (token) {
       fetchBankSummary();
       fetchClientsList();
       fetchTaxAlerts();
       fetchWhatsappStats();
+      fetchRecentChats();
       fetchTopDebtors();
       fetchMayraAttention();
       fetchTasks();
     }
-  }, [token, isAssistant, fetchBankSummary, fetchClientsList, fetchTaxAlerts, fetchWhatsappStats, fetchTopDebtors, fetchMayraAttention, fetchTasks]);
+  }, [token, isAssistant, fetchBankSummary, fetchClientsList, fetchTaxAlerts, fetchWhatsappStats, fetchRecentChats, fetchTopDebtors, fetchMayraAttention, fetchTasks]);
 
   // Copiar Clave SRI
   const handleCopySri = async (clave: string, key: string) => {
@@ -555,8 +583,8 @@ function DashboardView() {
           )}
         </div>
 
-        {/* BANDA DE IMPACTO SUPERIOR: RECAUDACIÓN (Solo ADMIN) Y SEMÁFORO SRI */}
-        <div className={`grid grid-cols-1 ${!isAssistant ? 'xl:grid-cols-12' : 'xl:grid-cols-2'} gap-5 items-stretch`}>
+        {/* BANDA DE IMPACTO SUPERIOR: RECAUDACIÓN (Solo ADMIN), SEMÁFORO SRI Y WHATSAPP EN LA MISMA FILA */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
           {/* Tarjeta de Recaudación del Mes — Clickeable para abrir desglose de cuentas en popup */}
           {!isAssistant && (
             <div className="xl:col-span-4 flex flex-col">
@@ -631,7 +659,7 @@ function DashboardView() {
           )}
 
           {/* Semáforo Tributario SRI */}
-          <div className={`${!isAssistant ? 'xl:col-span-8' : ''} flex flex-col`}>
+          <div className={`${!isAssistant ? 'xl:col-span-4' : 'xl:col-span-7'} flex flex-col`}>
             {taxAlertsLoading ? (
               <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 sm:p-6 animate-pulse h-full">
                 <div className="h-4 w-48 bg-slate-200 rounded mb-4" />
@@ -776,6 +804,88 @@ function DashboardView() {
               </div>
             )}
           </div>
+
+          {/* ── WHATSAPP: CLIENTES EN ESPERA + ÚLTIMOS 3 CHATS (SEPARADO POR ROL) ── */}
+          {(() => {
+            const relevantChats = isAssistant
+              ? recentChats.filter((c) => c.queueType === 'OPERATIVA_CHICAS')
+              : recentChats.filter((c) => c.queueType !== 'OPERATIVA_CHICAS');
+            const waitingChats = relevantChats.filter((c) => c.status !== 'RESUELTO');
+            const unacknowledgedWaiting = waitingChats.filter((c) => !dismissedChatIds.includes(c.id));
+            const last3Chats = relevantChats.slice(0, 3);
+
+            return (
+              <div className={`${!isAssistant ? 'xl:col-span-4' : 'xl:col-span-5'} flex flex-col`}>
+                <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 flex flex-col justify-between gap-3 h-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <MessageSquare className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-bold text-[#1E2A3C] leading-none truncate">
+                          {isAssistant ? 'WhatsApp — Asistentes' : 'WhatsApp — Mayra'}
+                        </h2>
+                        <span className="text-[11px] text-slate-400 block truncate mt-0.5">
+                          {isAssistant ? 'Cola Operativa' : 'Gerencial y Cobranza'}
+                        </span>
+                      </div>
+                    </div>
+                    <Link
+                      href="/whatsapp"
+                      className="text-xs font-semibold text-[#166BA3] hover:underline flex items-center gap-0.5 shrink-0"
+                    >
+                      Centro <ChevronRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+
+                  {chatsLoading ? (
+                    <div className="py-4 text-center text-xs text-slate-400">Verificando espera...</div>
+                  ) : unacknowledgedWaiting.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updatedIds = Array.from(new Set([...dismissedChatIds, ...waitingChats.map((c) => c.id)]));
+                        setDismissedChatIds(updatedIds);
+                        try {
+                          localStorage.setItem('wa_alert_dismissed_ids', JSON.stringify(updatedIds));
+                        } catch {
+                          // ignore
+                        }
+                        router.push('/whatsapp');
+                      }}
+                      className="w-full py-4 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md transition-all flex items-center justify-between gap-3 text-left"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0 animate-pulse">
+                          <Bell className="w-5 h-5 text-white" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm sm:text-base font-extrabold leading-tight truncate">
+                            {unacknowledgedWaiting.length === 1
+                              ? isAssistant
+                                ? '1 cliente en espera de Asistente'
+                                : '1 cliente en espera de Mayra'
+                              : isAssistant
+                                ? `${unacknowledgedWaiting.length} clientes en espera de Asistente`
+                                : `${unacknowledgedWaiting.length} clientes en espera de Mayra`}
+                          </p>
+                          <p className="text-xs text-white/90 truncate mt-0.5">
+                            Clic para atender ahora en el Centro WhatsApp
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRight className="w-5 h-5 shrink-0" />
+                    </button>
+                  ) : (
+                    <div className="py-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                      Sin clientes en espera en este momento.
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* 4 CARDS ALINEADAS EN UNA SOLA FILA */}
