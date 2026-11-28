@@ -119,6 +119,7 @@ function ClientesView() {
   const [newClaveSri, setNewClaveSri] = useState('');
   const [newClaveFirma, setNewClaveFirma] = useState('');
   const [newFirmaExpira, setNewFirmaExpira] = useState('');
+  const [newUltimaDeclaracion, setNewUltimaDeclaracion] = useState('');
   const [newClaveIess, setNewClaveIess] = useState('');
   const [newClaveSut, setNewClaveSut] = useState('');
   const [newClaveSalar, setNewClaveSalar] = useState('');
@@ -229,9 +230,11 @@ function ClientesView() {
     return clients.filter((client) => {
       // Filtro de texto
       const q = search.toLowerCase().trim();
+      const qDigits = q.replace(/\D/g, '');
       const matchOwner =
         client.fullName.toLowerCase().includes(q) ||
-        client.whatsappPhone.includes(q);
+        client.whatsappPhone.toLowerCase().includes(q) ||
+        (qDigits.length >= 6 && client.whatsappPhone.includes(qDigits.slice(-9)));
 
       const matchTaxpayer = client.taxpayers.some((t) => {
         const matchName = t.razonSocial.toLowerCase().includes(q);
@@ -276,6 +279,7 @@ function ClientesView() {
           body: JSON.stringify({
             fullName: newClientName,
             whatsappPhone: newClientPhone,
+            email: newEmail || null,
             securityPin: newClientPin,
             isVip: newClientIsVip,
           }),
@@ -293,9 +297,19 @@ function ClientesView() {
 
       // 2. Si ingresó datos de Razón Social / RUC, registrar su empresa de una vez
       if (newRazonSocial && newRazonSocial.trim()) {
-        const totalAmount = billServices.reduce((acc, s) => acc + (Number(s.monto) || 0), 0);
+        const hasFirma = Boolean(newClaveFirma.trim() || newFirmaExpira.trim());
+        const finalServices = [...billServices];
+        if (hasFirma && !finalServices.some(s => s.concepto.toLowerCase().includes('firma'))) {
+          finalServices.push({
+            id: `firma-${Date.now()}`,
+            concepto: 'Firma Electrónica (.p12)',
+            monto: '0.00',
+            freq: 'ANUAL',
+          });
+        }
+        const totalAmount = finalServices.reduce((acc, s) => acc + (Number(s.monto) || 0), 0);
         const serializedServices = JSON.stringify(
-          billServices.map(s => ({
+          finalServices.map(s => ({
             concepto: s.concepto.trim() || 'Servicio Contable',
             monto: Number(s.monto) || 0,
             freq: s.freq || 'MENSUAL',
@@ -317,6 +331,7 @@ function ClientesView() {
             claveSri: newClaveSri || null,
             claveFirma: newClaveFirma || null,
             firmaExpira: newFirmaExpira || null,
+            ultimaDeclaracion: newUltimaDeclaracion || null,
             claveIess: newClaveIess || null,
             claveSut: newClaveSut || null,
             claveSalar: newClaveSalar || null,
@@ -341,7 +356,7 @@ function ClientesView() {
             iessDetalle: newIessDetalle || null,
             superciasDetalle: newSuperciasDetalle || null,
             patenteDetalle: newPatenteDetalle || null,
-            autoBillFreq: 'MENSUAL',
+            autoBillFreq: newRegimen === 'SEMESTRAL' ? 'SEMESTRAL' : newRegimen === 'ANUAL' ? 'ANUAL' : 'MENSUAL',
             autoBillAmount: totalAmount,
             appliesVat: false,
             devIvaPercent: Number(newDevIvaPercent || 10),
@@ -549,7 +564,7 @@ function ClientesView() {
               />
               <input
                 type="text"
-                placeholder="Buscar por Dueño, Razón Social o RUC..."
+                placeholder="Buscar por Dueño, Teléfono, Razón Social o RUC..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200/80 bg-white/70 text-[#1E2A3C] text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]/40"
@@ -1013,7 +1028,17 @@ function ClientesView() {
             </button>
 
             {modalType === 'CLIENT' ? (
-              <form onSubmit={handleSaveClient} className="space-y-6">
+              <form
+                onSubmit={(e) => {
+                  const lastStep = isAssistant ? 2 : 3;
+                  if (wizardStep < lastStep) {
+                    e.preventDefault();
+                    return;
+                  }
+                  handleSaveClient(e);
+                }}
+                className="space-y-6"
+              >
                 <div>
                   <h3 className="text-lg font-bold text-[#1E2A3C] flex items-center gap-2">
                     <User className="text-[#166BA3]" size={22} />
@@ -1057,7 +1082,7 @@ function ClientesView() {
                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                         }`}
                       >
-                        <span>3. Reglas de Cobro</span>
+                        <span>3. Servicios</span>
                       </button>
                     )}
                   </div>
@@ -1071,28 +1096,6 @@ function ClientesView() {
                       🟢 PASO 1: ¿Quién es el Dueño que paga? (Contacto WhatsApp)
                     </span>
                     <div className="flex items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setClientMode('NEW_OWNER')}
-                        className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
-                          clientMode === 'NEW_OWNER'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-white text-gray-600 hover:bg-emerald-100'
-                        }`}
-                      >
-                        + Nuevo Dueño
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setClientMode('EXISTING_OWNER')}
-                        className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
-                          clientMode === 'EXISTING_OWNER'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-white text-gray-600 hover:bg-emerald-100'
-                        }`}
-                      >
-                        Dueño Existente
-                      </button>
                     </div>
                   </div>
 
@@ -1145,18 +1148,6 @@ function ClientesView() {
                           placeholder="4 dígitos"
                           className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:ring-2 focus:ring-[#166BA3]/40 focus:outline-none bg-white font-mono"
                         />
-                      </div>
-                      <div className="flex items-center gap-2 pt-5">
-                        <input
-                          type="checkbox"
-                          id="vipCheck"
-                          checked={newClientIsVip}
-                          onChange={(e) => setNewClientIsVip(e.target.checked)}
-                          className="rounded text-[#166BA3] focus:ring-[#166BA3]"
-                        />
-                        <label htmlFor="vipCheck" className="text-xs font-semibold text-gray-700">
-                          Cliente Prioritario VIP (Atención directa)
-                        </label>
                       </div>
                     </div>
                   ) : (
@@ -1222,16 +1213,15 @@ function ClientesView() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
-                        <span>3. FECHA DECLARACIÓN (SRI)</span>
-                        <span className="text-[10px] text-blue-700 font-normal">Calculado (9no dígito)</span>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        3. CLAVE SRI
                       </label>
                       <input
                         type="text"
-                        value={newFechaDecla}
-                        onChange={(e) => setNewFechaDecla(e.target.value)}
-                        placeholder="Ej. 16C/MES"
-                        className="w-full px-3 py-2 rounded-xl border border-blue-300 text-xs bg-blue-50/50 font-bold text-blue-900 focus:outline-none"
+                        value={newClaveSri}
+                        onChange={(e) => setNewClaveSri(e.target.value)}
+                        placeholder="Ej. ClaveSRI2026*"
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white font-mono focus:ring-2 focus:ring-[#166BA3]/40 focus:outline-none"
                       />
                     </div>
 
@@ -1245,6 +1235,25 @@ function ClientesView() {
                           const reg = e.target.value as TaxRegime;
                           setNewRegimen(reg);
                           if (newRuc) setNewFechaDecla(getAutoFechaDecla(newRuc, reg));
+                          const freqMap: Record<string, string> = {
+                            MENSUAL: 'MENSUAL',
+                            SEMESTRAL: 'SEMESTRAL',
+                            ANUAL: 'ANUAL',
+                            COMPANIA_SUPERCIAS: 'MENSUAL',
+                            DEVOLUCION_IVA_3RA_EDAD: 'MENSUAL',
+                          };
+                          const labelMap: Record<string, string> = {
+                            MENSUAL: 'Honorarios Contables Mensuales',
+                            SEMESTRAL: 'Declaración Semestral',
+                            ANUAL: 'Declaración Anual',
+                            COMPANIA_SUPERCIAS: 'Contabilidad Compañía Supercias',
+                            DEVOLUCION_IVA_3RA_EDAD: 'Devolución IVA 3ra Edad',
+                          };
+                          setBillServices(prev => {
+                            if (prev.length === 0) return [{ id: '1', concepto: labelMap[reg] || 'Honorarios Contables', monto: '0.00', freq: freqMap[reg] || 'MENSUAL' }];
+                            const [first, ...rest] = prev;
+                            return [{ ...first, concepto: labelMap[reg] || first.concepto, freq: freqMap[reg] || 'MENSUAL' }, ...rest];
+                          });
                         }}
                         className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white focus:ring-2 focus:ring-[#166BA3]/40 focus:outline-none"
                       >
@@ -1255,6 +1264,20 @@ function ClientesView() {
                         <option value="DEVOLUCION_IVA_3RA_EDAD">Devolución IVA 3ra Edad</option>
                       </select>
                     </div>
+
+                    {(newRegimen === 'SEMESTRAL' || newRegimen === 'ANUAL' || newRegimen === 'COMPANIA_SUPERCIAS') && (
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-700 mb-1">
+                          Última Declaración (Opcional)
+                        </label>
+                        <input
+                          type="date"
+                          value={newUltimaDeclaracion}
+                          onChange={(e) => setNewUltimaDeclaracion(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white focus:ring-2 focus:ring-[#166BA3]/40 focus:outline-none"
+                        />
+                      </div>
+                    )}
 
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -1325,16 +1348,6 @@ function ClientesView() {
                       Otras Claves de Portales Públicos
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                      <div>
-                        <label className="text-[10px] text-gray-500 font-semibold block mb-0.5">Clave SRI</label>
-                        <input
-                          type="text"
-                          value={newClaveSri}
-                          onChange={(e) => setNewClaveSri(e.target.value)}
-                          placeholder="Clave SRI"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-mono"
-                        />
-                      </div>
                       <div>
                         <label className="text-[10px] text-gray-500 font-semibold block mb-0.5">Clave IESS</label>
                         <input
@@ -1575,6 +1588,7 @@ function ClientesView() {
                   <div className="flex items-center gap-2">
                     {wizardStep < (!isAssistant ? 3 : 2) ? (
                       <button
+                        key="btn-next"
                         type="button"
                         onClick={() => {
                           if (wizardStep === 1) {
@@ -1607,6 +1621,7 @@ function ClientesView() {
                       </button>
                     ) : (
                       <button
+                        key="btn-submit"
                         type="submit"
                         disabled={saving}
                         className="px-6 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-md active:scale-95 transition-all"

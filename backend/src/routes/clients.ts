@@ -159,7 +159,13 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
     const semaforo = taxpayers.map((t) => {
       const digit = t.novenoDigito ?? 0;
       const legalDueDate = t.ruc ? getSriLegalDueDate(currentYear, currentMonth, t.ruc) : null;
-      const dueDay = legalDueDate ? legalDueDate.getDate() : (SRI_DUE_DAYS[digit] ?? 28);
+      const rawDueDate = legalDueDate || (() => {
+        const d = new Date(currentYear, currentMonth - 1, SRI_DUE_DAYS[digit] ?? 28);
+        if (d.getDay() === 6) d.setDate(d.getDate() + 2);
+        else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+        return d;
+      })();
+      const dueDay = rawDueDate.getDate();
 
       const currentMonthDocs = t.documents.filter(
         (d) => d.periodYear === currentYear && d.periodMonth === currentMonth

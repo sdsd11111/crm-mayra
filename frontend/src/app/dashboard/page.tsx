@@ -182,6 +182,10 @@ function DashboardView() {
   const [selectedTaskDetail, setSelectedTaskDetail] = useState<TaskItem | null>(null);
   const [dashCancelNote, setDashCancelNote] = useState('');
   const [dashShowCancelForm, setDashShowCancelForm] = useState(false);
+  const [dashShowUploadForm, setDashShowUploadForm] = useState(false);
+  const [dashUploadFile, setDashUploadFile] = useState<File | null>(null);
+  const [dashUploadCategory, setDashUploadCategory] = useState('DECLARACION_IVA');
+  const [dashUploadingDoc, setDashUploadingDoc] = useState(false);
   const [taskFilterTab, setTaskFilterTab] = useState<'HOY' | 'PROXIMAS'>('HOY');
 
   // Bloque Atención de Mayra
@@ -522,8 +526,8 @@ function DashboardView() {
   const modalFilteredTasks = modalTaskTab === 'HOY'
     ? tasksToday
     : modalTaskTab === 'PROXIMAS'
-    ? tasksFuture
-    : tasksTodayAndFuture;
+      ? tasksFuture
+      : tasksTodayAndFuture;
 
   // Filtro estricto según la pestaña activa en la Card
   const displayedCardTasks = taskFilterTab === 'HOY'
@@ -745,11 +749,10 @@ function DashboardView() {
                       <button
                         key={tab.key}
                         onClick={() => setSemaforoTab(tab.key)}
-                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all ${
-                          semaforoTab === tab.key
-                            ? 'bg-[#1E2A3C] text-white border-[#1E2A3C]'
-                            : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
-                        }`}
+                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all ${semaforoTab === tab.key
+                          ? 'bg-[#1E2A3C] text-white border-[#1E2A3C]'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                          }`}
                       >
                         {tab.label}
                       </button>
@@ -767,7 +770,9 @@ function DashboardView() {
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between bg-white rounded-lg px-2.5 py-1.5 text-[11px] gap-2 border border-slate-200/80"
+                              onClick={() => item.clientId && router.push(`/clientes/${item.clientId}`)}
+                              className="flex items-center justify-between bg-white rounded-lg px-2.5 py-1.5 text-[11px] gap-2 border border-slate-200/80 cursor-pointer hover:border-[#166BA3] hover:bg-slate-50 transition-all"
+                              title="Clic para ir al expediente del cliente"
                             >
                               <div className="min-w-0">
                                 <span className="text-slate-800 font-medium truncate block">• {item.razonSocial}</span>
@@ -775,13 +780,15 @@ function DashboardView() {
                               </div>
                               {item.claveSri && (
                                 <button
-                                  onClick={() => handleCopySri(item.claveSri!, copyKey)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopySri(item.claveSri!, copyKey);
+                                  }}
                                   title="Copiar Clave SRI"
-                                  className={`shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-all ${
-                                    copiedSriId === copyKey
-                                      ? 'bg-slate-100 border-slate-300 text-slate-700'
-                                      : 'bg-white border-slate-200 text-[#166BA3] hover:border-[#166BA3]'
-                                  }`}
+                                  className={`shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-all ${copiedSriId === copyKey
+                                    ? 'bg-slate-100 border-slate-300 text-slate-700'
+                                    : 'bg-white border-slate-200 text-[#166BA3] hover:border-[#166BA3]'
+                                    }`}
                                 >
                                   {copiedSriId === copyKey ? <CheckCheck size={9} /> : <Copy size={9} />}
                                   {copiedSriId === copyKey ? 'Copiada' : 'Clave'}
@@ -796,8 +803,8 @@ function DashboardView() {
                     <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2 text-xs text-slate-600 font-medium">
                       <CheckCheck size={15} className="text-[#166BA3]" />
                       {semaforoTab === 'today' ? 'Ninguna declaración vence hoy. ¡Todo al día!' :
-                       semaforoTab === 'tomorrow' ? 'Ninguna declaración vence mañana.' :
-                       'Todas las declaraciones están al día. Sin urgencias tributarias.'}
+                        semaforoTab === 'tomorrow' ? 'Ninguna declaración vence mañana.' :
+                          'Todas las declaraciones están al día. Sin urgencias tributarias.'}
                     </div>
                   )}
                 </div>
@@ -854,28 +861,25 @@ function DashboardView() {
                         }
                         router.push('/whatsapp');
                       }}
-                      className="w-full py-4 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md transition-all flex items-center justify-between gap-3 text-left"
+                      className="w-full flex-1 py-6 px-5 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md transition-all flex flex-col items-center justify-center gap-3 text-center"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0 animate-pulse">
-                          <Bell className="w-5 h-5 text-white" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm sm:text-base font-extrabold leading-tight truncate">
-                            {unacknowledgedWaiting.length === 1
-                              ? isAssistant
-                                ? '1 cliente en espera de Asistente'
-                                : '1 cliente en espera de Mayra'
-                              : isAssistant
-                                ? `${unacknowledgedWaiting.length} clientes en espera de Asistente`
-                                : `${unacknowledgedWaiting.length} clientes en espera de Mayra`}
-                          </p>
-                          <p className="text-xs text-white/90 truncate mt-0.5">
-                            Clic para atender ahora en el Centro WhatsApp
-                          </p>
-                        </div>
+                      <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 animate-pulse">
+                        <Bell className="w-7 h-7 text-white" />
                       </div>
-                      <ArrowRight className="w-5 h-5 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-base sm:text-lg font-extrabold leading-tight">
+                          {unacknowledgedWaiting.length === 1
+                            ? isAssistant
+                              ? '1 cliente en espera de Asistente'
+                              : '1 cliente en espera de Mayra'
+                            : isAssistant
+                              ? `${unacknowledgedWaiting.length} clientes en espera de Asistente`
+                              : `${unacknowledgedWaiting.length} clientes en espera de Mayra`}
+                        </p>
+                        <p className="text-xs text-white/90 mt-1">
+                          Clic para atender ahora en el Centro WhatsApp
+                        </p>
+                      </div>
                     </button>
                   ) : (
                     <div className="py-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
@@ -920,22 +924,20 @@ function DashboardView() {
                   <button
                     type="button"
                     onClick={() => setTaskFilterTab('HOY')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                      taskFilterTab === 'HOY'
-                        ? 'bg-[#166BA3] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${taskFilterTab === 'HOY'
+                      ? 'bg-[#166BA3] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
                   >
                     Hoy ({tasksToday.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setTaskFilterTab('PROXIMAS')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                      taskFilterTab === 'PROXIMAS'
-                        ? 'bg-[#1E2A3C] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${taskFilterTab === 'PROXIMAS'
+                      ? 'bg-[#1E2A3C] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
                   >
                     Próximas ({tasksFuture.length})
                   </button>
@@ -980,11 +982,10 @@ function DashboardView() {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 mb-0.5">
-                          <span className={`text-[8px] font-extrabold px-1.5 py-0.2 rounded ${
-                            t.priority === 'URGENTE' ? 'bg-rose-100 text-rose-700' :
+                          <span className={`text-[8px] font-extrabold px-1.5 py-0.2 rounded ${t.priority === 'URGENTE' ? 'bg-rose-100 text-rose-700' :
                             t.priority === 'ALTA' ? 'bg-amber-100 text-amber-800' :
-                            'bg-slate-200 text-slate-700'
-                          }`}>
+                              'bg-slate-200 text-slate-700'
+                            }`}>
                             {t.priority}
                           </span>
                           <span className="text-[10px] text-gray-400 truncate">
@@ -1110,9 +1111,18 @@ function DashboardView() {
                     <span className="text-[10px] text-gray-400">Búsqueda directa</span>
                   </div>
                 </div>
-                <Link href="/clientes" className="text-[11px] font-bold text-[#166BA3] hover:underline flex items-center gap-0.5">
-                  Ver ({clients.length}) <ChevronRight size={12} />
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/clientes"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#166BA3] text-white text-[11px] font-semibold hover:bg-[#125989] transition-colors"
+                    title="Agregar nuevo cliente"
+                  >
+                    <Plus size={12} /> Agregar
+                  </Link>
+                  <Link href="/clientes" className="text-[11px] font-bold text-[#166BA3] hover:underline flex items-center gap-0.5">
+                    Ver ({clients.length}) <ChevronRight size={12} />
+                  </Link>
+                </div>
               </div>
 
               <div className="relative mb-3">
@@ -1450,33 +1460,30 @@ function DashboardView() {
                 <button
                   type="button"
                   onClick={() => setModalTaskTab('HOY')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                    modalTaskTab === 'HOY'
-                      ? 'bg-[#166BA3] text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${modalTaskTab === 'HOY'
+                    ? 'bg-[#166BA3] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
                 >
                   Hoy ({tasksToday.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalTaskTab('PROXIMAS')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                    modalTaskTab === 'PROXIMAS'
-                      ? 'bg-[#1E2A3C] text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${modalTaskTab === 'PROXIMAS'
+                    ? 'bg-[#1E2A3C] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
                 >
                   Próximas ({tasksFuture.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalTaskTab('TODAS')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                    modalTaskTab === 'TODAS'
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${modalTaskTab === 'TODAS'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
                 >
                   Todas Vigentes ({tasksTodayAndFuture.length})
                 </button>
@@ -1498,8 +1505,8 @@ function DashboardView() {
                 <div className="text-center py-12 text-gray-400 text-xs">
                   <CheckCheck size={28} className="mx-auto text-emerald-600 mb-2" />
                   {modalTaskTab === 'HOY' ? 'No hay tareas asignadas para hoy.' :
-                   modalTaskTab === 'PROXIMAS' ? 'No hay tareas programadas para los próximos días.' :
-                   '¡Excelente! No hay tareas pendientes de hoy en adelante.'}
+                    modalTaskTab === 'PROXIMAS' ? 'No hay tareas programadas para los próximos días.' :
+                      '¡Excelente! No hay tareas pendientes de hoy en adelante.'}
                 </div>
               ) : (
                 modalFilteredTasks.map((t) => (
@@ -1510,11 +1517,10 @@ function DashboardView() {
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded ${
-                          t.priority === 'URGENTE' ? 'bg-rose-100 text-rose-700' :
+                        <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded ${t.priority === 'URGENTE' ? 'bg-rose-100 text-rose-700' :
                           t.priority === 'ALTA' ? 'bg-amber-100 text-amber-800' :
-                          'bg-slate-100 text-slate-700'
-                        }`}>
+                            'bg-slate-100 text-slate-700'
+                          }`}>
                           {t.priority}
                         </span>
                         <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
@@ -1578,16 +1584,14 @@ function DashboardView() {
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative border border-slate-100 flex flex-col animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md ${
-                  selectedTaskDetail.priority === 'URGENTE' ? 'bg-rose-100 text-rose-700' :
+                <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md ${selectedTaskDetail.priority === 'URGENTE' ? 'bg-rose-100 text-rose-700' :
                   selectedTaskDetail.priority === 'ALTA' ? 'bg-amber-100 text-amber-800' :
-                  'bg-slate-100 text-slate-700'
-                }`}>
+                    'bg-slate-100 text-slate-700'
+                  }`}>
                   {selectedTaskDetail.priority}
                 </span>
-                <span className={`text-[10px] font-bold px-2.5 py-1 rounded-md ${
-                  selectedTaskDetail.status === 'COMPLETADA' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-[#166BA3]'
-                }`}>
+                <span className={`text-[10px] font-bold px-2.5 py-1 rounded-md ${selectedTaskDetail.status === 'COMPLETADA' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-[#166BA3]'
+                  }`}>
                   {selectedTaskDetail.status}
                 </span>
               </div>
@@ -1706,7 +1710,97 @@ function DashboardView() {
                   </div>
                 </div>
               )}
+              {dashShowUploadForm && (
+                <div className="mb-3 p-3 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2.5 text-xs">
+                  <p className="font-bold text-[#166BA3]">Subir documento a Bóveda Digital del cliente</p>
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Servicio / Etiqueta *</label>
+                    <select
+                      value={dashUploadCategory}
+                      onChange={(e) => setDashUploadCategory(e.target.value)}
+                      className="w-full p-2 rounded-lg border border-blue-200 bg-white text-xs text-slate-700 focus:outline-none"
+                    >
+                      <option value="DECLARACION_IVA">Declaración IVA</option>
+                      <option value="DECLARACION_RENTA">Declaración Renta</option>
+                      <option value="ANEXO_ATS">Anexo ATS</option>
+                      <option value="PLANILLA_IESS_SUT">Planilla IESS / SUT</option>
+                      <option value="FIRMA_ELECTRONICA_P12">Firma Electrónica (.p12)</option>
+                      <option value="RUC_CERTIFICADO">Certificado RUC</option>
+                      <option value="SUPERCIAS_ESTADOS">Supercias / Estados Financieros</option>
+                      <option value="OTRO_DOCUMENTO">Otro Documento</option>
+                    </select>
+                  </div>
+                  <div>
+                    <input
+                      type="file"
+                      accept=".pdf,image/*,.xml,.p12"
+                      onChange={(e) => setDashUploadFile(e.target.files?.[0] || null)}
+                      className="w-full text-xs text-slate-600 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-[#166BA3] border border-blue-200 rounded-lg p-1 cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex gap-2 justify-end">
+                    <button
+                      onClick={() => { setDashShowUploadForm(false); setDashUploadFile(null); }}
+                      className="px-3 py-1 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      disabled={dashUploadingDoc || !dashUploadFile}
+                      onClick={async () => {
+                        if (!token || !selectedTaskDetail || !dashUploadFile) return;
+                        setDashUploadingDoc(true);
+                        try {
+                          const now = new Date();
+                          const fd = new FormData();
+                          fd.append('file', dashUploadFile);
+                          fd.append('title', selectedTaskDetail.title);
+                          fd.append('taxpayerId', String((selectedTaskDetail as any).taxpayerId));
+                          fd.append('category', dashUploadCategory);
+                          fd.append('periodYear', String(now.getFullYear()));
+                          fd.append('periodMonth', String(now.getMonth() + 1));
+                          fd.append('taskId', String(selectedTaskDetail.id));
+                          fd.append('serviceTag', dashUploadCategory);
+                          fd.append('completeTask', 'true');
+                          const res = await fetch('/api/documents/upload', {
+                            method: 'POST',
+                            headers: { Authorization: `Bearer ${token}` },
+                            body: fd,
+                          });
+                          if (res.ok) {
+                            setTasks((prev) =>
+                              prev.map((t) =>
+                                t.id === selectedTaskDetail.id ? { ...t, status: 'COMPLETADA' } : t
+                              )
+                            );
+                            setSelectedTaskDetail(null);
+                            setDashShowUploadForm(false);
+                            setDashUploadFile(null);
+                          }
+                        } finally {
+                          setDashUploadingDoc(false);
+                        }
+                      }}
+                      className="px-4 py-1 text-xs font-bold bg-[#166BA3] text-white hover:bg-[#125582] rounded-lg disabled:opacity-50"
+                    >
+                      {dashUploadingDoc ? 'Subiendo...' : 'Subir y Completar'}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="flex items-center gap-2 flex-wrap">
+                {selectedTaskDetail.status !== 'COMPLETADA' && selectedTaskDetail.status !== 'CANCELADA' && (selectedTaskDetail as any).taxpayerId && !dashShowUploadForm && (
+                  <button
+                    onClick={() => {
+                      setDashUploadCategory((selectedTaskDetail as any).serviceTag || 'OTRO_DOCUMENTO');
+                      setDashUploadFile(null);
+                      setDashShowUploadForm(true);
+                    }}
+                    className="px-4 py-2 text-xs font-bold rounded-xl bg-[#166BA3] text-white hover:bg-[#125582] transition-all"
+                  >
+                    📤 Subir a Bóveda
+                  </button>
+                )}
                 {selectedTaskDetail.status !== 'COMPLETADA' && selectedTaskDetail.status !== 'CANCELADA' && (
                   <button
                     onClick={() => { handleToggleTask(selectedTaskDetail.id, selectedTaskDetail.status); setSelectedTaskDetail(null); }}
@@ -1772,9 +1866,9 @@ function DashboardView() {
             <div className="py-5 grid grid-cols-2 gap-3.5">
               {[
                 { label: 'Pichincha', key: 'pichincha' as const, icon: <Landmark size={18} className="text-[#166BA3]" />, desc: 'Banco Pichincha' },
-                { label: 'JEP',       key: 'jep'       as const, icon: <Landmark size={18} className="text-[#166BA3]" />, desc: 'Coop. JEP' },
-                { label: 'Loja',      key: 'loja'      as const, icon: <Landmark size={18} className="text-[#166BA3]" />, desc: 'Banco de Loja' },
-                { label: 'Efectivo',  key: 'efectivo'  as const, icon: <Banknote  size={18} className="text-slate-500" />, desc: 'Caja física' },
+                { label: 'JEP', key: 'jep' as const, icon: <Landmark size={18} className="text-[#166BA3]" />, desc: 'Coop. JEP' },
+                { label: 'Loja', key: 'loja' as const, icon: <Landmark size={18} className="text-[#166BA3]" />, desc: 'Banco de Loja' },
+                { label: 'Efectivo', key: 'efectivo' as const, icon: <Banknote size={18} className="text-slate-500" />, desc: 'Caja física' },
               ].map(({ label, key, icon, desc }) => (
                 <div
                   key={key}
@@ -1837,8 +1931,8 @@ function DashboardView() {
                 </div>
                 <div className="divide-y divide-white/15 text-xs font-semibold">
                   {[
-                    { vigencia: '1 mes',  precio: '$15' },
-                    { vigencia: '1 año',  precio: '$21' },
+                    { vigencia: '1 mes', precio: '$15' },
+                    { vigencia: '1 año', precio: '$21' },
                     { vigencia: '2 años', precio: '$32' },
                     { vigencia: '3 años', precio: '$47' },
                     { vigencia: '4 años', precio: '$67' },
@@ -1874,7 +1968,7 @@ function DashboardView() {
                 <button
                   type="button"
                   onClick={() => {
-                    const textoPrecios = 
+                    const textoPrecios =
                       `🔐 *Tarifario Oficial — Firma Electrónica (.p12)*\n` +
                       `_Estudio Contable Mayra Castillo_\n\n` +
                       `*Precios con IVA incluido:*\n` +

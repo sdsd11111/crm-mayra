@@ -28,7 +28,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
     const isAdmin = user.role === 'ADMIN_MAYRA';
     const showAll = isAdmin && req.query.all === 'true';
 
-    const whereCondition = showAll
+    const whereCondition = showAll || user.role === 'ASISTENTE'
       ? {}
       : { assignedToId: user.id };
 
@@ -94,6 +94,11 @@ router.post('/generate-sri', async (req: Request, res: Response): Promise<void> 
  */
 router.post('/', upload.single('file'), async (req: Request, res: Response): Promise<void> => {
   try {
+    if (req.user!.role !== 'ADMIN_MAYRA') {
+      res.status(403).json({ success: false, message: 'Solo la Ing. Mayra puede crear nuevas tareas.' });
+      return;
+    }
+
     const { title, description, priority, dueDate, assignedToId } = req.body;
 
     if (!title || !title.trim()) {

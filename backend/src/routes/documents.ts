@@ -118,6 +118,9 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       periodYear,
       periodMonth,
       sendByWhatsapp,
+      taskId,
+      serviceTag,
+      completeTask,
     } = req.body;
 
     if (!taxpayerId || !category || !title || !periodYear) {
@@ -154,20 +157,95 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       contentType: file.mimetype,
     });
 
-    // Registrar en Base de Datos
-    const doc = await prisma.document.create({
-      data: {
-        taxpayerId: parsedTaxpayerId,
-        category: category as DocCategory,
-        title: title.trim(),
-        periodYear: parsedYear,
-        periodMonth: parsedMonth,
-        bunnyPath: uploadResult.bunnyPath,
-        bunnyUrl: uploadResult.bunnyUrl,
-        fileType: uploadResult.fileType,
-        uploadedById: req.user!.id,
-        sentByWhatsapp: Boolean(sendByWhatsapp),
-      },
+    const parsedTaskId = taskId ? parseInt(taskId, 10) : null;
+    const shouldCompleteTask = completeTask === true || completeTask === 'true';
+
+    // Registrar en Base de Datos (y opcionalmente completar tarea vinculada)
+    const doc = await prisma.$transaction(async (tx) => {
+      const createdDoc = await tx.document.create({
+        data: {
+          taxpayerId: parsedTaxpayerId,
+          category: category as DocCategory,
+          title: title.trim(),
+          periodYear: parsedYear,
+          periodMonth: parsedMonth,
+          bunnyPath: uploadResult.bunnyPath,
+          bunnyUrl: uploadResult.bunnyUrl,
+          fileType: uploadResult.fileType,
+          uploadedById: req.user!.id,
+          taskId: parsedTaskId,
+          serviceTag: serviceTag ? String(serviceTag).trim() : (category as string),
+          sentByWhatsapp: Boolean(sendByWhatsapp),
+        },
+      });
+
+      if (parsedTaskId && shouldCompleteTask) {
+        await tx.task.update({
+          where: { id: parsedTaskId },
+          data: { status: 'COMPLETADA', completedAt: new Date() },
+        });
+
+        // Solo cobrar si la tarea corresponde a un servicio automático configurado en servicesBreakdown
+        const tp = await tx.taxpayer.findUnique({
+          where: { id: parsedTaxpayerId },
+          select: { id: true, clientOwnerId: true, razonSocial: true, servicesBreakdown: true },
+        });
+        const tagToMatch = (serviceTag || category || '').toUpperCase();
+        const isAutoServiceTag =
+          tagToMatch === 'DECLARACION_IVA' ||
+          tagToMatch === 'DECLARACION_RENTA' ||
+          tagToMatch === 'ANEXO_ATS' ||
+          tagToMatch === 'FIRMA_ELECTRONICA_P12';
+
+        if (tp && isAutoServiceTag && tp.servicesBreakdown) {
+          let matchedAmount = 0;
+          let matchedConcept = '';
+          try {
+            const list: Array<{ concepto?: string; monto?: number }> = JSON.parse(tp.servicesBreakdown);
+            if (Array.isArray(list)) {
+              const found = list.find((s) => {
+                const c = (s.concepto || '').toUpperCase();
+                if (tagToMatch === 'FIRMA_ELECTRONICA_P12') return c.includes('FIRMA');
+                return c.includes('HONORARIO') || c.includes('DECLARACI') || c.includes('MENSUAL') || c.includes('SEMESTRAL') || c.includes('ANUAL') || c.includes('IVA');
+              });
+              if (found && Number(found.monto) > 0) {
+                matchedAmount = Number(found.monto);
+                matchedConcept = found.concepto || title.trim();
+              }
+            }
+          } catch {
+            // Si servicesBreakdown no es JSON válido, no inventar monto
+          }
+
+          if (matchedAmount > 0) {
+            const now = new Date();
+            const periodText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const concept = `${matchedConcept} (${tp.razonSocial})`;
+            const existing = await tx.ledgerEntry.findFirst({
+              where: {
+                clientOwnerId: tp.clientOwnerId,
+                periodText,
+                concept,
+                entryType: 'CARGO_AUTOMATICO',
+              },
+            });
+            if (!existing) {
+              await tx.ledgerEntry.create({
+                data: {
+                  clientOwnerId: tp.clientOwnerId,
+                  entryType: 'CARGO_AUTOMATICO',
+                  concept,
+                  amount: matchedAmount,
+                  periodText,
+                  entryDate: now,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      return createdDoc;
     });
 
     res.status(201).json({

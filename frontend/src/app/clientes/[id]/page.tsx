@@ -270,33 +270,25 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
               {Object.entries(REGIMEN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Email Contribuyente</label>
-            <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Última Declaración (Semestral / Anual)</label>
-            <input
-              type="date"
-              value={ultimaDeclaracion}
-              onChange={e => setUltimaDeclaracion(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
-            />
-          </div>
+          {(regimen === 'SEMESTRAL' || regimen === 'ANUAL' || regimen === 'COMPANIA_SUPERCIAS') && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Última Declaración (Semestral / Anual)</label>
+              <input
+                type="date"
+                value={ultimaDeclaracion}
+                onChange={e => setUltimaDeclaracion(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+              />
+            </div>
+          )}
         </div>
       </div>
 
       {/* Claves */}
-      {!isAssistant && (
-        <div>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-            <Key className="w-3.5 h-3.5" /> Claves Tributarias y Laborales
-          </h3>
+      <div>
+        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
+          <Key className="w-3.5 h-3.5" /> Claves Tributarias y Laborales
+        </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
               { label: 'Clave SRI', val: claveSri, set: setClaveSri },
@@ -328,7 +320,6 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
             </div>
           </div>
         </div>
-      )}
 
       {/* Obligaciones */}
       <div>
@@ -380,8 +371,28 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
           {/* Desglose de servicios dinámicos con botón + */}
           {billServices && setBillServices ? (
             <div className="space-y-2 pt-1 border-t border-slate-200">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                Servicios y Honorarios Divididos:
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                  Servicios y Honorarios Divididos:
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBillServices((prev) => [
+                      ...prev,
+                      {
+                        id: `firma-${Date.now()}`,
+                        concepto: 'Firma Electrónica (.p12)',
+                        monto: '21.00',
+                        freq: 'ANUAL',
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-colors"
+                  title="Agregar servicio de Firma Electrónica (.p12)"
+                >
+                  <Key className="w-3 h-3" /> + Firma Electrónica (.p12)
+                </button>
               </div>
               {billServices.map((service, index) => (
                 <div key={service.id} className="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs">
@@ -534,6 +545,7 @@ function ClientDetailView() {
   const [editModalTab, setEditModalTab] = useState<EditModalTab>('OWNER');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmDeleteTpId, setConfirmDeleteTpId] = useState<number | null>(null);
 
   // ── Formulario Tab 1: Titular (Owner) ────────────────────────────────────
   const [ownerName, setOwnerName] = useState('');
@@ -654,7 +666,7 @@ function ClientDetailView() {
   const [cargoConcepto, setCargoConcepto] = useState('');
   const [cargoMonto, setCargoMonto] = useState('');
   const [cargoPeriodo, setCargoPeriodo] = useState('');
-  const [cargoFreq, setCargoFreq] = useState<string>('NINGUNA');
+  const [cargoFecha, setCargoFecha] = useState(() => new Date().toISOString().slice(0, 10));
   const [savingCargo, setSavingCargo] = useState(false);
   const [cargoError, setCargoError] = useState<string | null>(null);
 
@@ -889,7 +901,7 @@ function ClientDetailView() {
     // Prellenar Tab 1 (Owner)
     setOwnerName(client.fullName);
     setOwnerPhone(client.whatsappPhone);
-    setOwnerEmail(client.email || '');
+    setOwnerEmail(client.email || client.taxpayers?.[0]?.email || '');
     setOwnerPin(client.securityPin);
     setOwnerIsVip(client.isVip);
     setOwnerConsent(client.dataConsentSigned);
@@ -1171,7 +1183,7 @@ function ClientDetailView() {
           concept: cargoConcepto.trim(),
           amount: monto,
           periodText: cargoPeriodo.trim() || undefined,
-          recurringFreq: cargoFreq !== 'NINGUNA' ? cargoFreq : undefined,
+          entryDate: cargoFecha ? `${cargoFecha}T12:00:00` : undefined,
         }),
       });
       const data = await res.json();
@@ -1182,7 +1194,7 @@ function ClientDetailView() {
       setCargoConcepto('');
       setCargoMonto('');
       setCargoPeriodo('');
-      setCargoFreq('NINGUNA');
+      setCargoFecha(new Date().toISOString().slice(0, 10));
     } catch (err: any) {
       setCargoError(err.message);
     } finally {
@@ -1325,10 +1337,22 @@ function ClientDetailView() {
   );
 
   // ─── Helper: campo de dato simple ────────────────────────────────────────
-  const DataField = ({ label, value }: { label: string; value: React.ReactNode }) => (
-    <div className="min-w-0">
-      <p className="text-xs text-slate-500 font-medium uppercase tracking-wide mb-0.5 truncate">{label}</p>
-      <div className="text-sm font-semibold text-slate-800 break-all">{value || <span className="text-slate-400 italic font-normal">—</span>}</div>
+  const DataField = ({ label, value, copyable }: { label: string; value: React.ReactNode; copyable?: boolean }) => (
+    <div className="min-w-0 flex items-start justify-between gap-1.5">
+      <div className="min-w-0">
+        <p className="text-xs text-slate-500 font-medium uppercase tracking-wide mb-0.5 truncate">{label}</p>
+        <div className="text-sm font-semibold text-slate-800 break-all">{value || <span className="text-slate-400 italic font-normal">—</span>}</div>
+      </div>
+      {copyable && typeof value === 'string' && value && (
+        <button
+          type="button"
+          onClick={() => handleCopy(value, label)}
+          className="flex-shrink-0 p-1 rounded hover:bg-slate-200/70 transition-colors mt-0.5"
+          title={`Copiar ${label}`}
+        >
+          {copiedKey === label ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+        </button>
+      )}
     </div>
   );
 
@@ -1364,11 +1388,6 @@ function ClientDetailView() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl font-bold text-[#1E2A3C]">{client.fullName}</h1>
-                  {client.isVip && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs font-bold">
-                      <Sparkles className="w-3 h-3" /> VIP
-                    </span>
-                  )}
                   {semBadge && (
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${semBadge.bg} ${semBadge.text}`}>
                       {semBadge.icon} {semBadge.label}
@@ -1411,6 +1430,19 @@ function ClientDetailView() {
               >
                 <Upload className="w-3.5 h-3.5" /> Subir Documento
               </button>
+              {!isAssistant && (
+                <button
+                  onClick={() => {
+                    setAbonoError(null);
+                    setAbonoMonto('');
+                    setAbonoConcepto('');
+                    setIsAbonoModalOpen(true);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Registrar Abono
+                </button>
+              )}
 
             </div>
           </div>
@@ -1909,7 +1941,7 @@ function ClientDetailView() {
                                 type="button"
                                 onClick={() => {
                                   setSelectedDocForEmail(doc);
-                                  setEmailRecipient(doc.taxpayer?.email || client.email || '');
+                                  setEmailRecipient(doc.taxpayer?.email || client.email || client.taxpayers?.[0]?.email || '');
                                   setEmailNotes('');
                                   setEmailStatus(null);
                                   setIsEmailModalOpen(true);
@@ -1984,25 +2016,7 @@ function ClientDetailView() {
 
               <div className="flex items-center gap-3">
                 <button
-                  onClick={() => {
-                    setAbonoError(null);
-                    setAbonoMonto('');
-                    setAbonoConcepto('');
-                    setIsAbonoModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs md:text-sm font-semibold rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
-                >
-                  <Plus className="w-4 h-4" /> Registrar Abono
-                </button>
-                <button
-                  onClick={() => {
-                    setCargoError(null);
-                    setCargoMonto('');
-                    setCargoConcepto('');
-                    setCargoPeriodo('');
-                    setCargoTaxpayerId(activeTaxpayer?.id ? String(activeTaxpayer.id) : '');
-                    setIsCargoModalOpen(true);
-                  }}
+                  onClick={() => setCobrosModalOpen(true)}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 text-white text-xs md:text-sm font-semibold rounded-lg hover:bg-slate-900 transition-colors shadow-sm"
                 >
                   <Plus className="w-4 h-4" /> Agregar Cargo
@@ -2190,109 +2204,6 @@ function ClientDetailView() {
                 </div>
               );
             })()}
-            {/* ── SECCIÓN: DEVOLUCIÓN DE IVA 3RA EDAD (MES | MONTO | COMISIÓN MAYRA) ── */}
-            <div className="mt-4 pt-5 border-t border-slate-200">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <div>
-                  <h3 className="text-sm font-bold text-[#1E2A3C] flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    Devolución de IVA 3ra Edad
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Registro mensual (Mes, Monto solicitado al SRI y Comisión Mayra por % o valor fijo).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDevIvaError(null);
-                    setDevIvaAmount('');
-                    setDevIvaYear(new Date().getFullYear());
-                    setDevIvaMonth(new Date().getMonth() + 1);
-                    setDevIvaCommMode('PERCENT');
-                    setDevIvaCommPct(String(activeTaxpayer?.devIvaPercent || 10));
-                    setDevIvaCommFixed('');
-                    setIsDevIvaModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg transition-colors shadow-xs self-start sm:self-auto"
-                >
-                  <Plus className="w-4 h-4" /> Registrar Dev. IVA
-                </button>
-              </div>
-
-              {loadingDevIva ? (
-                <div className="py-6 flex items-center justify-center text-slate-400 gap-2 text-xs">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#166BA3]" /> Cargando devoluciones...
-                </div>
-              ) : devIvaRecords.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-                  No hay devoluciones de IVA registradas para esta razón social.
-                </div>
-              ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl shadow-xs max-w-2xl">
-                  <table className="w-full text-left text-xs text-slate-700">
-                    <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase text-[11px]">
-                      <tr>
-                        <th className="py-2.5 px-4">MES</th>
-                        <th className="py-2.5 px-4 text-right">MONTO</th>
-                        <th className="py-2.5 px-4 text-right">COMISIÓN MAYRA</th>
-                        <th className="py-2.5 px-4 text-right">ACCIÓN</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {devIvaRecords.map((r) => {
-                        const shortMonths = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-                        const label = `${shortMonths[r.periodMonth] || r.periodMonth}-${String(r.periodYear).slice(-2)}`;
-                        return (
-                          <tr key={r.id} className="hover:bg-slate-50/80">
-                            <td className="py-2.5 px-4 font-semibold text-slate-800">{label}</td>
-                            <td className="py-2.5 px-4 text-right font-mono">${Number(r.requestedAmount).toFixed(2)}</td>
-                            <td className="py-2.5 px-4 text-right font-mono font-semibold text-emerald-700">
-                              ${Number(r.commissionTotal || 0).toFixed(2)}
-                              <span className="text-[10px] text-slate-400 ml-1">({Number(r.commissionPct || 0)}%)</span>
-                            </td>
-                            <td className="py-2.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (!confirm(`¿Anular devolución ${label}? Se extornará el cargo de cuenta corriente.`)) return;
-                                  const delRes = await fetch(`/api/ledger/dev-iva/${r.id}`, {
-                                    method: 'DELETE',
-                                    headers: { Authorization: `Bearer ${token}` },
-                                  });
-                                  const delJson = await delRes.json();
-                                  if (delJson.success) {
-                                    fetchDevIvaRecords();
-                                    fetchClient();
-                                  } else {
-                                    alert(delJson.message || 'Error al anular.');
-                                  }
-                                }}
-                                className="text-red-500 hover:text-red-700 font-semibold text-[11px] hover:underline"
-                              >
-                                Anular
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="bg-[#5B9BD5]/15 border-t-2 border-[#5B9BD5]/40 font-bold text-slate-900">
-                      <tr>
-                        <td className="py-2.5 px-4">TOTAL</td>
-                        <td className="py-2.5 px-4 text-right font-mono">
-                          ${devIvaRecords.reduce((acc, r) => acc + Number(r.requestedAmount || 0), 0).toFixed(2)}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono text-emerald-800">
-                          ${devIvaRecords.reduce((acc, r) => acc + Number(r.commissionTotal || 0), 0).toFixed(2)}
-                        </td>
-                        <td />
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              )}
-            </div>
           </div>
         )}
         {/* ── SUB-TAB: CHAT DE WHATSAPP CON EL CLIENTE ── */}
@@ -2651,7 +2562,7 @@ function ClientDetailView() {
                 <Plus className="w-3.5 h-3.5" /> Nueva Razón Social
               </button>
 
-              {/* Tab Resumen de Cobros */}
+              {/* Tab Resumen de Servicios */}
               <button
                 onClick={() => { setSaveError(null); setEditModalTab('COBROS'); }}
                 className={`flex items-center gap-1.5 px-4 py-3 text-sm font-semibold transition-all border-b-2 whitespace-nowrap ${editModalTab === 'COBROS'
@@ -2659,7 +2570,7 @@ function ClientDetailView() {
                   : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-white'
                   }`}
               >
-                <DollarSign className="w-3.5 h-3.5" /> Resumen de Cobros
+                <FileText className="w-3.5 h-3.5" /> Resumen de Servicios
               </button>
             </div>
 
@@ -2703,16 +2614,6 @@ function ClientDetailView() {
                             <input type="text" maxLength={4} value={ownerPin} onChange={e => setOwnerPin(e.target.value)}
                               className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
                           </div>
-                          <div className="flex items-center gap-4">
-                            <label className="flex items-center gap-2 cursor-pointer">
-                              <input type="checkbox" checked={ownerIsVip} onChange={e => setOwnerIsVip(e.target.checked)} className="w-4 h-4 accent-amber-500" />
-                              <span className="text-sm font-medium text-slate-700">Cliente VIP</span>
-                            </label>
-                            <label className="flex items-center gap-2 cursor-pointer">
-                              <input type="checkbox" checked={ownerConsent} onChange={e => setOwnerConsent(e.target.checked)} className="w-4 h-4 accent-[#166BA3]" />
-                              <span className="text-sm font-medium text-slate-700">Consentimiento firmado</span>
-                            </label>
-                          </div>
                           <div className="md:col-span-2">
                             <label className="block text-xs font-semibold text-slate-600 mb-1">Notas internas</label>
                             <textarea rows={3} value={ownerNotes} onChange={e => setOwnerNotes(e.target.value)}
@@ -2721,6 +2622,64 @@ function ClientDetailView() {
                           </div>
                         </div>
                       </div>
+
+                      {/* Razones Sociales vinculadas (con borrado en doble paso) */}
+                      {client.taxpayers.length > 0 && (
+                        <div className="pt-4 border-t border-slate-200">
+                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
+                            <Building2 className="w-3.5 h-3.5" /> Razones Sociales Vinculadas ({client.taxpayers.length})
+                          </h3>
+                          <div className="space-y-2">
+                            {client.taxpayers.map(tp => (
+                              <div key={tp.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-slate-800 truncate">{tp.razonSocial}</p>
+                                  <p className="text-xs text-slate-500 font-mono">{tp.ruc || 'Sin RUC'} · {REGIMEN_LABEL[tp.regimen] || tp.regimen}</p>
+                                </div>
+                                {confirmDeleteTpId === tp.id ? (
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
+                                            method: 'DELETE',
+                                            headers: { Authorization: `Bearer ${token}` },
+                                          });
+                                          const json = await res.json();
+                                          if (!res.ok || !json.success) throw new Error(json.message || 'Error al eliminar.');
+                                          setConfirmDeleteTpId(null);
+                                          await fetchClient();
+                                        } catch (err: any) {
+                                          alert(err.message || 'Error al eliminar razón social.');
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors"
+                                    >
+                                      Confirmar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteTpId(null)}
+                                      className="px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition-colors"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteTpId(tp.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold transition-colors shrink-0"
+                                  >
+                                    <X className="w-3.5 h-3.5" /> Eliminar
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </form>
                 )}
@@ -2728,6 +2687,31 @@ function ClientDetailView() {
                 {/* TAB 2: EMPRESA ACTIVA */}
                 {editModalTab === 'TAXPAYER' && (
                   <form id="modalTaxpayerForm" onSubmit={handleSaveFullProfile}>
+                    {client.taxpayers.length > 1 && editingTaxpayerId && (
+                      <div className="mb-4 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm(`¿Eliminar la razón social "${editRazonSocial}"? Esta acción no se puede deshacer.`)) return;
+                            try {
+                              const res = await fetch(`/api/clients/taxpayers/${editingTaxpayerId}`, {
+                                method: 'DELETE',
+                                headers: { Authorization: `Bearer ${token}` },
+                              });
+                              const json = await res.json();
+                              if (!res.ok || !json.success) throw new Error(json.message || 'Error al eliminar razón social.');
+                              await fetchClient();
+                              setIsEditModalOpen(false);
+                            } catch (err: any) {
+                              alert(err.message || 'Error al eliminar razón social.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" /> Eliminar Razón Social
+                        </button>
+                      </div>
+                    )}
                     <TaxpayerFormFields
                       isAssistant={isAssistant}
                       razonSocial={editRazonSocial} setRazonSocial={setEditRazonSocial}
@@ -2816,54 +2800,57 @@ function ClientDetailView() {
 
                   return (
                     <div className="space-y-6">
-                      {/* KPI Row explicativo */}
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="bg-red-50 border border-red-100 rounded-xl p-3.5 text-center">
-                          <p className="text-[11px] text-red-500 font-bold uppercase tracking-wider mb-0.5">Total de Cargos (Deuda)</p>
-                          <p className="text-xl font-bold text-red-700 font-mono">{formatMoney(totalCargosFacturados)}</p>
-                          <span className="text-[10px] text-red-400">Total a pagar por servicios</span>
+                      {/* KPI Row explicativo — Solo ADMIN/COBRADOR */}
+                      {!isAssistant && (
+                        <div className="grid grid-cols-3 gap-3">
+                          <div className="bg-red-50 border border-red-100 rounded-xl p-3.5 text-center">
+                            <p className="text-[11px] text-red-500 font-bold uppercase tracking-wider mb-0.5">Total de Cargos (Deuda)</p>
+                            <p className="text-xl font-bold text-red-700 font-mono">{formatMoney(totalCargosFacturados)}</p>
+                            <span className="text-[10px] text-red-400">Total a pagar por servicios</span>
+                          </div>
+                          <div className="bg-green-50 border border-green-100 rounded-xl p-3.5 text-center">
+                            <p className="text-[11px] text-green-600 font-bold uppercase tracking-wider mb-0.5">Total Abonos Realizados</p>
+                            <p className="text-xl font-bold text-green-700 font-mono">{formatMoney(totalAbonos)}</p>
+                            <span className="text-[10px] text-green-500">Pagos recibidos del cliente</span>
+                          </div>
+                          <div className={`border rounded-xl p-3.5 text-center ${saldoContable > 0 ? 'bg-orange-50 border-orange-200' : saldoContable < 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+                            <p className={`text-[11px] font-bold uppercase tracking-wider mb-0.5 ${saldoContable > 0 ? 'text-orange-600' : saldoContable < 0 ? 'text-emerald-600' : 'text-slate-400'}`}>
+                              {saldoContable > 0 ? 'Saldo a Cobrar (Pendiente)' : saldoContable < 0 ? 'Saldo a Favor' : 'Al Día'}
+                            </p>
+                            <p className={`text-xl font-bold font-mono ${saldoContable > 0 ? 'text-orange-700' : saldoContable < 0 ? 'text-emerald-700' : 'text-slate-600'}`}>
+                              {saldoContable < 0 ? '+' : ''}{formatMoney(Math.abs(saldoContable))}
+                            </p>
+                            <span className="text-[10px] text-slate-400">{saldoContable > 0 ? 'Deuda actual del cliente' : saldoContable < 0 ? 'Abono a favor' : 'Sin deuda pendiente'}</span>
+                          </div>
                         </div>
-                        <div className="bg-green-50 border border-green-100 rounded-xl p-3.5 text-center">
-                          <p className="text-[11px] text-green-600 font-bold uppercase tracking-wider mb-0.5">Total Abonos Realizados</p>
-                          <p className="text-xl font-bold text-green-700 font-mono">{formatMoney(totalAbonos)}</p>
-                          <span className="text-[10px] text-green-500">Pagos recibidos del cliente</span>
-                        </div>
-                        <div className={`border rounded-xl p-3.5 text-center ${saldoContable > 0 ? 'bg-orange-50 border-orange-200' : saldoContable < 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
-                          <p className={`text-[11px] font-bold uppercase tracking-wider mb-0.5 ${saldoContable > 0 ? 'text-orange-600' : saldoContable < 0 ? 'text-emerald-600' : 'text-slate-400'}`}>
-                            {saldoContable > 0 ? 'Saldo a Cobrar (Pendiente)' : saldoContable < 0 ? 'Saldo a Favor' : 'Al Día'}
-                          </p>
-                          <p className={`text-xl font-bold font-mono ${saldoContable > 0 ? 'text-orange-700' : saldoContable < 0 ? 'text-emerald-700' : 'text-slate-600'}`}>
-                            {saldoContable < 0 ? '+' : ''}{formatMoney(Math.abs(saldoContable))}
-                          </p>
-                          <span className="text-[10px] text-slate-400">{saldoContable > 0 ? 'Deuda actual del cliente' : saldoContable < 0 ? 'Abono a favor' : 'Sin deuda pendiente'}</span>
-                        </div>
-                      </div>
+                      )}
 
                       {/* Servicios desglosados por razón social */}
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                             <Building2 className="w-4 h-4 text-[#166BA3]" />
-                            Servicios y Reglas de Cobro por Empresa
+                            Servicios por Empresa
                           </h3>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCargoTaxpayerId(client.taxpayers[0]?.id ? String(client.taxpayers[0].id) : '');
-                                setCargoConcepto(
-                                  client.taxpayers[0] ? `Honorarios Contables - ${client.taxpayers[0].razonSocial}` : 'Honorarios Contables'
-                                );
-                                setCargoMonto(String(totalServiciosConfigurados > 0 ? totalServiciosConfigurados : ''));
-                                setCargoPeriodo(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`);
-                                setCargoFreq('MENSUAL');
-                                setIsCargoModalOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 transition-colors shadow-xs"
-                            >
-                              <Plus className="w-3.5 h-3.5" /> Registrar Cargo a Cuenta
-                            </button>
-                          </div>
+                          {!isAssistant && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCargoTaxpayerId(client.taxpayers[0]?.id ? String(client.taxpayers[0].id) : '');
+                                  setCargoConcepto(
+                                    client.taxpayers[0] ? `Honorarios Contables - ${client.taxpayers[0].razonSocial}` : 'Honorarios Contables'
+                                  );
+                                  setCargoMonto(String(totalServiciosConfigurados > 0 ? totalServiciosConfigurados : ''));
+                                  setCargoPeriodo(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`);
+                                  setIsCargoModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 transition-colors shadow-xs"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Registrar Cargo a Cuenta
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <div className="space-y-3">
@@ -2875,7 +2862,7 @@ function ClientDetailView() {
                                 const parsed = JSON.parse(raw);
                                 if (Array.isArray(parsed)) {
                                   services = parsed
-                                    .filter((s: any) => s.concepto && Number(s.monto) > 0)
+                                    .filter((s: any) => s.concepto)
                                     .map((s: any) => ({
                                       concepto: s.concepto,
                                       monto: Number(s.monto),
@@ -2904,19 +2891,44 @@ function ClientDetailView() {
                                     <span className="text-xs font-semibold px-2 py-0.5 bg-slate-200 text-slate-700 rounded-md">
                                       {tp.autoBillFreq || 'MENSUAL'}
                                     </span>
-                                    {tpTotal > 0 && (
+                                    {!isAssistant && tpTotal > 0 && (
                                       <span className="px-2.5 py-0.5 bg-[#166BA3] text-white text-xs font-bold rounded-full font-mono">
                                         {formatMoney(tpTotal)}
                                       </span>
                                     )}
-                                    <button
-                                      type="button"
-                                      onClick={() => openQuickServicesModal(tp)}
-                                      className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166BA3] bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition-colors"
-                                      title="Modificar servicios, frecuencia y montos de cobro de esta empresa"
-                                    >
-                                      <Edit2 className="w-3 h-3" /> Editar Cobro y Servicios
-                                    </button>
+                                    {isAssistant && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const concepto = window.prompt(`Agregar nuevo servicio para ${tp.razonSocial}:`);
+                                          if (!concepto || !concepto.trim()) return;
+                                          const freqRaw = window.prompt('Frecuencia (MENSUAL, SEMESTRAL o ANUAL):', tp.autoBillFreq || 'MENSUAL');
+                                          const freq = ['MENSUAL', 'SEMESTRAL', 'ANUAL'].includes((freqRaw || '').toUpperCase())
+                                            ? (freqRaw || '').toUpperCase()
+                                            : 'MENSUAL';
+                                          const updated = [
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            { concepto: concepto.trim(), monto: 0, freq },
+                                          ];
+                                          try {
+                                            const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
+                                              method: 'PUT',
+                                              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                              body: JSON.stringify({ servicesBreakdown: JSON.stringify(updated) }),
+                                            });
+                                            const json = await res.json();
+                                            if (!res.ok || !json.success) throw new Error(json.message || 'Error al agregar servicio.');
+                                            await fetchClient();
+                                          } catch (err: any) {
+                                            alert(err.message || 'Error al agregar servicio.');
+                                          }
+                                        }}
+                                        className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166BA3] bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition-colors"
+                                        title="Agregar nuevo servicio (sin precio)"
+                                      >
+                                        <Plus className="w-3 h-3" /> Servicio
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                                 {services.length > 0 ? (
@@ -2948,11 +2960,105 @@ function ClientDetailView() {
                                                 {sv.freq || 'MENSUAL'}
                                               </span>
                                               <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-[#166BA3] border border-blue-100">
-                                                {matchingCharges.length} {matchingCharges.length === 1 ? 'cobro' : 'cobros'}
+                                                {matchingCharges.length} {isAssistant ? (matchingCharges.length === 1 ? 'vez' : 'veces') : (matchingCharges.length === 1 ? 'cobro' : 'cobros')}
                                               </span>
                                             </div>
                                             <div className="flex items-center gap-2">
-                                              <span className="font-bold font-mono text-slate-800">{formatMoney(sv.monto)}</span>
+                                              <span
+                                                role="button"
+                                                tabIndex={0}
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  const defaultDate = new Date().toISOString().slice(0, 10);
+                                                  const fecha = window.prompt(`Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`, defaultDate);
+                                                  if (!fecha) return;
+                                                  try {
+                                                    const res = await fetch('/api/ledger/service-log', {
+                                                      method: 'POST',
+                                                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                                      body: JSON.stringify({
+                                                        clientOwnerId: client.id,
+                                                        taxpayerId: tp.id,
+                                                        concept: sv.concepto,
+                                                        periodText: fecha.slice(0, 7),
+                                                        entryDate: `${fecha}T12:00:00`,
+                                                      }),
+                                                    });
+                                                    const json = await res.json();
+                                                    if (!res.ok || !json.success) throw new Error(json.message || 'Error al registrar.');
+                                                    await fetchClient();
+                                                  } catch (err: any) {
+                                                    alert(err.message || 'Error al registrar servicio.');
+                                                  }
+                                                }}
+                                                className="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition-colors"
+                                                title="Registrar servicio realizado (+1)"
+                                              >
+                                                +1
+                                              </span>
+                                              <span
+                                                role="button"
+                                                tabIndex={0}
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  if (!window.confirm(`¿Eliminar el servicio "${sv.concepto}"?`)) return;
+                                                  const updated = services
+                                                    .filter((_, idx) => idx !== i)
+                                                    .map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' }));
+                                                  try {
+                                                    const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
+                                                      method: 'PUT',
+                                                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                                      body: JSON.stringify({ servicesBreakdown: JSON.stringify(updated) }),
+                                                    });
+                                                    const json = await res.json();
+                                                    if (!res.ok || !json.success) throw new Error(json.message || 'Error al eliminar servicio.');
+                                                    await fetchClient();
+                                                  } catch (err: any) {
+                                                    alert(err.message || 'Error al eliminar servicio.');
+                                                  }
+                                                }}
+                                                className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                                title="Eliminar servicio"
+                                              >
+                                                <X className="w-3.5 h-3.5" />
+                                              </span>
+                                              {isAssistant && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const concepto = window.prompt(`Agregar nuevo servicio para ${tp.razonSocial}:`);
+                                          if (!concepto || !concepto.trim()) return;
+                                          const freqRaw = window.prompt('Frecuencia (MENSUAL, SEMESTRAL o ANUAL):', tp.autoBillFreq || 'MENSUAL');
+                                          const freq = ['MENSUAL', 'SEMESTRAL', 'ANUAL'].includes((freqRaw || '').toUpperCase())
+                                            ? (freqRaw || '').toUpperCase()
+                                            : 'MENSUAL';
+                                          const updated = [
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            { concepto: concepto.trim(), monto: 0, freq },
+                                          ];
+                                          try {
+                                            const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
+                                              method: 'PUT',
+                                              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                              body: JSON.stringify({ servicesBreakdown: JSON.stringify(updated) }),
+                                            });
+                                            const json = await res.json();
+                                            if (!res.ok || !json.success) throw new Error(json.message || 'Error al agregar servicio.');
+                                            await fetchClient();
+                                          } catch (err: any) {
+                                            alert(err.message || 'Error al agregar servicio.');
+                                          }
+                                        }}
+                                        className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166BA3] bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition-colors"
+                                        title="Agregar nuevo servicio (sin precio)"
+                                      >
+                                        <Plus className="w-3 h-3" /> Servicio
+                                      </button>
+                                    )}
+                                    {!isAssistant && (
+                                                <span className="font-bold font-mono text-slate-800">{formatMoney(sv.monto)}</span>
+                                              )}
                                               <ChevronRight className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
                                             </div>
                                           </button>
@@ -2961,7 +3067,42 @@ function ClientDetailView() {
                                             <div className="bg-slate-50/80 px-5 py-2.5 border-t border-slate-100 text-[11px] space-y-1.5">
                                               <div className="flex items-center justify-between text-slate-500 font-semibold pb-1 border-b border-slate-200/70">
                                                 <span>Historial de cobros ({matchingCharges.length} {matchingCharges.length === 1 ? 'vez' : 'veces'})</span>
-                                                <span className="font-mono text-slate-700">Acumulado: {formatMoney(totalCharged)}</span>
+                                                {isAssistant && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const concepto = window.prompt(`Agregar nuevo servicio para ${tp.razonSocial}:`);
+                                          if (!concepto || !concepto.trim()) return;
+                                          const freqRaw = window.prompt('Frecuencia (MENSUAL, SEMESTRAL o ANUAL):', tp.autoBillFreq || 'MENSUAL');
+                                          const freq = ['MENSUAL', 'SEMESTRAL', 'ANUAL'].includes((freqRaw || '').toUpperCase())
+                                            ? (freqRaw || '').toUpperCase()
+                                            : 'MENSUAL';
+                                          const updated = [
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            { concepto: concepto.trim(), monto: 0, freq },
+                                          ];
+                                          try {
+                                            const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
+                                              method: 'PUT',
+                                              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                              body: JSON.stringify({ servicesBreakdown: JSON.stringify(updated) }),
+                                            });
+                                            const json = await res.json();
+                                            if (!res.ok || !json.success) throw new Error(json.message || 'Error al agregar servicio.');
+                                            await fetchClient();
+                                          } catch (err: any) {
+                                            alert(err.message || 'Error al agregar servicio.');
+                                          }
+                                        }}
+                                        className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166BA3] bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition-colors"
+                                        title="Agregar nuevo servicio (sin precio)"
+                                      >
+                                        <Plus className="w-3 h-3" /> Servicio
+                                      </button>
+                                    )}
+                                    {!isAssistant && (
+                                                  <span className="font-mono text-slate-700">Acumulado: {formatMoney(totalCharged)}</span>
+                                                )}
                                               </div>
                                               {matchingCharges.length === 0 ? (
                                                 <p className="text-slate-400 italic py-1">Aún no se han generado cargos registrados para este servicio.</p>
@@ -2980,7 +3121,42 @@ function ClientDetailView() {
                                                         )}
                                                         <span className="truncate">{ch.concept}</span>
                                                       </div>
-                                                      <span className="font-mono font-semibold text-slate-800 shrink-0">{formatMoney(ch.amount)}</span>
+                                                      {isAssistant && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const concepto = window.prompt(`Agregar nuevo servicio para ${tp.razonSocial}:`);
+                                          if (!concepto || !concepto.trim()) return;
+                                          const freqRaw = window.prompt('Frecuencia (MENSUAL, SEMESTRAL o ANUAL):', tp.autoBillFreq || 'MENSUAL');
+                                          const freq = ['MENSUAL', 'SEMESTRAL', 'ANUAL'].includes((freqRaw || '').toUpperCase())
+                                            ? (freqRaw || '').toUpperCase()
+                                            : 'MENSUAL';
+                                          const updated = [
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            { concepto: concepto.trim(), monto: 0, freq },
+                                          ];
+                                          try {
+                                            const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
+                                              method: 'PUT',
+                                              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                              body: JSON.stringify({ servicesBreakdown: JSON.stringify(updated) }),
+                                            });
+                                            const json = await res.json();
+                                            if (!res.ok || !json.success) throw new Error(json.message || 'Error al agregar servicio.');
+                                            await fetchClient();
+                                          } catch (err: any) {
+                                            alert(err.message || 'Error al agregar servicio.');
+                                          }
+                                        }}
+                                        className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166BA3] bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded transition-colors"
+                                        title="Agregar nuevo servicio (sin precio)"
+                                      >
+                                        <Plus className="w-3 h-3" /> Servicio
+                                      </button>
+                                    )}
+                                    {!isAssistant && (
+                                                        <span className="font-mono font-semibold text-slate-800 shrink-0">{formatMoney(ch.amount)}</span>
+                                                      )}
                                                     </div>
                                                   ))}
                                                 </div>
@@ -3009,71 +3185,73 @@ function ClientDetailView() {
                         </div>
                       </div>
 
-                      {/* Historial de movimientos */}
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                            <DollarSign className="w-4 h-4 text-[#166BA3]" />
-                            Historial Completo de Movimientos
-                            <span className="text-xs font-normal text-slate-400">({allEntries.length} movimientos)</span>
-                          </h3>
-                          <button
-                            type="button"
-                            onClick={() => setIsAbonoModalOpen(true)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs"
-                          >
-                            <Plus className="w-3 h-3" /> Registrar Abono
-                          </button>
-                        </div>
+                      {/* Historial de movimientos — Solo ADMIN/COBRADOR */}
+                      {!isAssistant && (
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                              <DollarSign className="w-4 h-4 text-[#166BA3]" />
+                              Historial Completo de Movimientos
+                              <span className="text-xs font-normal text-slate-400">({allEntries.length} movimientos)</span>
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => setIsAbonoModalOpen(true)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs"
+                            >
+                              <Plus className="w-3 h-3" /> Registrar Abono
+                            </button>
+                          </div>
 
-                        {allEntries.length === 0 ? (
-                          <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-400 text-xs">
-                            Sin movimientos registrados aún
-                          </div>
-                        ) : (
-                          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-                            <table className="w-full text-left border-collapse text-xs">
-                              <thead>
-                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                                  <th className="py-2.5 px-3">Fecha</th>
-                                  <th className="py-2.5 px-3">Tipo</th>
-                                  <th className="py-2.5 px-3">Concepto</th>
-                                  <th className="py-2.5 px-3 text-right">Monto</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-50">
-                                {[...allEntries]
-                                  .sort((a: any, b: any) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime())
-                                  .map((e: any) => {
-                                    const isPay = e.entryType === 'ABONO_PAGO' || e.entryType === 'DESCUENTO_CRUCE';
-                                    return (
-                                      <tr key={e.id} className="hover:bg-slate-50/60">
-                                        <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{new Date(e.entryDate).toLocaleDateString('es-EC')}</td>
-                                        <td className="py-2 px-3">
-                                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${isPay ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                                            {isPay ? 'ABONO' : 'CARGO'}
-                                          </span>
-                                        </td>
-                                        <td className="py-2 px-3 text-slate-700 max-w-[200px] truncate">{e.concept}</td>
-                                        <td className={`py-2 px-3 text-right font-bold font-mono ${isPay ? 'text-green-600' : 'text-red-600'}`}>
-                                          {isPay ? '-' : '+'}{formatMoney(Number(e.amount))}
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
-                              </tbody>
-                              <tfoot>
-                                <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
-                                  <td colSpan={3} className="py-2.5 px-3 text-sm text-slate-600">Saldo Global</td>
-                                  <td className={`py-2.5 px-3 text-right text-sm font-mono ${saldoContable > 0 ? 'text-red-600' : saldoContable < 0 ? 'text-green-600' : 'text-slate-500'}`}>
-                                    {saldoContable > 0 ? '+' : ''}{formatMoney(saldoContable)}
-                                  </td>
-                                </tr>
-                              </tfoot>
-                            </table>
-                          </div>
-                        )}
-                      </div>
+                          {allEntries.length === 0 ? (
+                            <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-400 text-xs">
+                              Sin movimientos registrados aún
+                            </div>
+                          ) : (
+                            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+                              <table className="w-full text-left border-collapse text-xs">
+                                <thead>
+                                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                                    <th className="py-2.5 px-3">Fecha</th>
+                                    <th className="py-2.5 px-3">Tipo</th>
+                                    <th className="py-2.5 px-3">Concepto</th>
+                                    <th className="py-2.5 px-3 text-right">Monto</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50">
+                                  {[...allEntries]
+                                    .sort((a: any, b: any) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime())
+                                    .map((e: any) => {
+                                      const isPay = e.entryType === 'ABONO_PAGO' || e.entryType === 'DESCUENTO_CRUCE';
+                                      return (
+                                        <tr key={e.id} className="hover:bg-slate-50/60">
+                                          <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{new Date(e.entryDate).toLocaleDateString('es-EC')}</td>
+                                          <td className="py-2 px-3">
+                                            <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${isPay ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                                              {isPay ? 'ABONO' : 'CARGO'}
+                                            </span>
+                                          </td>
+                                          <td className="py-2 px-3 text-slate-700 max-w-[200px] truncate">{e.concept}</td>
+                                          <td className={`py-2 px-3 text-right font-bold font-mono ${isPay ? 'text-green-600' : 'text-red-600'}`}>
+                                            {isPay ? '-' : '+'}{formatMoney(Number(e.amount))}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                </tbody>
+                                <tfoot>
+                                  <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
+                                    <td colSpan={3} className="py-2.5 px-3 text-sm text-slate-600">Saldo Global</td>
+                                    <td className={`py-2.5 px-3 text-right text-sm font-mono ${saldoContable > 0 ? 'text-red-600' : saldoContable < 0 ? 'text-green-600' : 'text-slate-500'}`}>
+                                      {saldoContable > 0 ? '+' : ''}{formatMoney(saldoContable)}
+                                    </td>
+                                  </tr>
+                                </tfoot>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -3524,7 +3702,7 @@ function ClientDetailView() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Monto ($) *</label>
                   <input
@@ -3539,35 +3717,25 @@ function ClientDetailView() {
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Fecha en que se realizó *</label>
+                  <input
+                    type="date"
+                    value={cargoFecha}
+                    onChange={e => setCargoFecha(e.target.value)}
+                    required
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                  />
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Periodo (Opcional)</label>
                   <input
                     type="text"
                     value={cargoPeriodo}
                     onChange={e => setCargoPeriodo(e.target.value)}
-                    placeholder="Ej. 2024-10"
+                    placeholder="Ej. 2026-11"
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">🔁 Recurrencia del Cargo</label>
-                <select
-                  value={cargoFreq}
-                  onChange={e => setCargoFreq(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
-                >
-                  <option value="NINGUNA">Cargo único (sin recurrencia)</option>
-                  <option value="MENSUAL">Mensual (cada mes)</option>
-                  <option value="SEMESTRAL">Semestral (cada 6 meses)</option>
-                  <option value="ANUAL">Anual (cada año)</option>
-                </select>
-                {cargoFreq !== 'NINGUNA' && (
-                  <p className="mt-1 text-xs text-blue-600 flex items-center gap-1">
-                    <span>⏰</span>
-                    <span>El sistema creará un recordatorio automático cuando llegue la próxima fecha.</span>
-                  </p>
-                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
@@ -3625,28 +3793,20 @@ function ClientDetailView() {
             )}
 
             <form onSubmit={handleSaveQuickServices} className="p-6 space-y-4">
-              {/* Frecuencia de Cobro */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  📅 ¿Cuándo se cobrará? (Frecuencia / Recurrencia) *
-                </label>
-                <select
-                  value={quickBillFreq}
-                  onChange={e => setQuickBillFreq(e.target.value as BillingFrequency)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
-                >
-                  <option value="MENSUAL">Mensual (cobro recurrente cada mes)</option>
-                  <option value="SEMESTRAL">Semestral (cada 6 meses)</option>
-                  <option value="ANUAL">Anual (cada año)</option>
-                  <option value="NONE">Sin cobro automático</option>
-                </select>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  El sistema generará automáticamente la cuota según la frecuencia elegida.
-                </p>
-              </div>
-
               {/* Lista dinámica de servicios con botón + */}
-              <div className="space-y-2 pt-2 border-t border-slate-200">
+              <div className="space-y-2">
+                <datalist id="predefined-services-list">
+                  <option value="Honorarios Contables Mensuales" />
+                  <option value="Declaración IVA Mensual" />
+                  <option value="Declaración Semestral" />
+                  <option value="Declaración de Renta Anual" />
+                  <option value="Planilla IESS / SUT" />
+                  <option value="Firma Electrónica (.p12)" />
+                  <option value="Anexo ATS" />
+                  <option value="Supercias / Estados Financieros" />
+                  <option value="Devolución IVA 3ra Edad" />
+                </datalist>
+
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wide">
                     Servicios Divididos / Honorarios
@@ -3666,25 +3826,44 @@ function ClientDetailView() {
                 </div>
 
                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                  {quickBillServices.map((service, index) => (
+                  {quickBillServices.map((service: any, index) => {
+                    const isDevIva =
+                      service.concepto.toLowerCase().includes('devolución iva') ||
+                      service.concepto.toLowerCase().includes('devolucion iva');
+                    const comisionTipo: 'PORCENTAJE' | 'FIJO' = service.comisionTipo || 'PORCENTAJE';
+                    const comisionPct = service.comisionPct ?? '10';
+                    const valorSolicitado = service.valorSolicitado ?? '';
+
+                    return (
                     <div
                       key={service.id}
-                      className="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200"
+                      className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2"
                     >
+                      <div className="flex items-center gap-2">
                       <div className="flex-1">
                         <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
                           Servicio #{index + 1}
                         </label>
                         <input
                           type="text"
+                          list="predefined-services-list"
                           value={service.concepto}
                           onChange={e => {
                             const val = e.target.value;
                             setQuickBillServices(prev =>
-                              prev.map(s => (s.id === service.id ? { ...s, concepto: val } : s))
+                              prev.map((s: any) => {
+                                if (s.id !== service.id) return s;
+                                const nowDevIva =
+                                  val.toLowerCase().includes('devolución iva') ||
+                                  val.toLowerCase().includes('devolucion iva');
+                                if (nowDevIva && !s.comisionTipo) {
+                                  return { ...s, concepto: val, comisionTipo: 'PORCENTAJE', comisionPct: '10', valorSolicitado: s.valorSolicitado || '' };
+                                }
+                                return { ...s, concepto: val };
+                              })
                             );
                           }}
-                          placeholder="Ej: Honorarios Contables, Declaración SRI, IESS..."
+                          placeholder="Selecciona o escribe un servicio..."
                           required
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-800 bg-white focus:ring-1 focus:ring-[#166BA3]"
                         />
@@ -3712,13 +3891,14 @@ function ClientDetailView() {
 
                       <div className="w-24">
                         <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                          Monto ($)
+                          {isDevIva ? 'Comisión ($)' : 'Monto ($)'}
                         </label>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={service.monto}
+                          readOnly={isDevIva && comisionTipo === 'PORCENTAJE'}
                           onChange={e => {
                             const val = e.target.value;
                             setQuickBillServices(prev =>
@@ -3727,7 +3907,9 @@ function ClientDetailView() {
                           }}
                           placeholder="0.00"
                           required
-                          className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold font-mono text-slate-800 bg-white focus:ring-1 focus:ring-[#166BA3]"
+                          className={`w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold font-mono text-slate-800 focus:ring-1 focus:ring-[#166BA3] ${
+                            isDevIva && comisionTipo === 'PORCENTAJE' ? 'bg-slate-100' : 'bg-white'
+                          }`}
                         />
                       </div>
 
@@ -3743,8 +3925,96 @@ function ClientDetailView() {
                           <X className="w-4 h-4" />
                         </button>
                       )}
+                      </div>
+
+                      {isDevIva && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200 bg-amber-50/60 p-2 rounded-lg">
+                          <div>
+                            <label className="block text-[10px] font-semibold text-amber-900 mb-0.5">
+                              Valor Solicitado ($)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={valorSolicitado}
+                              onChange={e => {
+                                const vSol = e.target.value;
+                                setQuickBillServices(prev =>
+                                  prev.map((s: any) => {
+                                    if (s.id !== service.id) return s;
+                                    const tipo = s.comisionTipo || 'PORCENTAJE';
+                                    const pct = Number(s.comisionPct ?? '10') || 0;
+                                    const newMonto =
+                                      tipo === 'PORCENTAJE'
+                                        ? (((Number(vSol) || 0) * pct) / 100).toFixed(2)
+                                        : s.monto;
+                                    return { ...s, valorSolicitado: vSol, monto: newMonto };
+                                  })
+                                );
+                              }}
+                              placeholder="0.00"
+                              className="w-full px-2 py-1 rounded border border-amber-300 text-xs font-mono bg-white focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold text-amber-900 mb-0.5">
+                              Tipo Comisión
+                            </label>
+                            <select
+                              value={comisionTipo}
+                              onChange={e => {
+                                const tipo = e.target.value as 'PORCENTAJE' | 'FIJO';
+                                setQuickBillServices(prev =>
+                                  prev.map((s: any) => {
+                                    if (s.id !== service.id) return s;
+                                    const pct = Number(s.comisionPct ?? '10') || 0;
+                                    const vSol = Number(s.valorSolicitado || 0) || 0;
+                                    const newMonto =
+                                      tipo === 'PORCENTAJE'
+                                        ? ((vSol * pct) / 100).toFixed(2)
+                                        : s.monto;
+                                    return { ...s, comisionTipo: tipo, monto: newMonto };
+                                  })
+                                );
+                              }}
+                              className="w-full px-2 py-1 rounded border border-amber-300 text-xs bg-white font-medium focus:ring-1 focus:ring-amber-500"
+                            >
+                              <option value="PORCENTAJE">Porcentaje (%)</option>
+                              <option value="FIJO">Valor Fijo ($)</option>
+                            </select>
+                          </div>
+                          {comisionTipo === 'PORCENTAJE' && (
+                            <div>
+                              <label className="block text-[10px] font-semibold text-amber-900 mb-0.5">
+                                % Comisión
+                              </label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="100"
+                                value={comisionPct}
+                                onChange={e => {
+                                  const pctStr = e.target.value;
+                                  setQuickBillServices(prev =>
+                                    prev.map((s: any) => {
+                                      if (s.id !== service.id) return s;
+                                      const vSol = Number(s.valorSolicitado || 0) || 0;
+                                      const newMonto = ((vSol * (Number(pctStr) || 0)) / 100).toFixed(2);
+                                      return { ...s, comisionPct: pctStr, monto: newMonto };
+                                    })
+                                  );
+                                }}
+                                className="w-full px-2 py-1 rounded border border-amber-300 text-xs font-mono bg-white focus:ring-1 focus:ring-amber-500"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="pt-2 flex items-center justify-between text-xs bg-slate-100 px-3 py-2.5 rounded-xl border border-slate-200">
@@ -3808,10 +4078,10 @@ function ClientDetailView() {
               <div>
                 <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Datos Tributarios</h4>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                  <DataField label="RUC" value={selectedTaxpayerDetail.ruc} />
+                  <DataField label="RUC" value={selectedTaxpayerDetail.ruc} copyable />
                   <DataField label="Fecha Declaración" value={selectedTaxpayerDetail.fechaDecla} />
                   <DataField label="Régimen" value={REGIMEN_LABEL[selectedTaxpayerDetail.regimen] || selectedTaxpayerDetail.regimen} />
-                  <DataField label="Email Contribuyente" value={selectedTaxpayerDetail.email} />
+                  <DataField label="Email Contribuyente" value={selectedTaxpayerDetail.email} copyable />
                 </div>
               </div>
 
@@ -3836,12 +4106,11 @@ function ClientDetailView() {
                 </div>
               </div>
 
-              {/* Claves Sensibles */}
-              {!isAssistant && (
-                <div>
-                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                    <Key className="w-3.5 h-3.5" /> Claves y Accesos
-                  </h4>
+              {/* Claves y Accesos */}
+              <div>
+                <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                  <Key className="w-3.5 h-3.5" /> Claves y Accesos
+                </h4>
                   <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <ClaveField label="SRI" value={selectedTaxpayerDetail.claveSri} />
                     <ClaveField label="Firma pt2" value={selectedTaxpayerDetail.claveFirma} />
@@ -3858,7 +4127,6 @@ function ClientDetailView() {
                     <ClaveField label="SERCOP" value={selectedTaxpayerDetail.claveSercop} />
                   </div>
                 </div>
-              )}
             </div>
 
             {/* Footer Modal */}

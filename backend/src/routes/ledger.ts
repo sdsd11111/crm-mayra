@@ -92,6 +92,56 @@ router.get(
 );
 
 /**
+ * POST /api/ledger/service-log
+ * Registra la realización de un servicio (+1) por parte de asistentes o admin, sin exponer precios.
+ */
+router.post(
+  '/service-log',
+  requireRole(['ADMIN_MAYRA', 'ASISTENTE']),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { clientOwnerId, taxpayerId, concept, periodText, entryDate } = req.body;
+      if (!clientOwnerId || !concept) {
+        res.status(400).json({ success: false, message: 'clientOwnerId y concept son obligatorios.' });
+        return;
+      }
+
+      const parsedTaxpayerId = taxpayerId ? parseInt(taxpayerId, 10) : null;
+      let finalPeriodText = periodText ? String(periodText).trim() : null;
+      if (parsedTaxpayerId && finalPeriodText) {
+        const existingSamePeriod = await prisma.ledgerEntry.findFirst({
+          where: {
+            taxpayerId: parsedTaxpayerId,
+            periodText: finalPeriodText,
+            entryType: EntryType.CARGO_MANUAL,
+          },
+        });
+        if (existingSamePeriod) {
+          finalPeriodText = `${finalPeriodText} · ${String(concept).trim().slice(0, 24)} (${Date.now().toString().slice(-4)})`;
+        }
+      }
+
+      const created = await prisma.ledgerEntry.create({
+        data: {
+          clientOwnerId: parseInt(clientOwnerId, 10),
+          taxpayerId: parsedTaxpayerId,
+          entryType: EntryType.CARGO_MANUAL,
+          concept: String(concept).trim(),
+          amount: 0,
+          periodText: finalPeriodText,
+          entryDate: entryDate ? new Date(entryDate) : new Date(),
+        },
+      });
+
+      res.status(201).json({ success: true, data: created });
+    } catch (error) {
+      console.error('Error en POST /api/ledger/service-log:', error);
+      res.status(500).json({ success: false, message: 'Error al registrar servicio realizado.' });
+    }
+  }
+);
+
+/**
  * POST /api/ledger/charge
  * Registra un Cargo Manual en la bolsa de deuda del cliente.
  */

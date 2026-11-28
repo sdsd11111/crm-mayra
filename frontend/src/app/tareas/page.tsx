@@ -51,6 +51,11 @@ interface TaskItem {
   createdAt: string;
   createdBy?: TaskUser | null;
   assignedTo?: TaskUser | null;
+  // Campos de integración Bóveda Digital
+  taxpayerId?: number | null;
+  serviceTag?: string | null;
+  periodYear?: number | null;
+  periodMonth?: number | null;
 }
 
 function TareasContent() {
@@ -80,6 +85,14 @@ function TareasContent() {
   const [completeFile, setCompleteFile] = useState<File | null>(null);
   const [cancelModalTask, setCancelModalTask] = useState<TaskItem | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+
+  // Modal "Subir a Bóveda Digital"
+  const [uploadTask, setUploadTask] = useState<TaskItem | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadCategory, setUploadCategory] = useState('DECLARACION_IVA');
+  const [uploadCompleteTask, setUploadCompleteTask] = useState(true);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(searchParams.get('action') === 'new-task');
 
   // Formulario de nueva tarea (para Admin)
@@ -290,6 +303,55 @@ function TareasContent() {
     }
   };
 
+  // Subir documento a Bóveda Digital desde tarea
+  const openUploadModal = (t: TaskItem) => {
+    setUploadTask(t);
+    setUploadFile(null);
+    setUploadTitle(t.title);
+    setUploadCategory(t.serviceTag || 'OTRO_DOCUMENTO');
+    setUploadCompleteTask(true);
+  };
+
+  const handleUploadToBoveda = async () => {
+    if (!uploadTask || !uploadFile || !token) return;
+    if (!uploadTask.taxpayerId) {
+      setFeedback({ type: 'error', message: 'Esta tarea no tiene un contribuyente (RUC) vinculado.' });
+      return;
+    }
+    setUploadingDoc(true);
+    try {
+      const now = new Date();
+      const fd = new FormData();
+      fd.append('file', uploadFile);
+      fd.append('title', uploadTitle.trim() || uploadTask.title);
+      fd.append('taxpayerId', String(uploadTask.taxpayerId));
+      fd.append('category', uploadCategory);
+      fd.append('periodYear', String(now.getFullYear()));
+      fd.append('periodMonth', String(now.getMonth() + 1));
+      fd.append('taskId', String(uploadTask.id));
+      fd.append('serviceTag', uploadCategory);
+      fd.append('completeTask', String(uploadCompleteTask));
+
+      const res = await fetch('/api/documents/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFeedback({ type: 'success', message: '✅ Documento subido a Bóveda Digital y tarea actualizada.' });
+        setUploadTask(null);
+        loadTasks();
+      } else {
+        setFeedback({ type: 'error', message: data.message || 'Error al subir a Bóveda.' });
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Error de conexión al subir documento.' });
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
   // Crear tarea (Admin)
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -478,19 +540,6 @@ function TareasContent() {
               >
                 <Calendar size={13} />
                 <span>Calendario Mensual</span>
-              </button>
-              <button
-                onClick={() => {
-                  setActiveTab('TODAS');
-                  setSelectedDayDate('');
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                  activeTab === 'TODAS'
-                    ? 'bg-slate-700 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Todas ({tasks.length})
               </button>
             </div>
 
@@ -801,6 +850,16 @@ function TareasContent() {
                     <div className="flex items-center gap-2 shrink-0">
                       {t.status === 'PENDIENTE' && (
                         <>
+                          {t.taxpayerId && (
+                            <button
+                              onClick={() => openUploadModal(t)}
+                              className="px-3 py-1.5 rounded-lg bg-[#166BA3] hover:bg-[#125582] text-white text-xs font-bold shadow-xs flex items-center gap-1 transition-all"
+                              title="Subir documento a Bóveda Digital del cliente"
+                            >
+                              <UploadCloud size={13} />
+                              <span>Subir a Bóveda</span>
+                            </button>
+                          )}
                           <button
                             onClick={() => {
                               setCompleteModalTask(t);
@@ -840,6 +899,106 @@ function TareasContent() {
           )}
         </div>
       </main>
+
+      {/* MODAL SUBIR A BÓVEDA DIGITAL */}
+      {uploadTask && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-[#166BA3]/10 text-[#166BA3] flex items-center justify-center">
+                  <UploadCloud size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#1E2A3C]">Subir a Bóveda Digital</h3>
+                  {uploadTask.serviceTag && (
+                    <span className="text-[10px] font-bold text-[#166BA3] bg-blue-50 px-1.5 py-0.5 rounded">
+                      Etiqueta: {uploadTask.serviceTag}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={() => setUploadTask(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Título del Documento *</label>
+                <input
+                  type="text"
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-[#166BA3]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Servicio / Etiqueta en Bóveda *</label>
+                <select
+                  value={uploadCategory}
+                  onChange={(e) => setUploadCategory(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-[#166BA3] bg-white"
+                >
+                  <option value="DECLARACION_IVA">Declaración IVA</option>
+                  <option value="DECLARACION_RENTA">Declaración Renta</option>
+                  <option value="ANEXO_ATS">Anexo ATS</option>
+                  <option value="PLANILLA_IESS_SUT">Planilla IESS / SUT</option>
+                  <option value="FIRMA_ELECTRONICA_P12">Firma Electrónica (.p12)</option>
+                  <option value="RUC_CERTIFICADO">Certificado RUC</option>
+                  <option value="SUPERCIAS_ESTADOS">Supercias / Estados Financieros</option>
+                  <option value="OTRO_DOCUMENTO">Otro Documento</option>
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Se archivará automáticamente con la fecha de hoy ({new Date().toLocaleDateString('es-EC')}).
+                </p>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Archivo (PDF, XML, Imagen) *</label>
+                <input
+                  type="file"
+                  accept=".pdf,image/*,.xml,.p12"
+                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#166BA3] hover:file:bg-blue-100 cursor-pointer border border-slate-200 rounded-xl p-1.5"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={uploadCompleteTask}
+                  onChange={(e) => setUploadCompleteTask(e.target.checked)}
+                  className="rounded border-slate-300 text-[#166BA3] focus:ring-[#166BA3]"
+                />
+                <span className="font-semibold text-slate-700">Marcar tarea como completada al subir</span>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setUploadTask(null)}
+                className="px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleUploadToBoveda}
+                disabled={uploadingDoc || !uploadFile}
+                className="px-4 py-2 bg-[#166BA3] hover:bg-[#125582] text-white text-xs font-bold rounded-xl shadow-xs disabled:opacity-50"
+              >
+                {uploadingDoc ? 'Subiendo...' : 'Subir a Bóveda'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL COMPLETAR TAREA (CON SUBIDA DE PDF OPCIONAL) */}
       {completeModalTask && (

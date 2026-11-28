@@ -436,6 +436,15 @@ export class BillingCron {
       }
     });
 
+    // 6. Auto-reactivación del Bot WhatsApp tras 1 hora de inactividad humana (cada 15 min)
+    cron.schedule('*/15 * * * *', async () => {
+      try {
+        await this.reactivatePausedBots();
+      } catch (err) {
+        console.error('❌ Error ejecutando BotAutoReactivate:', err);
+      }
+    });
+
     console.log('⏰ BillingCron iniciado con 5 jobs programados:');
     console.log('   📋 Facturación automática: Por tarea completada (9no dígito / +1)');
     console.log('   📲 Cobranza WhatsApp: Días 1-5 de mes a las 09:00 AM');
@@ -506,5 +515,26 @@ export class BillingCron {
 
     console.log(`🔁 [RecurringCharges] Finalizado: ${reminded} recordatorios creados.`);
     return { reminded };
+  }
+
+  /**
+   * Reactiva automáticamente el bot en tickets pausados con más de 60 minutos de inactividad.
+   */
+  public static async reactivatePausedBots(): Promise<{ reactivated: number }> {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const result = await prisma.chatTicket.updateMany({
+      where: {
+        botPaused: true,
+        updatedAt: { lt: oneHourAgo },
+      },
+      data: {
+        botPaused: false,
+        pausedById: null,
+      },
+    });
+    if (result.count > 0) {
+      console.log(`🤖 [BotAutoReactivate] ${result.count} chat(s) reactivados tras 1 hora de inactividad.`);
+    }
+    return { reactivated: result.count };
   }
 }

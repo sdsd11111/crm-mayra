@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { EvolutionApiService } from './EvolutionApiService';
 import { DeepSeekAiService } from './DeepSeekAiService';
 import { io } from '../index';
+import { inferDocCategoryFromText } from '../utils/serviceTagUtils';
 
 export interface IncomingMessage {
   fromPhone: string;
@@ -255,10 +256,30 @@ export class WhatsAppBotEngine {
       cleanText.includes('préstamo');
 
     if (isDocDownloadRequest) {
-      const allDocs = client.taxpayers.flatMap((t) => t.documents);
+      const inferredCategory = inferDocCategoryFromText(originalText);
+      const taxpayerIds = client.taxpayers.map((t) => t.id);
 
-      if (allDocs.length > 0) {
-        const latestDoc = allDocs.sort((a, b) => b.id - a.id)[0];
+      // Buscar documento priorizando coincidencia por serviceTag / category, luego más reciente
+      let matchedDoc = await prisma.document.findFirst({
+        where: {
+          taxpayerId: { in: taxpayerIds },
+          OR: [
+            { serviceTag: inferredCategory },
+            { category: inferredCategory },
+          ],
+        },
+        orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
+      });
+
+      if (!matchedDoc) {
+        const allDocs = client.taxpayers.flatMap((t) => t.documents);
+        if (allDocs.length > 0) {
+          matchedDoc = allDocs.sort((a, b) => b.id - a.id)[0];
+        }
+      }
+
+      if (matchedDoc) {
+        const latestDoc = matchedDoc;
 
         const reply =
           `📄 Estimado(a) ${client.fullName}, hemos localizado tu documento en nuestra Bóveda Digital:\n\n` +

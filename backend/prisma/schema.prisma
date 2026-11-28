@@ -167,8 +167,11 @@ model Document {
   fileType       String
 
   uploadedById   Int
-  uploadedBy     User    @relation(fields: [uploadedById], references: [id])
-  sentByWhatsapp Boolean @default(false)
+  uploadedBy     User     @relation(fields: [uploadedById], references: [id])
+  taskId         Int?
+  task           Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  serviceTag     String?
+  sentByWhatsapp Boolean  @default(false)
   createdAt      DateTime @default(now())
 }
 
@@ -334,6 +337,10 @@ model Task {
   taxpayer       Taxpayer? @relation(fields: [taxpayerId], references: [id], onDelete: SetNull)
   serviceConcept String?
   serviceAmount  Decimal?  @db.Decimal(10, 2)
+  serviceTag     String?
+  periodYear     Int?
+  periodMonth    Int?
+  documents      Document[]
   
   completedAt  DateTime?
   createdAt    DateTime  @default(now())

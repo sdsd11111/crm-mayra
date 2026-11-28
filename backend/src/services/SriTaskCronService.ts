@@ -2,6 +2,7 @@
 import { prisma } from '../lib/prisma';
 import { getSriLegalDueDate, extractNovenoDigito } from '../utils/sriUtils';
 import { EvolutionApiService } from './EvolutionApiService';
+import { inferDocCategoryFromText } from '../utils/serviceTagUtils';
 
 let ioInstance: any = null;
 
@@ -157,6 +158,9 @@ export class SriTaskCronService {
             taxpayerId: t.id,
             serviceConcept: 'Declaración SRI',
             serviceAmount: Number(t.autoBillAmount || 0) > 0 ? Number(t.autoBillAmount) : null,
+            serviceTag: inferDocCategoryFromText(obligationTitle),
+            periodYear: legalDueDate.getFullYear(),
+            periodMonth: legalDueDate.getMonth() + 1,
           },
           include: {
             assignedTo: { select: { id: true, fullName: true, username: true } },
