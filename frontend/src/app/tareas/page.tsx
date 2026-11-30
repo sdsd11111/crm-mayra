@@ -77,9 +77,10 @@ function TareasContent() {
   const [activeTab, setActiveTab] = useState<'HOY' | 'PROXIMAS' | 'CALENDARIO' | 'TODAS'>(initialView);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDIENTE' | 'COMPLETADA' | 'CANCELADA'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  // Para ADMIN_MAYRA: inicia filtrado por su propio userId (se sobreescribe cuando user carga)
   const [assistantFilter, setAssistantFilter] = useState<string>('ALL');
 
-  // Para Mayra, filtrar por defecto solo sus tareas asignadas en cuanto cargue el usuario
+  // Cuando user carga, si es ADMIN_MAYRA se fija el filtro a su ID
   useEffect(() => {
     if (user?.role === 'ADMIN_MAYRA' && user?.id) {
       setAssistantFilter(String(user.id));
@@ -235,16 +236,17 @@ function TareasContent() {
     });
   }, [tasks, activeTab, statusFilter, assistantFilter, searchQuery, selectedDayDate, isAdmin, todayStr]);
 
-  // Map de tareas por día para el calendario
+  // Map de tareas por día para el calendario (respetando assistantFilter)
   const tasksByDay = useMemo(() => {
     const map: Record<string, TaskItem[]> = {};
     tasks.forEach((t) => {
+      if (assistantFilter !== 'ALL' && String(t.assignedTo?.id) !== assistantFilter) return;
       const key = t.dueDate ? toLocalDateStr(t.dueDate) : toLocalDateStr(t.createdAt);
       if (!map[key]) map[key] = [];
       map[key].push(t);
     });
     return map;
-  }, [tasks]);
+  }, [tasks, assistantFilter]);
 
   // Completar tarea
   const handleCompleteTask = async () => {
