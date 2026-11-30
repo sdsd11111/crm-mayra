@@ -84,6 +84,9 @@ export class SriTaskCronService {
 
     for (const t of taxpayers) {
       if (!t.ruc || t.ruc.trim().length < 9) continue;
+      if (t.regimen === 'INACTIVO_CERRADO' || t.regimen === 'DEVOLUCION_IVA_3RA_EDAD') continue;
+      if (t.regimen === 'SEMESTRAL' && month !== 1 && month !== 7) continue;
+      if (t.regimen === 'ANUAL' && month !== 3) continue;
 
       // Calcular fecha legal del SRI para este mes
       const legalDueDate = getSriLegalDueDate(year, month, t.ruc);
@@ -99,6 +102,20 @@ export class SriTaskCronService {
           dueDate: legalDueDate.toISOString().split('T')[0],
           action: 'NOT_DUE',
         });
+        continue;
+      }
+
+      // Verificar si ya tiene documento/declaración subida este mes
+      const existingDoc = await prisma.document.findFirst({
+        where: {
+          taxpayerId: t.id,
+          periodYear: year,
+          periodMonth: month,
+        },
+        select: { id: true },
+      });
+      if (existingDoc) {
+        skippedExisting++;
         continue;
       }
 
@@ -190,6 +207,35 @@ export class SriTaskCronService {
     }
 
     console.log(`✅ [SriTaskCronService] Finalizado: ${createdTasks} tareas creadas, ${skippedExisting} omitidas por idempotencia.`);
+
+    // 5b. Crear tarea de supervisión para Mayra si se crearon tareas hoy (idempotente por día)
+    if (createdTasks > 0) {
+      const todayKey = startOfToday.toISOString().split('T')[0];
+      const existingSupervision = await prisma.task.findFirst({
+        where: {
+          assignedToId: mayra.id,
+          title: { startsWith: '📋 Supervisar Declaraciones SRI' },
+          description: { contains: todayKey },
+        },
+      });
+      if (!existingSupervision) {
+        const createdNames = details
+          .filter((d) => d.action === 'CREATED')
+          .map((d) => `• ${d.taxpayer}`)
+          .join('\n');
+        await prisma.task.create({
+          data: {
+            title: `📋 Supervisar Declaraciones SRI del día (${createdTasks})`,
+            description: `Verificar que las asistentes hayan completado y subido a Bóveda Digital las ${createdTasks} declaraciones SRI programadas para hoy (${todayKey}):\n\n${createdNames}`,
+            priority: 'ALTA',
+            status: 'PENDIENTE',
+            dueDate: endOfToday,
+            createdById: mayra.id,
+            assignedToId: mayra.id,
+          },
+        });
+      }
+    }
 
     // 6. Enviar resumen matutino por WhatsApp a las 8:00 AM (Mayra y Asistentes)
     if (createdTasks > 0) {

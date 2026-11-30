@@ -73,11 +73,18 @@ function TareasContent() {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Filtros
-  const initialView = searchParams.get('view') === 'calendar' ? 'CALENDARIO' : 'HOY';
+  const initialView = searchParams.get('view') === 'today' ? 'HOY' : 'CALENDARIO';
   const [activeTab, setActiveTab] = useState<'HOY' | 'PROXIMAS' | 'CALENDARIO' | 'TODAS'>(initialView);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDIENTE' | 'COMPLETADA' | 'CANCELADA'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [assistantFilter, setAssistantFilter] = useState<string>('ALL');
+
+  // Para Mayra, filtrar por defecto solo sus tareas asignadas en cuanto cargue el usuario
+  useEffect(() => {
+    if (user?.role === 'ADMIN_MAYRA' && user?.id) {
+      setAssistantFilter(String(user.id));
+    }
+  }, [user?.id, user?.role]);
 
   // Modales
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
@@ -173,14 +180,20 @@ function TareasContent() {
     return toLocalDateStr(dStr) > todayStr;
   };
 
-  // Tareas filtradas por fecha/tab
+  // Tareas filtradas por fecha/tab (respetando assistantFilter)
   const tasksToday = useMemo(() => {
-    return tasks.filter((t) => (t.dueDate ? isTodayDate(t.dueDate) : isTodayDate(t.createdAt)));
-  }, [tasks, todayStr]);
+    return tasks.filter((t) => {
+      if (assistantFilter !== 'ALL' && String(t.assignedTo?.id) !== assistantFilter) return false;
+      return t.dueDate ? isTodayDate(t.dueDate) : isTodayDate(t.createdAt);
+    });
+  }, [tasks, todayStr, assistantFilter]);
 
   const tasksFuture = useMemo(() => {
-    return tasks.filter((t) => (t.dueDate ? isFutureDate(t.dueDate) : false));
-  }, [tasks, todayStr]);
+    return tasks.filter((t) => {
+      if (assistantFilter !== 'ALL' && String(t.assignedTo?.id) !== assistantFilter) return false;
+      return t.dueDate ? isFutureDate(t.dueDate) : false;
+    });
+  }, [tasks, todayStr, assistantFilter]);
 
   // Filtrado final compuesto
   const filteredTasks = useMemo(() => {

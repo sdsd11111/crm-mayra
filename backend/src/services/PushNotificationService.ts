@@ -1,0 +1,91 @@
+import webpush from 'web-push';
+import { prisma } from '../lib/prisma';
+
+webpush.setVapidDetails(
+  process.env.VAPID_SUBJECT || 'mailto:admin@estudiomayracastillo.com',
+  process.env.VAPID_PUBLIC_KEY!,
+  process.env.VAPID_PRIVATE_KEY!,
+);
+
+export interface PushPayload {
+  title: string;
+  body: string;
+  ticketId?: number;
+  queueType?: string;
+  url?: string;
+  icon?: string;
+}
+
+export class PushNotificationService {
+  /**
+   * Envía push a todos los suscriptores de una cola específica.
+   * OPERATIVA_CHICAS → asistentes
+   * GERENCIAL_MAYRA / COBRANZA → Mayra
+   */
+  static async sendToQueue(queueType: string, payload: PushPayload): Promise<void> {
+    // Buscar subscripciones: las que coinciden con la cola, o las que son globales (null)
+    const subs = await prisma.pushSubscription.findMany({
+      where: {
+        OR: [{ queueType }, { queueType: null }],
+      },
+    });
+
+    if (subs.length === 0) return;
+
+    const notification = JSON.stringify({
+      title: payload.title,
+      body: payload.body,
+      icon: payload.icon || '/icon-192.png',
+      badge: '/icon-72.png',
+      data: {
+        ticketId: payload.ticketId,
+        queueType: payload.queueType || queueType,
+        url: payload.url || `/whatsapp${payload.ticketId ? `?ticket=${payload.ticketId}` : ''}`,
+      },
+    });
+
+    const results = await Promise.allSettled(
+      subs.map((sub) =>
+        webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          },
+          notification,
+        ),
+      ),
+    );
+
+    // Limpiar suscripciones expiradas (410 Gone)
+    const expiredEndpoints: string[] = [];
+    results.forEach((result, idx) => {
+      if (result.status === 'rejected') {
+        const err = result.reason as any;
+        if (err?.statusCode === 410 || err?.statusCode === 404) {
+          expiredEndpoints.push(subs[idx].endpoint);
+        }
+      }
+    });
+
+    if (expiredEndpoints.length > 0) {
+      await prisma.pushSubscription.deleteMany({
+        where: { endpoint: { in: expiredEndpoints } },
+      });
+    }
+  }
+
+  /**
+   * Obtiene el ticket que lleva más tiempo esperando atención humana de una cola.
+   */
+  static async getOldestWaitingTicket(queueType: string): Promise<{ id: number; subject: string } | null> {
+    return prisma.chatTicket.findFirst({
+      where: {
+        queueType,
+        status: { not: 'RESUELTO' },
+        needsHumanAttention: true,
+      },
+      orderBy: { lastClientMessageAt: 'asc' },
+      select: { id: true, subject: true },
+    });
+  }
+}

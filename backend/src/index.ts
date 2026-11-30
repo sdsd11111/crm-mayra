@@ -12,6 +12,7 @@ import ledgerRoutes from './routes/ledger';
 import whatsappRoutes from './routes/whatsapp';
 import superciasRoutes from './routes/supercias';
 import taskRoutes from './routes/tasks';
+import pushRoutes from './routes/push';
 import { BillingCron } from './services/BillingCron';
 import { SriTaskCronService } from './services/SriTaskCronService';
 import { MayraVoiceTaskService } from './services/MayraVoiceTaskService';
@@ -65,6 +66,7 @@ app.use('/api/ledger', ledgerRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/supercias', superciasRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/push', pushRoutes);
 
 // Conectar Socket.io a servicios de tareas y crons
 SriTaskCronService.setSocketIo(io);

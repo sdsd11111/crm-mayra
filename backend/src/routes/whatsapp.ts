@@ -10,6 +10,7 @@ import { MediaIngestionService } from '../services/bot/mediaIngestionService';
 import { OutboundQueueService } from '../services/bot/outboundQueueService';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { MayraVoiceTaskService } from '../services/MayraVoiceTaskService';
+import { PushNotificationService } from '../services/PushNotificationService';
 import multer from 'multer';
 import { io } from '../index';
 
@@ -271,6 +272,28 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
           },
         });
 
+        // Marcar ticket como "necesita atención humana" y registrar timestamp del mensaje cliente
+        const now = new Date();
+        await prisma.chatTicket.update({
+          where: { id: activeTicket.id },
+          data: { lastClientMessageAt: now, needsHumanAttention: true },
+        });
+
+        // Buscar el ticket más antiguo esperando en esta cola (para deep-link en push)
+        const oldestTicket = await PushNotificationService.getOldestWaitingTicket(activeTicket.queueType);
+        const targetTicketId = oldestTicket?.id ?? activeTicket.id;
+
+        // Nombre del cliente (senderName o teléfono)
+        const clientName = body.data?.pushName || cleanPhone;
+
+        // Enviar push a los operadores de esta cola
+        PushNotificationService.sendToQueue(activeTicket.queueType, {
+          title: `💬 Cliente esperando: ${clientName}`,
+          body: messageContent?.substring(0, 100) || '📎 Archivo multimedia',
+          ticketId: targetTicketId,
+          queueType: activeTicket.queueType,
+        }).catch((e) => console.error('[Push] Error al enviar:', e));
+
         if (io) {
           io.emit('whatsapp:new-message', {
             ticketId: activeTicket.id,
@@ -278,6 +301,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
             clientPhone: cleanPhone,
             message: clientMsg,
             botPaused: true,
+            needsHumanAttention: true,
           });
         }
 
@@ -792,6 +816,42 @@ router.patch('/tickets/:id/toggle-bot', async (req: Request, res: Response): Pro
 });
 
 /**
+ * POST /api/whatsapp/acknowledge
+ * El operador (asistente o Mayra) reconoce los tickets en espera de su cola.
+ * Limpia needsHumanAttention en todos los tickets ABIERTOS de esa cola.
+ * Devuelve el ID del ticket más antiguo para hacer deep-link.
+ */
+router.post('/acknowledge', authenticateToken, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userRole = req.user!.role;
+    const queueType = userRole === 'ASISTENTE' ? 'OPERATIVA_CHICAS' : (req.body.queueType || 'GERENCIAL_MAYRA');
+
+    // Desmarcar needsHumanAttention de todos los tickets activos de esta cola
+    await prisma.chatTicket.updateMany({
+      where: { queueType, status: { not: 'RESUELTO' }, needsHumanAttention: true },
+      data: { needsHumanAttention: false },
+    });
+
+    // Buscar el ticket más antiguo para deep-link
+    const oldest = await prisma.chatTicket.findFirst({
+      where: { queueType, status: { not: 'RESUELTO' } },
+      orderBy: { lastClientMessageAt: 'asc' },
+      select: { id: true },
+    });
+
+    // Notificar a todos los clientes conectados (reducir el contador en tiempo real)
+    if (io) {
+      io.emit('whatsapp:acknowledged', { queueType });
+    }
+
+    res.json({ success: true, redirectTicketId: oldest?.id ?? null });
+  } catch (error) {
+    console.error('[Acknowledge] Error:', error);
+    res.status(500).json({ success: false, message: 'Error al reconocer tickets.' });
+  }
+});
+
+/**
  * POST /api/whatsapp/test-message
  * Simulador de mensaje entrante para pruebas en desarrollo (sin túnel webhook público).
  */
@@ -1003,6 +1063,41 @@ router.get('/client/:clientOwnerId/tickets', authenticateToken, async (req: Requ
   } catch (error) {
     console.error('Error al obtener tickets del cliente:', error);
     res.status(500).json({ success: false, message: 'Error al obtener historial de chat' });
+  }
+});
+
+/**
+ * GET /api/whatsapp/stats
+ * Devuelve conteo de mensajes pendientes por cola para el dashboard.
+ * - ASISTENTE → solo operativa
+ * - ADMIN_MAYRA → gerencial + cobranza
+ */
+router.get('/stats', authenticateToken, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userRole = req.user!.role;
+
+    const [gerencial, operativa, cobranza] = await Promise.all([
+      prisma.chatTicket.count({
+        where: { queueType: 'GERENCIAL_MAYRA', status: { not: 'RESUELTO' }, needsHumanAttention: true },
+      }),
+      prisma.chatTicket.count({
+        where: { queueType: 'OPERATIVA_CHICAS', status: { not: 'RESUELTO' }, needsHumanAttention: true },
+      }),
+      prisma.chatTicket.count({
+        where: { queueType: 'COBRANZA', status: { not: 'RESUELTO' }, needsHumanAttention: true },
+      }),
+    ]);
+
+    res.json({
+      pendingMessages: {
+        gerencial: userRole === 'ASISTENTE' ? 0 : gerencial,
+        operativa: userRole === 'ASISTENTE' ? operativa : operativa,
+        cobranza: userRole === 'ASISTENTE' ? 0 : cobranza,
+      },
+    });
+  } catch (error) {
+    console.error('[Stats] Error:', error);
+    res.status(500).json({ message: 'Error al obtener estadísticas.' });
   }
 });
 

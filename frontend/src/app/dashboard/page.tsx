@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import Link from 'next/link';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import {
   DollarSign,
   TrendingUp,
@@ -143,6 +144,8 @@ function DashboardView() {
   const { user, token, isAuthenticated, isLoading: authLoading } = useAuth();
   const router = useRouter();
 
+  const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
   // ── State ──
   const [summary, setSummary] = useState<BankSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
@@ -161,15 +164,19 @@ function DashboardView() {
   });
   const [recentChats, setRecentChats] = useState<any[]>([]);
   const [chatsLoading, setChatsLoading] = useState(true);
-  const [dismissedChatIds, setDismissedChatIds] = useState<number[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const saved = localStorage.getItem('wa_alert_dismissed_ids');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
+  // Estado propio para notificaciones — sin depender de SSR
+  const [notifPermission, setNotifPermission] = useState<string>('loading');
+  const { subscribe: subscribePush } = usePushNotifications(
+    token,
+    user?.role === 'ASISTENTE' ? 'OPERATIVA_CHICAS' : 'GERENCIAL_MAYRA',
+  );
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPermission(Notification.permission);
+    } else {
+      setNotifPermission('unsupported');
     }
-  });
+  }, []);
 
   const [debtors, setDebtors] = useState<Debtor[]>([]);
   const [debtorsLoading, setDebtorsLoading] = useState(true);
@@ -545,10 +552,10 @@ function DashboardView() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] pb-24 md:pb-12 md:pl-64 overflow-x-hidden max-w-full">
+    <div className="min-h-screen bg-[#F4F6F9] pb-24 md:pb-12 md:pl-64 max-w-full">
       <Navbar />
 
-      <main className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-5 space-y-5 overflow-x-hidden">
+      <main className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-5 space-y-5">
         {/* HEADER */}
         <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -743,8 +750,8 @@ function DashboardView() {
                   <div className="flex items-center gap-1.5 mb-3">
                     {([
                       { key: 'all', label: `Urgentes hoy/mañana (${taxAlerts.semaforo.rojo})` },
-                      { key: 'today', label: `Vencen hoy (${semaforoItems.filter(i => i.daysUntilDue === 0).length})` },
-                      { key: 'tomorrow', label: `Vencen mañana (${semaforoItems.filter(i => i.daysUntilDue === 1).length})` },
+                      { key: 'today', label: `Vencen hoy (${semaforoItems.filter(i => i.estado === 'ROJO' && i.daysUntilDue === 0).length})` },
+                      { key: 'tomorrow', label: `Vencen mañana (${semaforoItems.filter(i => i.estado === 'ROJO' && i.daysUntilDue === 1).length})` },
                     ] as { key: 'all' | 'today' | 'tomorrow'; label: string }[]).map((tab) => (
                       <button
                         key={tab.key}
@@ -765,7 +772,7 @@ function DashboardView() {
                   {filteredSemaforo.length > 0 ? (
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 max-h-36 overflow-y-auto">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {filteredSemaforo.slice(0, 6).map((item, idx) => {
+                        {filteredSemaforo.map((item, idx) => {
                           const copyKey = `${item.clientId}-${idx}`;
                           return (
                             <div
@@ -817,9 +824,8 @@ function DashboardView() {
             const relevantChats = isAssistant
               ? recentChats.filter((c) => c.queueType === 'OPERATIVA_CHICAS')
               : recentChats.filter((c) => c.queueType !== 'OPERATIVA_CHICAS');
-            const waitingChats = relevantChats.filter((c) => c.status !== 'RESUELTO');
-            const unacknowledgedWaiting = waitingChats.filter((c) => !dismissedChatIds.includes(c.id));
-            const last3Chats = relevantChats.slice(0, 3);
+            // "necesita atención" viene del campo del servidor — no localStorage
+            const waitingChats = relevantChats.filter((c) => c.status !== 'RESUELTO' && c.needsHumanAttention);
 
             return (
               <div className={`${!isAssistant ? 'xl:col-span-4' : 'xl:col-span-5'} flex flex-col`}>
@@ -846,20 +852,75 @@ function DashboardView() {
                     </Link>
                   </div>
 
-                  {chatsLoading ? (
-                    <div className="py-4 text-center text-xs text-slate-400">Verificando espera...</div>
-                  ) : unacknowledgedWaiting.length > 0 ? (
+                  {/* Estado de notificaciones push */}
+                  {notifPermission === 'granted' && (
+                    <div className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
+                      <Bell className="w-3 h-3 shrink-0" />
+                      <span>✅ Notificaciones push activas</span>
+                    </div>
+                  )}
+                  {notifPermission === 'default' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const updatedIds = Array.from(new Set([...dismissedChatIds, ...waitingChats.map((c) => c.id)]));
-                        setDismissedChatIds(updatedIds);
-                        try {
-                          localStorage.setItem('wa_alert_dismissed_ids', JSON.stringify(updatedIds));
-                        } catch {
-                          // ignore
+                      onClick={async () => {
+                        await subscribePush();
+                        if (typeof window !== 'undefined' && 'Notification' in window) {
+                          setNotifPermission(Notification.permission);
                         }
-                        router.push('/whatsapp');
+                      }}
+                      className="w-full flex items-center gap-3.5 py-4 px-4 rounded-2xl text-left text-white bg-gradient-to-r from-[#166BA3] to-blue-600 hover:from-[#125888] hover:to-blue-700 shadow-md hover:shadow-lg transition-all cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
+                        <Bell className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold leading-tight">Activar notificaciones push</p>
+                        <p className="text-[11px] text-white/90 mt-0.5 leading-snug">
+                          Recibe alertas en tiempo real cuando un cliente escriba
+                        </p>
+                      </div>
+                    </button>
+                  )}
+                  {notifPermission === 'denied' && (
+                    <div className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl text-[11px] font-medium text-red-600 bg-red-50 border border-red-200">
+                      <Bell className="w-3 h-3 shrink-0" />
+                      <span>🚫 Bloqueadas — habilitar en 🔒 barra del navegador</span>
+                    </div>
+                  )}
+                  {notifPermission === 'unsupported' && (
+                    <div className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl text-[11px] font-medium text-slate-400 bg-slate-50 border border-slate-200">
+                      <Bell className="w-3 h-3 shrink-0" />
+                      <span>Notificaciones no soportadas en este browser</span>
+                    </div>
+                  )}
+
+                  {chatsLoading ? (
+                    <div className="py-4 text-center text-xs text-slate-400">Verificando espera...</div>
+                  ) : waitingChats.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          // Marcar en BD + obtener ticket más antiguo para deep-link
+                          const res = await fetch(`/api/whatsapp/acknowledge`, {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                            },
+                          });
+                          if (res.ok) {
+                            const data = await res.json();
+                            const target = data.redirectTicketId
+                              ? `/whatsapp?ticket=${data.redirectTicketId}`
+                              : '/whatsapp';
+                            router.push(target);
+                          } else {
+                            router.push('/whatsapp');
+                          }
+                        } catch {
+                          router.push('/whatsapp');
+                        }
                       }}
                       className="w-full flex-1 py-6 px-5 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white shadow-md transition-all flex flex-col items-center justify-center gap-3 text-center"
                     >
@@ -868,13 +929,13 @@ function DashboardView() {
                       </div>
                       <div className="min-w-0">
                         <p className="text-base sm:text-lg font-extrabold leading-tight">
-                          {unacknowledgedWaiting.length === 1
+                          {waitingChats.length === 1
                             ? isAssistant
                               ? '1 cliente en espera de Asistente'
                               : '1 cliente en espera de Mayra'
                             : isAssistant
-                              ? `${unacknowledgedWaiting.length} clientes en espera de Asistente`
-                              : `${unacknowledgedWaiting.length} clientes en espera de Mayra`}
+                              ? `${waitingChats.length} clientes en espera de Asistente`
+                              : `${waitingChats.length} clientes en espera de Mayra`}
                         </p>
                         <p className="text-xs text-white/90 mt-1">
                           Clic para atender ahora en el Centro WhatsApp
@@ -1017,11 +1078,8 @@ function DashboardView() {
               )}
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-              <span className="text-gray-400">
-                Total: <strong className="text-slate-700">{pendingTasks.length} pendientes</strong>
-              </span>
-              {displayedCardTasks.length > 5 && (
+            {displayedCardTasks.length > 5 && (
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-end text-[11px]">
                 <button
                   type="button"
                   onClick={() => setIsTasksModalOpen(true)}
@@ -1029,8 +1087,8 @@ function DashboardView() {
                 >
                   +{displayedCardTasks.length - 5} más...
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* CARD 2: TOP DEUDORES (SOLO ADMIN / COBRADOR) */}

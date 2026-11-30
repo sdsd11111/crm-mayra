@@ -1,9 +1,9 @@
 // frontend/src/app/whatsapp/page.tsx
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import { io } from 'socket.io-client';
@@ -46,6 +46,8 @@ interface ChatItem {
   subject: string;
   status: string;
   botPaused?: boolean;
+  needsHumanAttention?: boolean;
+  lastClientMessageAt?: string | null;
   updatedAt: string;
   clientOwner?: {
     id: number;
@@ -87,6 +89,7 @@ interface QueueStatus {
 function WhatsAppView() {
   const { user, token, isAuthenticated, isLoading: authLoading } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const isAsistente = user?.role === 'ASISTENTE';
   const [activeQueue, setActiveQueue] = useState<'ALL' | 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA' | 'COBRANZA'>(
@@ -258,6 +261,22 @@ function WhatsAppView() {
       const data = await res.json();
       if (res.ok && data.success) {
         setChats(data.data || []);
+
+        // Deep-link: si viene ?ticket=ID desde la notificación push, seleccionar ese ticket
+        const ticketParam = searchParams.get('ticket');
+        if (ticketParam && data.data?.length > 0) {
+          const targetTicket = data.data.find((t: any) => t.id === parseInt(ticketParam));
+          if (targetTicket) {
+            setSelectedChat(targetTicket);
+            // Limpiar needsHumanAttention en el backend para este ticket
+            fetch(`/api/whatsapp/acknowledge`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            }).catch(() => {});
+            return;
+          }
+        }
+
         if (!selectedChat && data.data?.length > 0) {
           setSelectedChat(data.data[0]);
         }
@@ -868,6 +887,11 @@ function WhatsAppView() {
                           {c.botPaused && (
                             <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">
                               Humano
+                            </span>
+                          )}
+                          {c.needsHumanAttention && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 animate-pulse flex items-center gap-0.5">
+                              ⚠ Atención
                             </span>
                           )}
                         </div>
@@ -1838,5 +1862,9 @@ function WhatsAppView() {
 }
 
 export default function WhatsAppPage() {
-  return <WhatsAppView />;
+  return (
+    <Suspense fallback={<div className="flex items-center justify-center h-screen text-slate-400 text-sm">Cargando WhatsApp...</div>}>
+      <WhatsAppView />
+    </Suspense>
+  );
 }

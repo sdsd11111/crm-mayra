@@ -27,11 +27,12 @@ model User {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
-  uploadedDocs  Document[]
-  ledgerEntries LedgerEntry[]
-  assignedChats ChatTicket[]
-  createdTasks  Task[]        @relation("TaskCreatedBy")
-  assignedTasks Task[]        @relation("TaskAssignedTo")
+  uploadedDocs      Document[]
+  ledgerEntries     LedgerEntry[]
+  assignedChats     ChatTicket[]
+  createdTasks      Task[]            @relation("TaskCreatedBy")
+  assignedTasks     Task[]            @relation("TaskAssignedTo")
+  pushSubscriptions PushSubscription[]
 }
 
 // ==========================================
@@ -250,21 +251,24 @@ model PaymentPromise {
 }
 
 model ChatTicket {
-  id            Int          @id @default(autoincrement())
-  clientOwnerId Int?
-  clientOwner   ClientOwner? @relation(fields: [clientOwnerId], references: [id])
-  whatsappPhone String
-  queueType     String       @default("OPERATIVA_CHICAS") // OPERATIVA_CHICAS, GERENCIAL_MAYRA, COBRANZA
-  subject       String
-  status        String       @default("ABIERTO")
-  aiSummary     String?      @db.Text
-  botPaused     Boolean      @default(false)
-  pausedById    Int?
-  assignedToId  Int?
-  assignedTo    User?        @relation(fields: [assignedToId], references: [id])
-  messages      ChatMessage[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id                   Int          @id @default(autoincrement())
+  clientOwnerId        Int?
+  clientOwner          ClientOwner? @relation(fields: [clientOwnerId], references: [id])
+  whatsappPhone        String
+  queueType            String       @default("OPERATIVA_CHICAS") // OPERATIVA_CHICAS, GERENCIAL_MAYRA, COBRANZA
+  subject              String
+  status               String       @default("ABIERTO")
+  aiSummary            String?      @db.Text
+  botPaused            Boolean      @default(false)
+  pausedById           Int?
+  assignedToId         Int?
+  assignedTo           User?        @relation(fields: [assignedToId], references: [id])
+  messages             ChatMessage[]
+  // Tracking de atención humana para notificaciones push
+  lastClientMessageAt  DateTime?    // Última vez que el cliente envió mensaje
+  needsHumanAttention  Boolean      @default(false) // true cuando cliente esperó >3min sin respuesta humana
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 }
 
 model ChatMessage {
@@ -310,6 +314,20 @@ model ProcessedWebhookEvent {
   id        Int      @id @default(autoincrement())
   messageId String   @unique
   createdAt DateTime @default(now())
+}
+
+// Push subscriptions para notificaciones web push (VAPID)
+model PushSubscription {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @db.Text
+  p256dh    String   @db.Text
+  auth      String
+  queueType String?  // null = todas las colas, o 'OPERATIVA_CHICAS', 'GERENCIAL_MAYRA'
+  createdAt DateTime @default(now())
+
+  @@unique([userId, endpoint(length: 500)])
 }
 
 // ==========================================
