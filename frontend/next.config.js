@@ -4,16 +4,16 @@ const nextConfig = {
   async rewrites() {
     return [
       {
-        source: '/api/:path*',
-        destination: 'http://localhost:4000/api/:path*',
+        source: '/api/socket.io',
+        destination: 'http://localhost:4000/socket.io/',
       },
       {
-        source: '/socket.io/:path*',
+        source: '/api/socket.io/:path*',
         destination: 'http://localhost:4000/socket.io/:path*',
       },
       {
-        source: '/socket.io',
-        destination: 'http://localhost:4000/socket.io',
+        source: '/api/:path*',
+        destination: 'http://localhost:4000/api/:path*',
       },
     ];
   },

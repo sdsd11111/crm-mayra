@@ -13,15 +13,25 @@ self.addEventListener('push', (event) => {
   const { title, body, icon, badge, data } = payload;
 
   event.waitUntil(
-    self.registration.showNotification(title || 'CRM Mayra Castillo', {
-      body: body || 'Tienes un mensaje nuevo.',
-      icon: icon || '/icon-192.png',
-      badge: badge || '/icon-72.png',
-      tag: data?.ticketId ? `ticket-${data.ticketId}` : 'crm-notification',
-      renotify: true,
-      requireInteraction: true, // No desaparece automáticamente
-      data: data || {},
-      vibrate: [200, 100, 200],
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      const isViewingWhatsApp = clientList.some(
+        (client) =>
+          client.focused &&
+          client.visibilityState === 'visible' &&
+          client.url.includes('/whatsapp')
+      );
+      if (isViewingWhatsApp) return;
+
+      return self.registration.showNotification(title || 'CRM Mayra Castillo', {
+        body: body || 'Tienes un mensaje nuevo.',
+        icon: icon || '/icon-192.png',
+        badge: badge || '/icon-72.png',
+        tag: data?.ticketId ? `ticket-${data.ticketId}` : 'crm-notification',
+        renotify: true,
+        requireInteraction: true, // No desaparece automáticamente
+        data: data || {},
+        vibrate: [200, 100, 200],
+      });
     })
   );
 });

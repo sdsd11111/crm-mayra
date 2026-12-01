@@ -378,6 +378,7 @@ function DashboardView() {
     const socketUrl = isLocal ? 'http://localhost:4000' : window.location.origin;
 
     const socket = io(socketUrl, {
+      path: isLocal ? '/socket.io' : '/api/socket.io',
       transports: isLocal ? ['websocket', 'polling'] : ['polling'],
     });
 

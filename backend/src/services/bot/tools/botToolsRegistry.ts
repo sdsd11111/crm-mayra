@@ -317,14 +317,12 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     const targetRole = args.queue === 'OPERATIVA_CHICAS' ? 'ASISTENTE' : 'ADMIN_MAYRA';
     const frontendUrl = (process.env.FRONTEND_URL || 'https://crmmayra.178.238.238.158.sslip.io').replace(/\/$/, '');
     const crmLink = `${frontendUrl}/whatsapp?ticket=${updated.id}`;
-    const cleanClientPhone = ctx.phone.replace(/\D/g, '');
     const waAlertText =
       `🔔 *Nuevo caso transferido (${args.queue === 'OPERATIVA_CHICAS' ? 'Equipo Operativo' : 'Gerencial'})*\n\n` +
       `👤 *Cliente:* ${clientLabel}\n` +
       `📱 *Teléfono:* ${ctx.phone}\n` +
       `📝 *Motivo:* ${args.summary}\n\n` +
-      `👉 *Abrir chat en el CRM:*\n${crmLink}\n\n` +
-      `💬 *Chat directo WhatsApp:*\nhttps://wa.me/${cleanClientPhone}`;
+      `👉 *Abrir chat en el CRM:*\n${crmLink}`;
 
     prisma.user
       .findMany({
