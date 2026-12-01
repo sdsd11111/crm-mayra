@@ -365,7 +365,7 @@ function WhatsAppView() {
     return () => {
       socket.disconnect();
     };
-  }, [selectedChat]);
+  }, [selectedChat?.id]);
 
   useEffect(() => {
     if (!selectedChat || !token) return;
@@ -419,7 +419,7 @@ function WhatsAppView() {
     return () => {
       isMounted = false;
     };
-  }, [selectedChat, token]);
+  }, [selectedChat?.id, token]);
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();

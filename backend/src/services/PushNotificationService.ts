@@ -23,11 +23,14 @@ export class PushNotificationService {
    * GERENCIAL_MAYRA / COBRANZA → Mayra
    */
   static async sendToQueue(queueType: string, payload: PushPayload): Promise<void> {
-    // Buscar subscripciones: las que coinciden con la cola, o las que son globales (null)
+    // OPERATIVA_CHICAS: solo asistentes; GERENCIAL_MAYRA/COBRANZA: gerencial o global (null)
+    const whereClause =
+      queueType === 'OPERATIVA_CHICAS'
+        ? { queueType: 'OPERATIVA_CHICAS' }
+        : { OR: [{ queueType }, { queueType: null }] };
+
     const subs = await prisma.pushSubscription.findMany({
-      where: {
-        OR: [{ queueType }, { queueType: null }],
-      },
+      where: whereClause,
     });
 
     if (subs.length === 0) return;
