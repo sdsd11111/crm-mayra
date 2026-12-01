@@ -21,6 +21,65 @@ export interface IncomingBotMessage {
 }
 
 export class BotOrchestrator {
+  private static debounceMap = new Map<
+    string,
+    {
+      texts: string[];
+      senderName?: string;
+      mediaInfo?: IncomingBotMessage['mediaInfo'];
+      timer: NodeJS.Timeout;
+    }
+  >();
+  private static processingPhones = new Set<string>();
+
+  /**
+   * Encola mensajes entrantes por teléfono con debounce de 3.5s para agrupar ráfagas
+   * (ej. "Hola" + "Que servicios ofrecen?") y evitar respuestas paralelas duplicadas.
+   */
+  public static enqueueMessage(msg: IncomingBotMessage, delayMs = 3500): void {
+    const key = msg.fromPhone.replace(/\D/g, '').slice(-9) || msg.fromPhone;
+    const existing = this.debounceMap.get(key);
+
+    if (existing) {
+      clearTimeout(existing.timer);
+      if (msg.messageText?.trim()) existing.texts.push(msg.messageText.trim());
+      if (msg.mediaInfo) existing.mediaInfo = msg.mediaInfo;
+      if (msg.senderName) existing.senderName = msg.senderName;
+    }
+
+    const entry = existing || {
+      texts: msg.messageText?.trim() ? [msg.messageText.trim()] : [],
+      senderName: msg.senderName,
+      mediaInfo: msg.mediaInfo,
+      timer: null as unknown as NodeJS.Timeout,
+    };
+
+    entry.timer = setTimeout(async () => {
+      if (this.processingPhones.has(key)) {
+        // Si el turno anterior sigue generando, reintentar en 1.5s
+        this.enqueueMessage({ ...msg, messageText: '' }, 1500);
+        return;
+      }
+
+      this.debounceMap.delete(key);
+      this.processingPhones.add(key);
+      try {
+        await this.processMessage({
+          fromPhone: msg.fromPhone,
+          senderName: entry.senderName,
+          messageText: entry.texts.join('\n'),
+          mediaInfo: entry.mediaInfo,
+        });
+      } catch (err) {
+        console.error('[BotOrchestrator Error]:', err);
+      } finally {
+        this.processingPhones.delete(key);
+      }
+    }, delayMs);
+
+    this.debounceMap.set(key, entry);
+  }
+
   /**
    * Orquesta la llegada de un mensaje con arquitectura de skills y buffer de 10s
    */

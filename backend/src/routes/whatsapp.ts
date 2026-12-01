@@ -317,13 +317,13 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
         return;
       }
 
-      // Si el bot está activo, procesar mediante el BotOrchestrator
-      BotOrchestrator.processMessage({
+      // Si el bot está activo, encolar mediante BotOrchestrator (debounce 3.5s + lock por teléfono)
+      BotOrchestrator.enqueueMessage({
         fromPhone: cleanPhone,
         senderName: body.data?.pushName,
         messageText: messageContent || (incomingMedia ? `[Archivo adjunto: ${incomingMedia.fileName}]` : ''),
         mediaInfo: incomingMedia || undefined,
-      }).catch((err) => console.error('[BotOrchestrator Error]:', err));
+      });
     }
 
     res.status(200).json({ status: 'SUCCESS' });

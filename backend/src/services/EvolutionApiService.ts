@@ -24,7 +24,10 @@ export class EvolutionApiService {
    */
   public static async sendTextMessage(options: SendMessageOptions): Promise<{ success: boolean; data?: any; error?: string }> {
     const { number, text } = options;
-    const cleanNumber = number.replace(/\D/g, '');
+    let cleanNumber = number.replace(/\D/g, '');
+    if (/^0\d{9}$/.test(cleanNumber)) {
+      cleanNumber = '593' + cleanNumber.slice(1);
+    }
 
     try {
       const url = `${this.apiUrl}/message/sendText/${this.instanceName}`;
