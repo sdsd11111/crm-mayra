@@ -114,10 +114,14 @@ export class BotToolsRegistry {
     });
 
     if (doc) {
-      // Envía el enlace seguro del documento
-      await EvolutionApiService.sendTextMessage({
+      // Envía el PDF/documento adjunto directamente por WhatsApp
+      const ext = doc.fileType?.includes('/') ? doc.fileType.split('/').pop() : (doc.fileType || 'pdf');
+      await EvolutionApiService.sendMediaMessage({
         number: ctx.phone,
-        text: `📄 Aquí tiene su documento oficial: *${doc.title}*\n${doc.bunnyUrl}`,
+        mediaUrl: doc.bunnyUrl,
+        caption: `📄 Aquí tiene su documento oficial: *${doc.title}*`,
+        mediaType: 'document',
+        fileName: `${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.${ext}`,
       });
       return { success: true, message: `Documento "${doc.title}" enviado al cliente por WhatsApp.` };
     }
