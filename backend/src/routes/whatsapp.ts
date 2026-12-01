@@ -61,18 +61,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
       (u) => u.phone && (cleanPhone.endsWith(u.phone.replace(/\D/g, '').slice(-9)) || u.phone.replace(/\D/g, '') === cleanPhone)
     );
 
-    // Restricción de prueba / desarrollo solicitada: El bot responde al número autorizado de pruebas O a usuarios del equipo
-    const ALLOWED_BOT_PHONE = '593983776219';
-    const isBotAllowed =
-      cleanPhone.endsWith('983776219') ||
-      cleanPhone === ALLOWED_BOT_PHONE ||
-      Boolean(matchedInternal);
-
-    if (!isBotAllowed) {
-      console.log(`[Bot Filter]: Ignorando mensaje de ${cleanPhone} (solo responde a +593 98 377 6219 y personal registrado)`);
-      res.status(200).json({ status: 'IGNORED_UNAUTHORIZED_PHONE', phone: cleanPhone });
-      return;
-    }
+    // Bot abierto a todos los clientes (filtro de pruebas removido)
 
     // 2. Control de idempotencia anti-duplicados por messageId
     if (messageId) {
@@ -235,29 +224,38 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
         return;
       }
 
-      // 4.1 INTERCEPTOR EXCLUSIVO DE MAYRA: Generador determinista de Tareas por nota de voz o texto
-      if (matchedInternal && matchedInternal.role === 'ADMIN_MAYRA') {
-        const textToEvaluate = (incomingMedia?.mediaType === 'AUDIO' && incomingMedia.transcription)
-          ? incomingMedia.transcription
-          : messageContent;
+      // 4.1 FLUJO INTERNO DEL EQUIPO (Mayra y Asistentes nunca pasan al bot de clientes)
+      if (matchedInternal) {
+        if (matchedInternal.role === 'ADMIN_MAYRA') {
+          const textToEvaluate = (incomingMedia?.mediaType === 'AUDIO' && incomingMedia.transcription)
+            ? incomingMedia.transcription
+            : messageContent;
 
-        const voiceTaskResult = await MayraVoiceTaskService.processMayraMessage({
-          mayraUser: { id: matchedInternal.id, fullName: matchedInternal.fullName },
-          mayraPhone: cleanPhone,
-          rawText: textToEvaluate,
-          audioUrl: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.mediaUrl : null,
-          audioFileName: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.fileName : null,
-        });
-
-        if (voiceTaskResult.created) {
-          console.log(`⚡ [MayraVoiceTaskService] Tarea creada desde WhatsApp por Mayra: "${voiceTaskResult.task.title}" (ID: ${voiceTaskResult.task.id})`);
-          res.status(200).json({
-            status: 'TASK_CREATED_BY_MAYRA',
-            taskId: voiceTaskResult.task.id,
-            title: voiceTaskResult.task.title,
+          const voiceTaskResult = await MayraVoiceTaskService.processMayraMessage({
+            mayraUser: { id: matchedInternal.id, fullName: matchedInternal.fullName },
+            mayraPhone: cleanPhone,
+            rawText: textToEvaluate,
+            audioUrl: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.mediaUrl : null,
+            audioFileName: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.fileName : null,
           });
+
+          if (voiceTaskResult.created) {
+            console.log(`⚡ [MayraVoiceTaskService] Tarea creada desde WhatsApp por Mayra: "${voiceTaskResult.task.title}" (ID: ${voiceTaskResult.task.id})`);
+            res.status(200).json({
+              status: 'TASK_CREATED_BY_MAYRA',
+              taskId: voiceTaskResult.task.id,
+              title: voiceTaskResult.task.title,
+            });
+            return;
+          }
+
+          res.status(200).json({ status: 'MAYRA_TASK_FLOW_HANDLED' });
           return;
         }
+
+        // Asistentes solo reciben avisos por WhatsApp; no interactúan con el bot de clientes
+        res.status(200).json({ status: 'IGNORED_INTERNAL_USER', role: matchedInternal.role });
+        return;
       }
 
       // Verificar si el ticket está pausado por intervención humana
