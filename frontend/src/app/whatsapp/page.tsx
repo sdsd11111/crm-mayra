@@ -291,13 +291,11 @@ function WhatsAppView() {
   }, [token, activeQueue]);
 
   useEffect(() => {
-    const socketUrl =
-      typeof window !== 'undefined' && window.location.hostname !== 'localhost'
-        ? window.location.origin
-        : 'http://localhost:4000';
+    const isLocal = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+    const socketUrl = isLocal ? 'http://localhost:4000' : window.location.origin;
 
     const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
+      transports: isLocal ? ['websocket', 'polling'] : ['polling'],
     });
 
     socket.on('whatsapp:new-message', (data: any) => {

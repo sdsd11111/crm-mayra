@@ -580,52 +580,8 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       data,
     });
 
-    // Generar de inmediato los cargos iniciales de los servicios configurados si aplica
-    if (!isAssistant && created.autoBillFreq !== BillingFrequency.NONE) {
-      const now = new Date();
-      const currentMonth = now.getMonth() + 1;
-      const currentYear = now.getFullYear();
-      const periodText = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
-
-      let servicesList: Array<{ concepto: string; monto: number }> = [];
-      if (created.servicesBreakdown && created.servicesBreakdown.trim().startsWith('[')) {
-        try {
-          const parsed = JSON.parse(created.servicesBreakdown);
-          if (Array.isArray(parsed)) {
-            servicesList = parsed
-              .filter(s => s && typeof s.concepto === 'string' && Number(s.monto) > 0)
-              .map(s => ({ concepto: String(s.concepto).trim(), monto: Number(s.monto) }));
-          }
-        } catch {}
-      }
-      if (servicesList.length === 0 && Number(created.autoBillAmount) > 0) {
-        servicesList = [{ concepto: `Honorarios Contables - ${created.razonSocial}`, monto: Number(created.autoBillAmount) }];
-      }
-
-      for (let sIndex = 0; sIndex < servicesList.length; sIndex++) {
-        const service = servicesList[sIndex];
-        const subPeriodText = servicesList.length > 1 ? `${periodText}-S${sIndex + 1}` : periodText;
-        const fullConcept = service.concepto.includes(created.razonSocial)
-          ? `${service.concepto} (${periodText})`
-          : `${service.concepto} (${periodText}) - ${created.razonSocial}`;
-
-        try {
-          await prisma.ledgerEntry.create({
-            data: {
-              clientOwnerId: created.clientOwnerId,
-              taxpayerId: created.id,
-              entryType: EntryType.CARGO_AUTOMATICO,
-              concept: fullConcept,
-              periodText: subPeriodText,
-              amount: service.monto,
-              bankAccount: BankAccount.NO_APLICA,
-            },
-          });
-        } catch (err: any) {
-          // Si ya existe por constraint unique, omitir
-        }
-      }
-    }
+    // Los cargos de servicios mensuales/periódicos NO se generan al crear el cliente;
+    // se generan al completar la tarea correspondiente o manualmente con el botón +1.
 
     res.status(201).json({
       success: true,

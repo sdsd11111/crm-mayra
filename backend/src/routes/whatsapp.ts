@@ -182,32 +182,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
 
     // 4. Mensaje entrante del cliente
     if (cleanPhone && messageContent) {
-      // 4.0 INTERCEPTOR EXCLUSIVO DE MAYRA: Generador determinista de Tareas por nota de voz o texto
-      if (matchedInternal && matchedInternal.role === 'ADMIN_MAYRA') {
-        const textToEvaluate = (incomingMedia?.mediaType === 'AUDIO' && incomingMedia.transcription)
-          ? incomingMedia.transcription
-          : messageContent;
-
-        const voiceTaskResult = await MayraVoiceTaskService.processMayraMessage({
-          mayraUser: { id: matchedInternal.id, fullName: matchedInternal.fullName },
-          mayraPhone: cleanPhone,
-          rawText: textToEvaluate,
-          audioUrl: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.mediaUrl : null,
-          audioFileName: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.fileName : null,
-        });
-
-        if (voiceTaskResult.created) {
-          console.log(`⚡ [MayraVoiceTaskService] Tarea creada desde WhatsApp por Mayra: "${voiceTaskResult.task.title}" (ID: ${voiceTaskResult.task.id})`);
-          res.status(200).json({
-            status: 'TASK_CREATED_BY_MAYRA',
-            taskId: voiceTaskResult.task.id,
-            title: voiceTaskResult.task.title,
-          });
-          return;
-        }
-      }
-
-      // 4.1 COMANDO DE RESET: Si el usuario escribe /reset o /reiniciar, limpiar tickets e historial para pruebas
+      // 4.0 COMANDO DE RESET: Si el usuario escribe /reset o /reiniciar, limpiar tickets, sesiones e historial para pruebas
       const trimmedText = messageContent.trim().toLowerCase();
       if (trimmedText === '/reset' || trimmedText === '/reiniciar') {
         const tickets = await prisma.chatTicket.findMany({
@@ -232,10 +207,20 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
           });
         }
 
+        // Eliminar también sesiones activas del bot y de MayraVoiceTaskService
+        await prisma.botSession.deleteMany({
+          where: {
+            OR: [
+              { whatsappPhone: cleanPhone },
+              { whatsappPhone: { endsWith: cleanPhone.slice(-9) } },
+            ],
+          },
+        });
+
         // Enviar confirmación al WhatsApp
         await EvolutionApiService.sendTextMessage({
           number: cleanPhone,
-          text: '🔄 *Historial reiniciado exitosamente.*\nSe borraron tus tickets y mensajes previos. Ahora puedes iniciar una conversación desde cero como cliente nuevo.',
+          text: '🔄 *Historial reiniciado exitosamente.*\nSe borraron tus tickets, sesiones y mensajes previos. Ahora puedes iniciar una conversación desde cero como cliente nuevo.',
         });
 
         // Notificar al CRM por WebSocket
@@ -248,6 +233,31 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
 
         res.status(200).json({ status: 'RESET_COMPLETED', cleanedTickets: ticketIds.length });
         return;
+      }
+
+      // 4.1 INTERCEPTOR EXCLUSIVO DE MAYRA: Generador determinista de Tareas por nota de voz o texto
+      if (matchedInternal && matchedInternal.role === 'ADMIN_MAYRA') {
+        const textToEvaluate = (incomingMedia?.mediaType === 'AUDIO' && incomingMedia.transcription)
+          ? incomingMedia.transcription
+          : messageContent;
+
+        const voiceTaskResult = await MayraVoiceTaskService.processMayraMessage({
+          mayraUser: { id: matchedInternal.id, fullName: matchedInternal.fullName },
+          mayraPhone: cleanPhone,
+          rawText: textToEvaluate,
+          audioUrl: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.mediaUrl : null,
+          audioFileName: incomingMedia?.mediaType === 'AUDIO' ? incomingMedia.fileName : null,
+        });
+
+        if (voiceTaskResult.created) {
+          console.log(`⚡ [MayraVoiceTaskService] Tarea creada desde WhatsApp por Mayra: "${voiceTaskResult.task.title}" (ID: ${voiceTaskResult.task.id})`);
+          res.status(200).json({
+            status: 'TASK_CREATED_BY_MAYRA',
+            taskId: voiceTaskResult.task.id,
+            title: voiceTaskResult.task.title,
+          });
+          return;
+        }
       }
 
       // Verificar si el ticket está pausado por intervención humana

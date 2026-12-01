@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import Link from 'next/link';
+import { io } from 'socket.io-client';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import {
   DollarSign,
@@ -369,6 +370,26 @@ function DashboardView() {
       fetchTasks();
     }
   }, [token, isAssistant, fetchBankSummary, fetchClientsList, fetchTaxAlerts, fetchWhatsappStats, fetchRecentChats, fetchTopDebtors, fetchMayraAttention, fetchTasks]);
+
+  // Escuchar eventos de WhatsApp en tiempo real para actualizar la tarjeta del Dashboard sin recargar
+  useEffect(() => {
+    if (!token) return;
+    const isLocal = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+    const socketUrl = isLocal ? 'http://localhost:4000' : window.location.origin;
+
+    const socket = io(socketUrl, {
+      transports: isLocal ? ['websocket', 'polling'] : ['polling'],
+    });
+
+    socket.on('whatsapp:new-message', () => {
+      fetchRecentChats();
+      fetchWhatsappStats();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [token, fetchRecentChats, fetchWhatsappStats]);
 
   // Copiar Clave SRI
   const handleCopySri = async (clave: string, key: string) => {

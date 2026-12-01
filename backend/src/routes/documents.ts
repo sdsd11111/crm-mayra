@@ -471,13 +471,21 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response): Promise<v
       `_Enviado por Estudio Contable Mayra Castillo_`;
 
     // Enviar como documento/media a través de Evolution API
-    await EvolutionApiService.sendMediaMessage({
+    const sendRes = await EvolutionApiService.sendMediaMessage({
       number: targetPhone,
       mediaUrl: doc.bunnyUrl,
       caption,
       mediaType: 'document',
       fileName: `${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.${doc.fileType || 'pdf'}`,
     });
+
+    if (!sendRes.success) {
+      res.status(502).json({
+        success: false,
+        message: `Error al enviar por WhatsApp: ${sendRes.error || 'Evolution API no respondió'}`,
+      });
+      return;
+    }
 
     res.json({
       success: true,
