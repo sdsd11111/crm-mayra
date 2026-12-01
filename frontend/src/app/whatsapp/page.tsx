@@ -291,7 +291,12 @@ function WhatsAppView() {
   }, [token, activeQueue]);
 
   useEffect(() => {
-    const socket = io('http://localhost:4000', {
+    const socketUrl =
+      typeof window !== 'undefined' && window.location.hostname !== 'localhost'
+        ? window.location.origin
+        : 'http://localhost:4000';
+
+    const socket = io(socketUrl, {
       transports: ['websocket', 'polling'],
     });
 

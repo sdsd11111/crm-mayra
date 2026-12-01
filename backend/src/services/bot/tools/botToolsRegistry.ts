@@ -2,6 +2,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { EvolutionApiService } from '../../EvolutionApiService';
+import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
 import { io } from '../../../index';
 
@@ -266,7 +267,7 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
   }
 
   /**
-   * 6. transfer_to_human: Cambia la cola, activa botPaused y emite WebSocket
+   * 6. transfer_to_human: Cambia la cola, activa botPaused + needsHumanAttention, emite WebSocket, Push y WhatsApp al equipo
    */
   public static async transferToHuman(
     ctx: ToolExecutionContext,
@@ -277,18 +278,66 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
       data: {
         queueType: args.queue,
         botPaused: true,
+        needsHumanAttention: true,
+        lastClientMessageAt: new Date(),
+      },
+      include: {
+        clientOwner: { select: { fullName: true } },
       },
     });
+
+    const clientLabel = updated.clientOwner?.fullName || ctx.phone;
 
     if (io) {
       io.emit('whatsapp:new-message', {
         ticketId: updated.id,
         queue: updated.queueType,
+        queueType: updated.queueType,
         clientPhone: ctx.phone,
+        clientName: clientLabel,
         isEscalated: true,
+        needsHumanAttention: true,
         escalationReason: args.summary,
       });
     }
+
+    // Enviar notificación Push a los suscriptores de la cola
+    PushNotificationService.sendToQueue(args.queue, {
+      title: `🔔 Atención requerida (${args.queue === 'OPERATIVA_CHICAS' ? 'Operativa' : 'Gerencial'})`,
+      body: `${clientLabel}: ${args.summary.slice(0, 120)}`,
+      ticketId: updated.id,
+      queueType: args.queue,
+    }).catch((err) => console.error('[transferToHuman] Error Push:', err));
+
+    // Enviar aviso por WhatsApp al equipo correspondiente con link directo al ticket
+    const targetRole = args.queue === 'OPERATIVA_CHICAS' ? 'ASISTENTE' : 'ADMIN_MAYRA';
+    const frontendUrl = (process.env.FRONTEND_URL || 'https://crmmayra.178.238.238.158.sslip.io').replace(/\/$/, '');
+    const crmLink = `${frontendUrl}/whatsapp?ticket=${updated.id}`;
+    const cleanClientPhone = ctx.phone.replace(/\D/g, '');
+    const waAlertText =
+      `🔔 *Nuevo caso transferido (${args.queue === 'OPERATIVA_CHICAS' ? 'Equipo Operativo' : 'Gerencial'})*\n\n` +
+      `👤 *Cliente:* ${clientLabel}\n` +
+      `📱 *Teléfono:* ${ctx.phone}\n` +
+      `📝 *Motivo:* ${args.summary}\n\n` +
+      `👉 *Abrir chat en el CRM:*\n${crmLink}\n\n` +
+      `💬 *Chat directo WhatsApp:*\nhttps://wa.me/${cleanClientPhone}`;
+
+    prisma.user
+      .findMany({
+        where: { role: targetRole, isActive: true, phone: { not: null } },
+        select: { phone: true },
+      })
+      .then(async (users) => {
+        for (const u of users) {
+          if (u.phone && u.phone.trim()) {
+            await EvolutionApiService.sendTextMessage({
+              number: u.phone.trim(),
+              text: waAlertText,
+            }).catch((err) => console.error('[transferToHuman] Error WA a equipo:', err));
+          }
+        }
+      })
+      .catch((err) => console.error('[transferToHuman] Error buscando equipo:', err));
 
     return {
       success: true,
