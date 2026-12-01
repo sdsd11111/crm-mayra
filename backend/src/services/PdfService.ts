@@ -1,6 +1,10 @@
 // backend/src/services/PdfService.ts
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const PdfPrinter = require('pdfmake');
+const pdfmake = require('pdfmake');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const PdfPrinter = require('pdfmake/js/Printer').default;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const URLResolver = require('pdfmake/js/URLResolver').default;
 
 export interface StatementData {
   clientName: string;
@@ -30,36 +34,42 @@ export class PdfService {
       },
     };
 
-    const printer = new PdfPrinter(standardFonts);
+    const printer = new PdfPrinter(
+      standardFonts,
+      pdfmake.sharedVirtualfs,
+      new URLResolver(pdfmake.sharedVirtualfs)
+    );
 
-    const rows = data.entries.map((e) => {
-      const isCharge =
-        e.entryType === 'CARGO_AUTOMATICO' ||
-        e.entryType === 'CARGO_MANUAL' ||
-        e.entryType === 'CARGO_COMISION_DEV';
+    const isChargeEntry = (e: StatementData['entries'][number]) =>
+      e.entryType === 'CARGO_AUTOMATICO' ||
+      e.entryType === 'CARGO_MANUAL' ||
+      e.entryType === 'CARGO_COMISION_DEV';
 
-      const typeLabel = isCharge ? 'CARGO' : 'ABONO';
-      const dateStr = new Date(e.entryDate).toLocaleDateString('es-EC');
+    const chargeEntries = data.entries.filter(isChargeEntry);
+    const paymentEntries = data.entries.filter((e) => !isChargeEntry(e));
 
-      return [
-        { text: dateStr, fontSize: 9, color: '#4B5563' },
-        {
-          text: typeLabel,
-          fontSize: 8,
-          bold: true,
-          color: isCharge ? '#DC2626' : '#16A34A',
-        },
-        { text: e.concept, fontSize: 9, color: '#1F2937' },
-        { text: e.bankAccount !== 'NO_APLICA' ? e.bankAccount.replace(/_/g, ' ') : '—', fontSize: 8, color: '#6B7280' },
-        {
-          text: `${isCharge ? '+' : '-'}$${Number(e.amount).toFixed(2)}`,
-          fontSize: 9,
-          bold: true,
-          alignment: 'right',
-          color: isCharge ? '#DC2626' : '#16A34A',
-        },
-      ];
-    });
+    const totalCharges = chargeEntries.reduce((acc, e) => acc + Number(e.amount), 0);
+    const totalPayments = paymentEntries.reduce((acc, e) => acc + Number(e.amount), 0);
+
+    const buildRows = (entries: StatementData['entries'], isCharge: boolean) =>
+      entries.map((e) => {
+        const dateStr = new Date(e.entryDate).toLocaleDateString('es-EC');
+        return [
+          { text: dateStr, fontSize: 9, color: '#4B5563' },
+          { text: e.concept, fontSize: 9, color: '#1F2937' },
+          { text: e.bankAccount !== 'NO_APLICA' ? e.bankAccount.replace(/_/g, ' ') : '—', fontSize: 8, color: '#6B7280' },
+          {
+            text: `${isCharge ? '+' : '-'}$${Number(e.amount).toFixed(2)}`,
+            fontSize: 9,
+            bold: true,
+            alignment: 'right',
+            color: isCharge ? '#DC2626' : '#16A34A',
+          },
+        ];
+      });
+
+    const chargeRows = buildRows(chargeEntries, true);
+    const paymentRows = buildRows(paymentEntries, false);
 
     const docDefinition: any = {
       defaultStyle: {
@@ -106,25 +116,61 @@ export class PdfService {
           margin: [0, 0, 0, 15],
         },
 
-        // Tabla de Movimientos
+        // Sección 1: CARGOS / SERVICIOS
         {
-          table: {
-            headerRows: 1,
-            widths: [65, 55, '*', 80, 65],
-            body: [
-              [
-                { text: 'FECHA', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
-                { text: 'TIPO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
-                { text: 'CONCEPTO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
-                { text: 'CUENTA / BANCO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
-                { text: 'VALOR', fontSize: 8, bold: true, alignment: 'right', color: '#FFFFFF', fillColor: '#1E2A3C' },
-              ],
-              ...rows,
-            ],
-          },
-          layout: 'lightHorizontalLines',
-          margin: [0, 0, 0, 15],
+          text: `CARGOS Y SERVICIOS (${chargeEntries.length}) — Subtotal: $${totalCharges.toFixed(2)}`,
+          fontSize: 9,
+          bold: true,
+          color: '#DC2626',
+          margin: [0, 0, 0, 4],
         },
+        chargeRows.length > 0
+          ? {
+              table: {
+                headerRows: 1,
+                widths: [65, '*', 85, 65],
+                body: [
+                  [
+                    { text: 'FECHA', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
+                    { text: 'CONCEPTO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
+                    { text: 'CUENTA / BANCO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#1E2A3C' },
+                    { text: 'VALOR', fontSize: 8, bold: true, alignment: 'right', color: '#FFFFFF', fillColor: '#1E2A3C' },
+                  ],
+                  ...chargeRows,
+                ],
+              },
+              layout: 'lightHorizontalLines',
+              margin: [0, 0, 0, 14],
+            }
+          : { text: 'Sin cargos registrados.', fontSize: 8, color: '#9CA3AF', italics: true, margin: [0, 0, 0, 14] },
+
+        // Sección 2: ABONOS / PAGOS
+        {
+          text: `ABONOS Y PAGOS (${paymentEntries.length}) — Subtotal: $${totalPayments.toFixed(2)}`,
+          fontSize: 9,
+          bold: true,
+          color: '#16A34A',
+          margin: [0, 0, 0, 4],
+        },
+        paymentRows.length > 0
+          ? {
+              table: {
+                headerRows: 1,
+                widths: [65, '*', 85, 65],
+                body: [
+                  [
+                    { text: 'FECHA', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#166534' },
+                    { text: 'CONCEPTO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#166534' },
+                    { text: 'CUENTA / BANCO', fontSize: 8, bold: true, color: '#FFFFFF', fillColor: '#166534' },
+                    { text: 'VALOR', fontSize: 8, bold: true, alignment: 'right', color: '#FFFFFF', fillColor: '#166534' },
+                  ],
+                  ...paymentRows,
+                ],
+              },
+              layout: 'lightHorizontalLines',
+              margin: [0, 0, 0, 15],
+            }
+          : { text: 'Sin abonos registrados.', fontSize: 8, color: '#9CA3AF', italics: true, margin: [0, 0, 0, 15] },
 
         // Resumen Final y Saldo a Pagar
         {
@@ -179,8 +225,9 @@ export class PdfService {
       ],
     };
 
+    const pdfDoc = await printer.createPdfKitDocument(docDefinition);
+
     return new Promise((resolve, reject) => {
-      const pdfDoc = printer.createPdfKitDocument(docDefinition);
       const chunks: Buffer[] = [];
 
       pdfDoc.on('data', (chunk: Buffer) => chunks.push(chunk));

@@ -386,10 +386,18 @@ function DashboardView() {
       fetchWhatsappStats();
     });
 
+    socket.on('task:created', () => {
+      fetchTasks();
+    });
+
+    socket.on('task:updated', () => {
+      fetchTasks();
+    });
+
     return () => {
       socket.disconnect();
     };
-  }, [token, fetchRecentChats, fetchWhatsappStats]);
+  }, [token, fetchRecentChats, fetchWhatsappStats, fetchTasks]);
 
   // Copiar Clave SRI
   const handleCopySri = async (clave: string, key: string) => {

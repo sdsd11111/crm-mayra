@@ -207,9 +207,12 @@ function TareasContent() {
         const isMatch = t.dueDate ? isFutureDate(t.dueDate) : false;
         if (!isMatch || t.status === 'COMPLETADA' || t.status === 'CANCELADA') return false;
       } else if (activeTab === 'CALENDARIO') {
+        const key = t.dueDate ? toLocalDateStr(t.dueDate) : toLocalDateStr(t.createdAt);
         if (selectedDayDate) {
-          const key = t.dueDate ? toLocalDateStr(t.dueDate) : toLocalDateStr(t.createdAt);
           if (key !== selectedDayDate) return false;
+        } else {
+          const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-`;
+          if (!key.startsWith(monthPrefix)) return false;
         }
       }
 
@@ -234,7 +237,7 @@ function TareasContent() {
 
       return true;
     });
-  }, [tasks, activeTab, statusFilter, assistantFilter, searchQuery, selectedDayDate, isAdmin, todayStr]);
+  }, [tasks, activeTab, statusFilter, assistantFilter, searchQuery, selectedDayDate, isAdmin, todayStr, calYear, calMonth]);
 
   // Map de tareas por día para el calendario (respetando assistantFilter)
   const tasksByDay = useMemo(() => {

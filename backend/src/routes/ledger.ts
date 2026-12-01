@@ -652,7 +652,7 @@ router.post(
         totalBalance: Number(totalBalance.toFixed(2)),
       });
 
-      const fileName = `Estado_Cuenta_${client.fullName.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+      const fileName = `Estado_Cuenta_${client.fullName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.pdf`;
 
       if (channel === 'EMAIL') {
         const targetEmail = email?.trim() || client.email || client.taxpayers[0]?.email;
@@ -696,19 +696,28 @@ router.post(
         return;
       }
 
-      const uploadRes = await BunnyStorageService.uploadFile({
-        ruc: client.taxpayers[0]?.ruc || String(client.id),
-        year: new Date().getFullYear(),
-        category: 'ESTADO_CUENTA',
-        fileName,
-        fileBuffer: pdfBuffer,
-        contentType: 'application/pdf',
-      });
+      let mediaUrl: string | undefined;
+      let base64: string | undefined;
+      try {
+        const uploadRes = await BunnyStorageService.uploadFile({
+          ruc: client.taxpayers[0]?.ruc || String(client.id),
+          year: new Date().getFullYear(),
+          category: 'ESTADO_CUENTA',
+          fileName,
+          fileBuffer: pdfBuffer,
+          contentType: 'application/pdf',
+        });
+        mediaUrl = `${uploadRes.bunnyUrl}?v=${Date.now()}`;
+      } catch (bunnyErr) {
+        console.warn('[send-statement] BunnyStorage falló, enviando PDF en base64:', bunnyErr);
+        base64 = pdfBuffer.toString('base64');
+      }
 
       const caption = `📄 *Estado de Cuenta — Estudio Contable Mayra Castillo*\nEstimado(a) *${client.fullName}*, adjuntamos el detalle de sus servicios y abonos.\n💰 *Saldo pendiente actual:* $${totalBalance.toFixed(2)}`;
       const waRes = await EvolutionApiService.sendMediaMessage({
         number: targetPhone,
-        mediaUrl: uploadRes.bunnyUrl,
+        mediaUrl,
+        base64,
         fileName,
         caption,
       });
