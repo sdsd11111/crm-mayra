@@ -24,6 +24,30 @@ const upload = multer({
 const router = Router();
 
 /**
+ * Borra tickets y mensajes de un teléfono (sin tocar la ficha del cliente).
+ * Se usa para los comandos de prueba /simular_nuevo y /simular_cliente.
+ */
+async function clearTicketsForPhone(cleanPhone: string): Promise<number> {
+  const tickets = await prisma.chatTicket.findMany({
+    where: {
+      OR: [
+        { whatsappPhone: cleanPhone },
+        { whatsappPhone: { endsWith: cleanPhone.slice(-9) } },
+      ],
+    },
+    select: { id: true },
+  });
+
+  const ids = tickets.map((t) => t.id);
+  if (ids.length > 0) {
+    await prisma.chatMessage.deleteMany({ where: { ticketId: { in: ids } } });
+    await prisma.chatTicket.deleteMany({ where: { id: { in: ids } } });
+  }
+
+  return ids.length;
+}
+
+/**
  * POST /api/whatsapp/webhook
  * Receptor oficial de Webhooks de Evolution API (messages.upsert).
  * Esta ruta no requiere JWT porque es invocada directamente por el servidor Evolution.
@@ -236,6 +260,92 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
         }
 
         res.status(200).json({ status: 'RESET_COMPLETED', cleanedTickets: ticketIds.length });
+        return;
+      }
+
+      // 4.0.1 COMANDOS DE PRUEBA: simular cliente nuevo sin borrar la ficha real
+      if (trimmedText === '/simular_nuevo') {
+        const cleaned = await clearTicketsForPhone(cleanPhone);
+
+        const session = await prisma.botSession.findUnique({
+          where: { whatsappPhone: cleanPhone },
+        });
+        const flowData =
+          session?.flowData && typeof session.flowData === 'object'
+            ? { ...(session.flowData as any) }
+            : {};
+        flowData.simulateNewProspect = true;
+
+        await prisma.botSession.upsert({
+          where: { whatsappPhone: cleanPhone },
+          update: { flowData, currentFlow: 'IDLE', lastInteractionAt: new Date() },
+          create: {
+            whatsappPhone: cleanPhone,
+            flowData,
+            currentFlow: 'IDLE',
+            lastInteractionAt: new Date(),
+          },
+        });
+
+        const sendRes = await EvolutionApiService.sendTextMessage({
+          number: cleanPhone,
+          text:
+            '🧪 *Modo cliente nuevo activado.*\n' +
+            'Historial de este chat limpiado. El bot no usará tu ficha real en esta prueba.\n\n' +
+            'Envía *hola* para iniciar como cliente nuevo. Para volver a tu ficha real: */simular_cliente*.',
+        });
+        const sentId = (sendRes?.data as any)?.key?.id;
+        if (sentId) {
+          await prisma.processedWebhookEvent.create({ data: { messageId: sentId } }).catch(() => {});
+        }
+
+        if (io) {
+          io.emit('whatsapp:new-message', { action: 'RESET', clientPhone: cleanPhone });
+        }
+
+        res.status(200).json({ status: 'SIMULATE_NEW_ON', cleanedTickets: cleaned });
+        return;
+      }
+
+      if (trimmedText === '/simular_cliente') {
+        const cleaned = await clearTicketsForPhone(cleanPhone);
+
+        const session = await prisma.botSession.findUnique({
+          where: { whatsappPhone: cleanPhone },
+        });
+        const flowData =
+          session?.flowData && typeof session.flowData === 'object'
+            ? { ...(session.flowData as any) }
+            : {};
+        flowData.simulateNewProspect = false;
+
+        await prisma.botSession.upsert({
+          where: { whatsappPhone: cleanPhone },
+          update: { flowData, currentFlow: 'IDLE', lastInteractionAt: new Date() },
+          create: {
+            whatsappPhone: cleanPhone,
+            flowData,
+            currentFlow: 'IDLE',
+            lastInteractionAt: new Date(),
+          },
+        });
+
+        const sendRes = await EvolutionApiService.sendTextMessage({
+          number: cleanPhone,
+          text:
+            '✅ *Modo cliente real activado.*\n' +
+            'Historial de prueba limpiado. El bot volverá a reconocerte con tu ficha real.',
+        });
+        const sentId = (sendRes?.data as any)?.key?.id;
+        if (sentId) {
+          await prisma.processedWebhookEvent.create({ data: { messageId: sentId } }).catch(() => {});
+        }
+
+        if (io) {
+          io.emit('whatsapp:new-message', { action: 'RESET', clientPhone: cleanPhone });
+        }
+
+        res.status(200).json({ status: 'SIMULATE_NEW_OFF', cleanedTickets: cleaned });
         return;
       }
 

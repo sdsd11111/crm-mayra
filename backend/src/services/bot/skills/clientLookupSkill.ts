@@ -127,6 +127,16 @@ export class ClientLookupSkill {
     client: ClientProfileData | null;
     isNewClient: boolean;
   }> {
+    const cleanPhone = digitsOnly(phone);
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: cleanPhone },
+    });
+
+    // Comando de prueba /simular_nuevo: ignora la ficha real solo en este chat.
+    if (Boolean((session?.flowData as any)?.simulateNewProspect)) {
+      return { client: null, isNewClient: true };
+    }
+
     const ownerId = await this.findOwnerIdByPhone(phone);
 
     if (ownerId) {
@@ -140,9 +150,6 @@ export class ClientLookupSkill {
     }
 
     // Vínculo creado tras validar PIN desde un número distinto al registrado.
-    const session = await prisma.botSession.findUnique({
-      where: { whatsappPhone: digitsOnly(phone) },
-    });
     const linkedClientOwnerId = Number((session?.flowData as any)?.linkedClientOwnerId);
     if (Number.isFinite(linkedClientOwnerId) && linkedClientOwnerId > 0) {
       const linked = await this.loadClientProfile(linkedClientOwnerId);

@@ -68,6 +68,27 @@ export class ReasonerLlmSkill {
     {
       type: 'function',
       function: {
+        name: 'save_prospect_info',
+        description:
+          'Guarda el nombre completo y el motivo de consulta de un cliente NUEVO (prospecto) en el asunto del ticket de WhatsApp. No crea ficha en el Directorio de Clientes.',
+        parameters: {
+          type: 'object',
+          properties: {
+            fullName: { type: 'string', description: 'Nombre completo del prospecto.' },
+            reason: {
+              type: 'string',
+              description: 'Motivo o servicio de interés de la consulta (ej. Devolución de IVA tercera edad, declaración de renta, asesoría).',
+            },
+            email: { type: 'string', description: 'Correo electrónico, si lo proporcionó.' },
+            ruc: { type: 'string', description: 'RUC o cédula, si lo proporcionó.' },
+          },
+          required: ['fullName', 'reason'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
         name: 'verify_security_pin',
         description: 'Valida el PIN de 4 dÃ­gitos proporcionado por el cliente para acceder a datos confidenciales.',
         parameters: {
@@ -222,7 +243,9 @@ TU ROL Y ESTILO:
     1) Pregunta amablemente si YA es cliente del estudio (pidiÃ©ndole su nombre completo y RUC/cÃ©dula) o si es CLIENTE NUEVO.
     2) Si dice ser cliente existente, usa 'lookup_client_identity' con el RUC/cÃ©dula o nombre. Si hay coincidencias, confÃ­rmalas con el cliente y luego pÃ­dele su PIN de 4 dÃ­gitos y usa 'link_client_with_pin' con el token correspondiente. No reveles saldos, documentos ni claves antes de validar el PIN.
     3) Si el PIN es correcto, atiende su solicitud como cliente existente. Si no hay coincidencia o el PIN falla, deriva a 'GERENCIAL_MAYRA'.
-    4) Si es CLIENTE NUEVO (no trabaja aÃºn con el estudio), recopila los datos bÃ¡sicos de lo que necesita y llama a 'transfer_to_human' con queue 'GERENCIAL_MAYRA' (NUNCA a OPERATIVA_CHICAS), para que la Ing. Mayra Castillo converse directamente con el cliente nuevo y le cotice.
+    4) Si es CLIENTE NUEVO (no trabaja aún con el estudio), recopila los datos básicos de lo que necesita.
+
+    5) Antes de transferir a GERENCIAL_MAYRA, pide su nombre completo y el motivo de la consulta, llama a 'save_prospect_info' con ambos datos para guardarlos en el ticket de WhatsApp, y luego llama a 'transfer_to_human' con queue 'GERENCIAL_MAYRA' (NUNCA a OPERATIVA_CHICAS). No crees ficha en el Directorio de Clientes.
   * Si SÃ es cliente existente en el sistema (DATOS DEL CLIENTE EN SISTEMA tiene su ficha), PROHIBIDO preguntarle si ya es cliente o si es su primera vez: salÃºdale por su nombre y atiende directamente su solicitud. Los trÃ¡mites operativos (declaraciones, facturaciÃ³n, firmas) se transfieren a 'OPERATIVA_CHICAS'. La DEVOLUCIÃ“N DE IVA (tercera edad o persona con discapacidad) se transfiere SIEMPRE a 'GERENCIAL_MAYRA', NUNCA a OPERATIVA_CHICAS; las asesorÃ­as/cotizaciones/reclamos tambiÃ©n van a 'GERENCIAL_MAYRA'.
 - REGLA DE TRANSFERENCIA: Cuando digas que transfieres o derivas un caso, DEBES llamar a 'transfer_to_human' en ese mismo turno. Nunca afirmes una transferencia sin haber llamado la herramienta.
 - HERRAMIENTAS: Usa SIEMPRE el mecanismo nativo de function calling. NUNCA escribas etiquetas DSML, XML, "tool_call", "function" ni similares en el texto de respuesta. Si necesitas una herramienta, invÃ³cala; si no, responde en texto normal.
@@ -373,6 +396,8 @@ ${summary ? summary : 'Sin historial acumulado.'}
             const refreshed = await ClientLookupSkill.identifyClient(phone);
             if (refreshed.client) linkedProfile = refreshed.client;
           }
+        } else if (toolName === 'save_prospect_info') {
+          toolResult = await BotToolsRegistry.saveProspectInfo(ctx, toolArgs);
         } else if (toolName === 'send_client_document') {
           if (documentSent) {
             toolResult = {
@@ -547,6 +572,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
       'verify_security_pin',
       'lookup_client_identity',
       'link_client_with_pin',
+      'save_prospect_info',
       'transfer_to_human',
       'reset_active_flow',
     ]);

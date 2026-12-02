@@ -10,6 +10,7 @@ import {
   sanitizeAssistantText,
 } from '../services/bot/toolCallRecovery';
 import {
+  buildProspectSubject,
   claimsTransfer,
   cleanDocumentReply,
   isDevolucionIvaContext,
@@ -120,6 +121,16 @@ test('Quita la pregunta contradictoria cuando ya se envió el documento', () => 
   assert.doesNotMatch(cleaned, /año anterior|mientras tanto/i);
   assert.match(cleaned, /también le envíe la de 2024/i);
   assert.equal(cleanDocumentReply(text, false), text);
+});
+
+test('Construye el asunto del prospecto con nombre y motivo', () => {
+  const subject = buildProspectSubject('Ana Pérez', 'Devolución de IVA tercera edad');
+  assert.match(subject, /^Prospecto: Ana Pérez/);
+  assert.match(subject, /Devolución de IVA tercera edad/);
+
+  const fallback = buildProspectSubject('  ', '');
+  assert.match(fallback, /Prospecto: Prospecto WhatsApp/);
+  assert.match(fallback, /Consulta por WhatsApp/);
 });
 
 test('Push OPERATIVA solo para asistentes', () => {

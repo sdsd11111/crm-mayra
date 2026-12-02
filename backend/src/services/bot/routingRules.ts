@@ -41,6 +41,13 @@ export function replaceOperationalWording(text?: string | null): string {
     .replace(/nuestro equipo/gi, 'la Ing. Mayra Castillo');
 }
 
+/** Construye el asunto visible en WhatsApp para un prospecto nuevo. */
+export function buildProspectSubject(fullName?: string | null, reason?: string | null): string {
+  const name = String(fullName || '').trim() || 'Prospecto WhatsApp';
+  const motive = String(reason || '').trim() || 'Consulta por WhatsApp';
+  return `Prospecto: ${name} — ${motive}`.slice(0, 180);
+}
+
 /**
  * Cuando ya se envió un documento, elimina preguntas contradictorias del tipo
  * "¿Desea que le envíe la declaración de un año anterior mientras tanto?".

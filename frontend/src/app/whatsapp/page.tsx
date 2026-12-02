@@ -86,6 +86,13 @@ interface QueueStatus {
   workerRunning: boolean;
 }
 
+function parseProspectSubject(subject?: string | null): { name: string; reason: string } | null {
+  const text = String(subject || '').trim();
+  const match = text.match(/^Prospecto:\s*(.*?)\s*—\s*(.*)$/i);
+  if (!match) return null;
+  return { name: match[1].trim(), reason: match[2].trim() };
+}
+
 function WhatsAppView() {
   const { user, token, isAuthenticated, isLoading: authLoading } = useAuth();
   const router = useRouter();
@@ -759,7 +766,12 @@ function WhatsAppView() {
     return links;
   };
 
-  const clientName = selectedChat?.clientOwner?.fullName || selectedChat?.whatsappPhone || 'Chat';
+  const selectedProspect = parseProspectSubject(selectedChat?.subject);
+  const clientName =
+    selectedChat?.clientOwner?.fullName ||
+    selectedProspect?.name ||
+    selectedChat?.whatsappPhone ||
+    'Chat';
 
   return (
     <>
@@ -854,7 +866,9 @@ function WhatsAppView() {
               ) : (
                 filteredChats.map((c) => {
                   const isSelected = selectedChat?.id === c.id;
-                  const displayName = c.clientOwner?.fullName || c.whatsappPhone;
+                  const prospect = parseProspectSubject(c.subject);
+                  const displayName = c.clientOwner?.fullName || prospect?.name || c.whatsappPhone;
+                  const subtitle = prospect ? prospect.reason : c.subject;
                   const firstLetter = displayName.charAt(0).toUpperCase();
 
                   return (
@@ -879,7 +893,7 @@ function WhatsAppView() {
                           </span>
                         </div>
                         <p className="text-[11px] text-gray-500 truncate">
-                          {c.subject}
+                          {subtitle}
                         </p>
                         <div className="flex items-center gap-1.5 mt-1">
                           <span className={`text-[9px] font-semibold px-1.5 py-0.2 rounded ${c.queueType === 'OPERATIVA_CHICAS' ? 'bg-emerald-50 text-emerald-700' :
@@ -1538,7 +1552,7 @@ function WhatsAppView() {
                     : 'Previsualización de envío'}
                 </span>
                 <span className="text-[11px] text-gray-400 truncate">
-                  · {selectedChat.clientOwner?.fullName || selectedChat.whatsappPhone}
+                  · {clientName}
                 </span>
               </div>
               <button

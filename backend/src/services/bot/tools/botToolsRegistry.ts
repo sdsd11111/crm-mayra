@@ -6,7 +6,7 @@ import { EvolutionApiService } from '../../EvolutionApiService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
 import { normalizeDocumentArgs } from '../../../utils/docCategoryUtils';
-import { resolveTransferQueue, isDevolucionIvaContext } from '../routingRules';
+import { resolveTransferQueue, isDevolucionIvaContext, buildProspectSubject } from '../routingRules';
 import { ClientLookupSkill } from '../skills/clientLookupSkill';
 import { io } from '../../../index';
 
@@ -698,7 +698,56 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
   }
 
   // ────────────────────────────────────────────────────────────────────────
-  // 8. transfer_to_human
+  // 8. save_prospect_info: guarda nombre y motivo en el ticket de WhatsApp
+  //    (sin crear ficha en el Directorio de Clientes)
+  // ────────────────────────────────────────────────────────────────────────
+  public static async saveProspectInfo(
+    ctx: ToolExecutionContext,
+    args: { fullName: string; reason?: string; email?: string; ruc?: string }
+  ): Promise<{ success: boolean; message: string; subject?: string }> {
+    if (ctx.clientOwnerId) {
+      return {
+        success: false,
+        message: 'El cliente ya está registrado en el sistema; no es un prospecto.',
+      };
+    }
+
+    const fullName = String(args.fullName || '').trim();
+    if (fullName.length < 2) {
+      return { success: false, message: 'Indique el nombre completo del prospecto.' };
+    }
+
+    const reason = String(
+      args.reason || (args as any).motivo || (args as any).serviceInterest || ''
+    ).trim();
+
+    const subject = buildProspectSubject(fullName, reason);
+
+    await prisma.chatTicket.update({
+      where: { id: ctx.ticketId },
+      data: { subject },
+    });
+
+    if (io) {
+      io.emit('whatsapp:new-message', {
+        ticketId: ctx.ticketId,
+        clientPhone: ctx.phone,
+        leadUpdated: true,
+        subject,
+      });
+    }
+
+    return {
+      success: true,
+      message: `Prospecto guardado en el ticket de WhatsApp: ${fullName} — ${
+        reason || 'Consulta por WhatsApp'
+      }`,
+      subject,
+    };
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
+  // 9. transfer_to_human
   // ────────────────────────────────────────────────────────────────────────
   public static async transferToHuman(
     ctx: ToolExecutionContext,

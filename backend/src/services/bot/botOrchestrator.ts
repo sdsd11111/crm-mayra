@@ -152,8 +152,11 @@ export class BotOrchestrator {
         }).format(new Date())
       );
       const saludoHora = hourEc < 12 ? 'buenos días' : hourEc < 19 ? 'buenas tardes' : 'buenas noches';
+      const greetingName = client?.fullName
+        ? `, ${String(client.fullName).trim().split(/\s+/)[0]}`
+        : '';
       const greetingReply =
-        `¡Hola! Muy ${saludoHora}. Le saluda el *Estudio Contable y Tributario Mayra Castillo*. 😊\n\n` +
+        `¡Hola${greetingName}! Muy ${saludoHora}. Le saluda el *Estudio Contable y Tributario Mayra Castillo*. 😊\n\n` +
         `Será un gusto atenderle. Podemos ayudarle con:\n` +
         `• *Asesoría Contable y Tributaria* integral\n` +
         `• *Declaraciones de Impuestos ante el SRI* (IVA, Renta, Retenciones, ATS)\n` +
