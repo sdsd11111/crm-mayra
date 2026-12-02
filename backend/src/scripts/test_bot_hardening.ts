@@ -11,6 +11,7 @@ import {
 } from '../services/bot/toolCallRecovery';
 import {
   claimsTransfer,
+  cleanDocumentReply,
   isDevolucionIvaContext,
   replaceOperationalWording,
   resolveTransferQueue,
@@ -109,6 +110,16 @@ test('Corrige “equipo operativo” por Mayra en devolución de IVA', () => {
   const fixed = replaceOperationalWording('Ya transferí su caso a nuestro equipo operativo');
   assert.match(fixed, /Ing\. Mayra Castillo/);
   assert.doesNotMatch(fixed, /equipo operativo/i);
+});
+
+test('Quita la pregunta contradictoria cuando ya se envió el documento', () => {
+  const text =
+    'La declaración de Renta de 2026 no consta. ¿Desea que le envíe la declaración de Renta de un año anterior (por ejemplo, 2025 o 2024) mientras tanto? 📄 Aquí tiene su documento. ¡Listo! ¿Desea que también le envíe la de 2024?';
+  const cleaned = cleanDocumentReply(text, true);
+
+  assert.doesNotMatch(cleaned, /año anterior|mientras tanto/i);
+  assert.match(cleaned, /también le envíe la de 2024/i);
+  assert.equal(cleanDocumentReply(text, false), text);
 });
 
 test('Push OPERATIVA solo para asistentes', () => {

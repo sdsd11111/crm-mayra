@@ -40,3 +40,21 @@ export function replaceOperationalWording(text?: string | null): string {
     .replace(/bandeja operativa/gi, 'la bandeja de la Ing. Mayra Castillo')
     .replace(/nuestro equipo/gi, 'la Ing. Mayra Castillo');
 }
+
+/**
+ * Cuando ya se envió un documento, elimina preguntas contradictorias del tipo
+ * "¿Desea que le envíe la declaración de un año anterior mientras tanto?".
+ * Conserva ofertas posteriores como "¿Desea que también le envíe la de 2024?".
+ */
+export function cleanDocumentReply(text: string, documentSent: boolean): string {
+  let clean = String(text || '').trim();
+  if (!documentSent || !clean) return clean;
+
+  clean = clean.replace(/¿[^?]*(año anterior|mientras tanto)[^?]*\?/gi, '');
+
+  return clean
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,!?])/g, '$1')
+    .trim();
+}
+

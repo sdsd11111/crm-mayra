@@ -15,6 +15,7 @@ export interface ToolExecutionContext {
   clientOwnerId?: number;
   ticketId: number;
   forcedQueue?: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
+  documentMissingNotified?: boolean;
 }
 
 const MAX_PIN_ATTEMPTS = 5;
@@ -460,6 +461,7 @@ export class BotToolsRegistry {
 
     if (!doc) {
       // Si no existe, enruta a las asistentes para que lo carguen
+      ctx.documentMissingNotified = true;
       await prisma.chatTicket.update({
         where: { id: ctx.ticketId },
         data: { queueType: 'OPERATIVA_CHICAS', needsHumanAttention: true },
@@ -500,6 +502,44 @@ export class BotToolsRegistry {
       await prisma.processedWebhookEvent
         .create({ data: { messageId: sentMsgId } })
         .catch(() => {});
+    }
+
+    // Guardar el documento en el historial del ticket para que aparezca
+    // también en el chat del CRM (no solo en WhatsApp).
+    let savedDocMessage: any = null;
+    try {
+      savedDocMessage = await prisma.chatMessage.create({
+        data: {
+          ticketId: ctx.ticketId,
+          sender: 'BOT',
+          senderType: 'BOT',
+          evolutionMessageId: sentMsgId || null,
+          content: `📄 Aquí tiene su documento oficial: ${doc.title}`,
+          mediaType: 'DOCUMENT',
+          mediaUrl: doc.bunnyUrl,
+          mimeType: doc.fileType,
+          fileName: `${safeTitle}.${ext}`,
+        },
+      });
+    } catch (err) {
+      console.error('[sendClientDocument] No se pudo guardar el documento en el chat:', err);
+    }
+
+    if (savedDocMessage && io) {
+      io.emit('whatsapp:new-message', {
+        ticketId: ctx.ticketId,
+        clientPhone: ctx.phone,
+        message: savedDocMessage,
+      });
+    }
+
+    // Si en este mismo turno se había marcado "documento faltante" y luego
+    // se encontró/envió otro año, ya no hace falta la alerta de atención.
+    if (ctx.documentMissingNotified) {
+      await prisma.chatTicket
+        .update({ where: { id: ctx.ticketId }, data: { needsHumanAttention: false } })
+        .catch(() => {});
+      ctx.documentMissingNotified = false;
     }
 
     await prisma.document

@@ -10,6 +10,7 @@ import {
 } from '../toolCallRecovery';
 import {
   claimsTransfer,
+  cleanDocumentReply,
   isDevolucionIvaContext,
   replaceOperationalWording,
 } from '../routingRules';
@@ -229,6 +230,10 @@ TU ROL Y ESTILO:
 - Si el cliente tiene mÃ¡s de una empresa y pide una declaraciÃ³n sin especificar cuÃ¡l, pregÃºntale amablemente de cuÃ¡l empresa la necesita.
 - Si el cliente consulta la fecha mÃ¡xima de declaraciÃ³n, revisa el noveno dÃ­gito del RUC en su ficha (dueDay) y responde ese dÃ­a calendario exacto (ej. dÃ­a 16 para dÃ­gito 4).
 - Al pedir un documento, identifica la categorÃ­a exacta de la BÃ³veda Digital. Si no estÃ¡ claro (por ejemplo, solo dice "mi declaraciÃ³n"), pregunta si es IVA, Renta, Anexos/ATS, ICE, planilla IESS, certificado RUC o firma electrÃ³nica antes de llamar a 'send_client_document'.
+
+- Si el cliente ya indicó el año o una alternativa (por ejemplo "2023 hay? si no, 2024"), busca y envía directamente el primero que exista, en ese orden. No preguntes "¿desea que le envíe...?" antes de enviarlo y no busques el año actual si el cliente no lo pidió.
+- NUNCA preguntes "¿Desea que le envíe...?" y luego envíes el documento en el mismo turno. O preguntas y esperas la respuesta, o envías directamente. Haz como máximo UNA llamada a 'send_client_document' por turno.
+- Después de enviar un documento, sé breve: no repitas que ya lo enviaste ni vuelvas a preguntar si desea el mismo documento. Si quieres ofrecer otro año, hazlo en una sola frase al final.
 - Si el cliente envÃ­a comprobante o dice que ya transfiriÃ³, recÃ­belo cortÃ©smente e indica que Mayra o el equipo validarÃ¡ la acreditaciÃ³n para asentar el pago en su saldo (no prometas que ya se descontÃ³ automÃ¡ticamente).
 - Si el cliente insulta, reclama por multas o estÃ¡ furioso, muestra empatÃ­a profesional sincera, ofrece disculpas por el malestar y transfiÃ©relo de inmediato a 'GERENCIAL_MAYRA' con 'transfer_to_human'.
 - Si el cliente olvidÃ³ su PIN, JAMÃS se lo digas ni lo inventes: transfiere a 'GERENCIAL_MAYRA'.
@@ -300,6 +305,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
     let requiresHuman = false;
     let humanReason = undefined;
     let lastToolResult: any = null;
+    let documentSent = false;
 
     const devIvaContext = [incomingText, summary, ...recentMessages.map((m) => m.content)].join('\n');
     const isDevIva = isDevolucionIvaContext(devIvaContext);
@@ -368,7 +374,16 @@ ${summary ? summary : 'Sin historial acumulado.'}
             if (refreshed.client) linkedProfile = refreshed.client;
           }
         } else if (toolName === 'send_client_document') {
-          toolResult = await BotToolsRegistry.sendClientDocument(ctx, toolArgs);
+          if (documentSent) {
+            toolResult = {
+              success: false,
+              message:
+                'Ya se envió un documento en este turno. No se envía otro para evitar duplicados.',
+            };
+          } else {
+            toolResult = await BotToolsRegistry.sendClientDocument(ctx, toolArgs);
+            if (toolResult?.success) documentSent = true;
+          }
         } else if (toolName === 'get_account_balance_and_banks') {
           toolResult = await BotToolsRegistry.getAccountBalanceAndBanks(ctx);
           targetQueue = 'COBRANZA';
@@ -429,6 +444,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
         const secondJson = await secondRes.json();
         const rawFinal = secondJson?.choices?.[0]?.message?.content?.trim();
         let finalContent = sanitizeAssistantText(rawFinal);
+        finalContent = cleanDocumentReply(finalContent, documentSent);
 
         await applyDevIvaGuard(finalContent);
 
