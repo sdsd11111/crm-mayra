@@ -10,6 +10,7 @@ import {
   sanitizeAssistantText,
 } from '../services/bot/toolCallRecovery';
 import {
+  buildProspectFallback,
   buildProspectSubject,
   claimsTransfer,
   cleanDocumentReply,
@@ -131,6 +132,14 @@ test('Construye el asunto del prospecto con nombre y motivo', () => {
   const fallback = buildProspectSubject('  ', '');
   assert.match(fallback, /Prospecto: Prospecto WhatsApp/);
   assert.match(fallback, /Consulta por WhatsApp/);
+});
+
+test('Respuesta natural para un prospecto (sin mensajes internos)', () => {
+  const msg = buildProspectFallback('Juan Pérez', 'Devolución de IVA para su abuelita');
+  assert.match(msg, /Gracias, Juan/);
+  assert.match(msg, /Ing\. Mayra Castillo/);
+  assert.match(msg, /Devolución de IVA/);
+  assert.doesNotMatch(msg, /ticket/i);
 });
 
 test('Push OPERATIVA solo para asistentes', () => {

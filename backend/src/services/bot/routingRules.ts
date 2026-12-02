@@ -48,6 +48,13 @@ export function buildProspectSubject(fullName?: string | null, reason?: string |
   return `Prospecto: ${name} — ${motive}`.slice(0, 180);
 }
 
+/** Respuesta natural para el cliente cuando se guardó un prospecto. */
+export function buildProspectFallback(fullName?: string | null, reason?: string | null): string {
+  const firstName = String(fullName || '').trim().split(/\s+/)[0] || '';
+  const motive = String(reason || '').trim() || 'su consulta';
+  return `Gracias${firstName ? `, ${firstName}` : ''}. Ya registré sus datos; le paso con la Ing. Mayra Castillo para que le ayude con ${motive}.`;
+}
+
 /**
  * Cuando ya se envió un documento, elimina preguntas contradictorias del tipo
  * "¿Desea que le envíe la declaración de un año anterior mientras tanto?".

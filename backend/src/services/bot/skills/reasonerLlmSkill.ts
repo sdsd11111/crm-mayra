@@ -9,6 +9,7 @@ import {
   sanitizeAssistantText,
 } from '../toolCallRecovery';
 import {
+  buildProspectFallback,
   claimsTransfer,
   cleanDocumentReply,
   isDevolucionIvaContext,
@@ -249,6 +250,8 @@ TU ROL Y ESTILO:
   * Si SÃ es cliente existente en el sistema (DATOS DEL CLIENTE EN SISTEMA tiene su ficha), PROHIBIDO preguntarle si ya es cliente o si es su primera vez: salÃºdale por su nombre y atiende directamente su solicitud. Los trÃ¡mites operativos (declaraciones, facturaciÃ³n, firmas) se transfieren a 'OPERATIVA_CHICAS'. La DEVOLUCIÃ“N DE IVA (tercera edad o persona con discapacidad) se transfiere SIEMPRE a 'GERENCIAL_MAYRA', NUNCA a OPERATIVA_CHICAS; las asesorÃ­as/cotizaciones/reclamos tambiÃ©n van a 'GERENCIAL_MAYRA'.
 - REGLA DE TRANSFERENCIA: Cuando digas que transfieres o derivas un caso, DEBES llamar a 'transfer_to_human' en ese mismo turno. Nunca afirmes una transferencia sin haber llamado la herramienta.
 - HERRAMIENTAS: Usa SIEMPRE el mecanismo nativo de function calling. NUNCA escribas etiquetas DSML, XML, "tool_call", "function" ni similares en el texto de respuesta. Si necesitas una herramienta, invÃ³cala; si no, responde en texto normal.
+
+- NUNCA muestres al cliente los mensajes internos de las herramientas (por ejemplo "Prospecto guardado en el ticket...", "Documento enviado...", "Conversación transferida..."). Esos mensajes son solo para el sistema.
 - Si el cliente solicita cotizaciones de planes contables o una consulta tributaria compleja / auditorÃ­a, NO inventes precios: llama a 'transfer_to_human' con queue 'GERENCIAL_MAYRA'.
 - Si el cliente tiene mÃ¡s de una empresa y pide una declaraciÃ³n sin especificar cuÃ¡l, pregÃºntale amablemente de cuÃ¡l empresa la necesita.
 - Si el cliente consulta la fecha mÃ¡xima de declaraciÃ³n, revisa el noveno dÃ­gito del RUC en su ficha (dueDay) y responde ese dÃ­a calendario exacto (ej. dÃ­a 16 para dÃ­gito 4).
@@ -328,7 +331,10 @@ ${summary ? summary : 'Sin historial acumulado.'}
     let requiresHuman = false;
     let humanReason = undefined;
     let lastToolResult: any = null;
+    let lastToolName: string | null = null;
     let documentSent = false;
+    let prospectSaved: { fullName: string; reason: string } | null = null;
+    const internalToolMessages: string[] = [];
 
     const devIvaContext = [incomingText, summary, ...recentMessages.map((m) => m.content)].join('\n');
     const isDevIva = isDevolucionIvaContext(devIvaContext);
@@ -338,6 +344,19 @@ ${summary ? summary : 'Sin historial acumulado.'}
       clientOwnerId: clientProfile?.id,
       ticketId,
       forcedQueue: isDevIva ? ('GERENCIAL_MAYRA' as const) : undefined,
+    };
+
+    const buildSafeFallback = (): string => {
+      if (prospectSaved) {
+        return buildProspectFallback(prospectSaved.fullName, prospectSaved.reason);
+      }
+      if (lastToolName === 'send_client_document' && lastToolResult?.success) {
+        return 'Listo, aquí tiene su documento. 📄';
+      }
+      if (lastToolName === 'transfer_to_human') {
+        return 'Le paso con la Ing. Mayra Castillo. En breve le atenderá.';
+      }
+      return 'Con gusto, su solicitud ha sido procesada.';
     };
 
     /**
@@ -377,6 +396,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
 
       for (const toolCall of choice.tool_calls) {
         const toolName = toolCall.function?.name;
+        lastToolName = toolName || null;
         let toolArgs: any = {};
         try {
           toolArgs = JSON.parse(toolCall.function?.arguments || '{}');
@@ -398,6 +418,12 @@ ${summary ? summary : 'Sin historial acumulado.'}
           }
         } else if (toolName === 'save_prospect_info') {
           toolResult = await BotToolsRegistry.saveProspectInfo(ctx, toolArgs);
+          if (toolResult?.success) {
+            prospectSaved = {
+              fullName: String(toolArgs.fullName || '').trim(),
+              reason: String(toolArgs.reason || (toolArgs as any).motivo || '').trim(),
+            };
+          }
         } else if (toolName === 'send_client_document') {
           if (documentSent) {
             toolResult = {
@@ -430,6 +456,9 @@ ${summary ? summary : 'Sin historial acumulado.'}
         }
 
         lastToolResult = toolResult;
+        if (toolResult?.message) {
+          internalToolMessages.push(String(toolResult.message).trim());
+        }
 
         messagesPayload.push({
           role: 'tool',
@@ -438,7 +467,36 @@ ${summary ? summary : 'Sin historial acumulado.'}
         });
       }
 
-      // Si el cliente validÃ³ su PIN y quedÃ³ vinculado en este mismo turno,
+      // Un prospecto guardado SIEMPRE debe quedar en Gerencial con Mayra.
+      if (prospectSaved) {
+        const prospectSummary = `Nuevo prospecto: ${prospectSaved.fullName} — ${
+          prospectSaved.reason || 'consulta por WhatsApp'
+        }. Guardado en el ticket de WhatsApp.`;
+
+        const transfer = await BotToolsRegistry.transferToHuman(ctx, {
+          queue: 'GERENCIAL_MAYRA',
+          summary: prospectSummary,
+        });
+
+        lastToolResult = transfer;
+        lastToolName = 'transfer_to_human';
+        if (transfer?.message) {
+          internalToolMessages.push(String(transfer.message).trim());
+        }
+        targetQueue = (transfer as any).queue || 'GERENCIAL_MAYRA';
+        requiresHuman = true;
+        humanReason = prospectSummary;
+
+        messagesPayload.push({
+          role: 'system',
+          content:
+            'El prospecto ya fue guardado en el ticket y transferido a la Ing. Mayra Castillo. ' +
+            'Responde al cliente en una sola frase breve y natural confirmando que Mayra le atenderá. ' +
+            'No menciones mensajes internos de herramientas ni el asunto del ticket.',
+        });
+      }
+
+      // Si el cliente validó su PIN y quedó vinculado en este mismo turno,
       // actualizamos el contexto para que el LLM lo atienda como cliente existente.
       if (linkedProfile) {
         const baseSystem = String(messagesPayload[0]?.content || '');
@@ -471,22 +529,27 @@ ${summary ? summary : 'Sin historial acumulado.'}
         let finalContent = sanitizeAssistantText(rawFinal);
         finalContent = cleanDocumentReply(finalContent, documentSent);
 
+        if (finalContent && internalToolMessages.includes(finalContent.trim())) {
+          finalContent = '';
+        }
+
         await applyDevIvaGuard(finalContent);
 
         if (isDevIva && finalContent) {
           finalContent = replaceOperationalWording(finalContent);
         }
 
-        const toolMessage = lastToolResult?.message ? String(lastToolResult.message) : '';
-        const fallbackMessage =
-          lastToolResult?.success && /documento/i.test(toolMessage)
-            ? 'Listo, aquÃ­ tiene su documento. ðŸ“„'
-            : toolMessage
-              ? replaceOperationalWording(toolMessage)
-              : 'Con gusto, su solicitud ha sido procesada.';
+        // Si el modelo copió el mensaje interno de la herramienta, no lo enviar.
+        if (
+          finalContent &&
+          lastToolResult?.message &&
+          finalContent.trim() === String(lastToolResult.message).trim()
+        ) {
+          finalContent = '';
+        }
 
         return {
-          replyText: finalContent || fallbackMessage,
+          replyText: finalContent || buildSafeFallback(),
           targetQueue,
           needsClarification: false,
           requiresHuman,
@@ -503,16 +566,20 @@ ${summary ? summary : 'Sin historial acumulado.'}
       finalReply = replaceOperationalWording(finalReply);
     }
 
-    const toolMessage = lastToolResult?.message ? String(lastToolResult.message) : '';
-    const fallbackReply =
-      lastToolResult?.success && /documento/i.test(toolMessage)
-        ? 'Listo, aquÃ­ tiene su documento. ðŸ“„'
-        : toolMessage
-          ? replaceOperationalWording(toolMessage)
-          : 'Buenas tardes, con gusto le asisto. Â¿En quÃ© trÃ¡mite del estudio contable le podemos colaborar hoy?';
+    if (finalReply && internalToolMessages.includes(finalReply.trim())) {
+      finalReply = '';
+    }
+
+    if (
+      finalReply &&
+      lastToolResult?.message &&
+      finalReply.trim() === String(lastToolResult.message).trim()
+    ) {
+      finalReply = '';
+    }
 
     return {
-      replyText: finalReply || fallbackReply,
+      replyText: finalReply || buildSafeFallback(),
       targetQueue,
       needsClarification: false,
       requiresHuman,
