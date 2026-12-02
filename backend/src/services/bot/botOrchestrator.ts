@@ -119,15 +119,49 @@ export class BotOrchestrator {
       currentTicketId = createdT.id;
     }
 
-    // 5. Skill Razonadora (LLM DeepSeek estructurado con Function Calling nativo)
-    const turnResult = await ReasonerLlmSkill.executeTurn({
-      incomingText: consolidatedText,
-      summary,
-      recentMessages,
-      clientProfile: client,
-      phone: rawPhone,
-      ticketId: currentTicketId,
-    });
+    // 5. Respuesta determinista si es SOLO un saludo simple (sin consulta ni trámite)
+    const isSimpleGreeting = /^(hola|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|buenas|saludos|hey|hi|hello|qu[eé]\s+tal)[!.,¡¿?\s]*$/i.test(
+      consolidatedText.trim()
+    );
+
+    let turnResult: Awaited<ReturnType<typeof ReasonerLlmSkill.executeTurn>>;
+    if (isSimpleGreeting) {
+      const hourEc = Number(
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/Guayaquil',
+          hour: 'numeric',
+          hour12: false,
+        }).format(new Date())
+      );
+      const saludoHora = hourEc < 12 ? 'buenos días' : hourEc < 19 ? 'buenas tardes' : 'buenas noches';
+      const greetingReply =
+        `¡Hola! Muy ${saludoHora}. Le saluda el *Estudio Contable y Tributario Mayra Castillo*. 😊\n\n` +
+        `Será un gusto atenderle. Podemos ayudarle con:\n` +
+        `• *Asesoría Contable y Tributaria* integral\n` +
+        `• *Declaraciones de Impuestos ante el SRI* (IVA, Renta, Retenciones, ATS)\n` +
+        `• *Devolución de IVA* (Tercera Edad y Personas con Discapacidad)\n` +
+        `• *Facturación Electrónica* y *Firmas Electrónicas* (emisión y renovación)\n` +
+        `• *Asesoría Societaria y Laboral* (Supercias, Ministerio de Trabajo, IESS)\n` +
+        `• *Regularización Tributaria* (clausuras, impugnaciones, multas)\n\n` +
+        `¿En qué servicio o trámite le podemos ayudar el día de hoy?`;
+
+      turnResult = {
+        replyText: greetingReply,
+        targetQueue: 'OPERATIVA_CHICAS',
+        needsClarification: false,
+        requiresHuman: false,
+      };
+    } else {
+      // Skill Razonadora (LLM DeepSeek estructurado con Function Calling nativo)
+      turnResult = await ReasonerLlmSkill.executeTurn({
+        incomingText: consolidatedText,
+        summary,
+        recentMessages,
+        clientProfile: client,
+        phone: rawPhone,
+        ticketId: currentTicketId,
+      });
+    }
 
     // 6. Skill de Despacho Call Center & WebSocket a las pantallas del CRM
     const ticketId = await CallCenterDispatcherSkill.dispatchTicket({
