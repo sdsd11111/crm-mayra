@@ -1,0 +1,42 @@
+// backend/src/services/bot/routingRules.ts
+//
+// Reglas deterministas de enrutamiento del bot. Se usan como escudo
+// para no depender exclusivamente de lo que decida el LLM.
+
+export type BotTransferQueue = 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
+
+const DEV_IVA_RE = /devoluci[oó]n(?:\s+de)?\s+iva|tercera\s+edad|3ra\s+edad|discapacidad/i;
+const TRANSFER_CLAIM_RE = /transfer|deriv|remit|envi[eé] su caso|equipo|le contactar[áa]n|le contactamos/i;
+
+/** true si el texto hace referencia a una Devolución de IVA / tercera edad / discapacidad. */
+export function isDevolucionIvaContext(text?: string | null): boolean {
+  return DEV_IVA_RE.test(String(text || ''));
+}
+
+/**
+ * Decide la cola final de una transferencia.
+ * - Si hay una cola forzada por contexto, se respeta.
+ * - Devolución de IVA => GERENCIAL_MAYRA.
+ * - Resto => la cola solicitada por el LLM.
+ */
+export function resolveTransferQueue(
+  requestedQueue: BotTransferQueue,
+  contextText: string,
+  forcedQueue?: BotTransferQueue | null
+): BotTransferQueue {
+  if (forcedQueue) return forcedQueue;
+  return isDevolucionIvaContext(contextText) ? 'GERENCIAL_MAYRA' : requestedQueue;
+}
+
+/** true si el texto del bot afirma que transfirió/derivó el caso. */
+export function claimsTransfer(text?: string | null): boolean {
+  return TRANSFER_CLAIM_RE.test(String(text || ''));
+}
+
+/** Corrige el lenguaje cuando una devolución de IVA se deriva a Mayra. */
+export function replaceOperationalWording(text?: string | null): string {
+  return String(text || '')
+    .replace(/equipo operativo/gi, 'la Ing. Mayra Castillo')
+    .replace(/bandeja operativa/gi, 'la bandeja de la Ing. Mayra Castillo')
+    .replace(/nuestro equipo/gi, 'la Ing. Mayra Castillo');
+}

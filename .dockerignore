@@ -1,0 +1,23 @@
+# Dependencias locales (se instalan dentro de la imagen)
+node_modules
+**/node_modules
+
+# Builds locales
+frontend/.next
+backend/dist
+
+# Secretos y archivos locales que NUNCA deben entrar a la imagen
+.env
+**/.env
+**/.env.*
+vps-entrada
+backups
+
+# Historial y archivos que no se necesitan en el contenedor
+.git
+.agents
+docs
+ejemplos_boveda
+logs
+*.log
+.DS_Store

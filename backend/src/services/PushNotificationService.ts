@@ -1,5 +1,6 @@
 import webpush from 'web-push';
 import { prisma } from '../lib/prisma';
+import { buildPushSubscriptionWhere } from './pushRouting';
 
 webpush.setVapidDetails(
   process.env.VAPID_SUBJECT || 'mailto:admin@estudiomayracastillo.com',
@@ -24,10 +25,8 @@ export class PushNotificationService {
    */
   static async sendToQueue(queueType: string, payload: PushPayload): Promise<void> {
     // OPERATIVA_CHICAS: solo asistentes; GERENCIAL_MAYRA/COBRANZA: gerencial o global (null)
-    const whereClause =
-      queueType === 'OPERATIVA_CHICAS'
-        ? { queueType: 'OPERATIVA_CHICAS' }
-        : { OR: [{ queueType }, { queueType: null }] };
+    // Filtrar también por rol: OPERATIVA solo asistentes; GERENCIAL/COBRANZA solo Mayra.
+    const whereClause = buildPushSubscriptionWhere(queueType);
 
     const subs = await prisma.pushSubscription.findMany({
       where: whereClause,

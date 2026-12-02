@@ -10,7 +10,8 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
-    "qa:bot": "tsx src/scripts/qa_bot_redteam_runner.ts"
+    "qa:bot": "tsx src/scripts/qa_bot_redteam_runner.ts",
+    "test:bot-hardening": "tsx src/scripts/test_bot_hardening.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

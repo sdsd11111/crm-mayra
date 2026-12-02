@@ -5,7 +5,8 @@ import { prisma } from '../../../lib/prisma';
 import { EvolutionApiService } from '../../EvolutionApiService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
-import { inferDocCategoryFromText } from '../../../utils/serviceTagUtils';
+import { normalizeDocumentArgs } from '../../../utils/docCategoryUtils';
+import { resolveTransferQueue, isDevolucionIvaContext } from '../routingRules';
 import { ClientLookupSkill } from '../skills/clientLookupSkill';
 import { io } from '../../../index';
 
@@ -13,9 +14,9 @@ export interface ToolExecutionContext {
   phone: string;
   clientOwnerId?: number;
   ticketId: number;
+  forcedQueue?: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
 }
 
-const VALID_DOC_CATEGORIES = new Set<string>(Object.values(DocCategory));
 const MAX_PIN_ATTEMPTS = 5;
 const PIN_LOCK_MS = 15 * 60 * 1000;
 const PIN_SESSION_MS = 15 * 60 * 1000;
@@ -96,52 +97,6 @@ export class BotToolsRegistry {
     return parts
       .map((p, idx) => (idx === 0 ? p : `${p.charAt(0)}.`))
       .join(' ');
-  }
-
-  private static normalizeDocCategory(raw?: string | null): DocCategory | null {
-    const value = String(raw || '').trim();
-    if (!value) return null;
-
-    const cleaned = value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toUpperCase()
-      .replace(/[\s-]+/g, '_');
-
-    if (VALID_DOC_CATEGORIES.has(cleaned)) {
-      return cleaned as DocCategory;
-    }
-
-    // Alias frecuentes que el LLM puede devolver.
-    const aliases: Record<string, DocCategory> = {
-      RUC_SRI: DocCategory.RUC_CERTIFICADO,
-      RUC: DocCategory.RUC_CERTIFICADO,
-      CERTIFICADO_RUC: DocCategory.RUC_CERTIFICADO,
-      CERTIFICADO: DocCategory.RUC_CERTIFICADO,
-      DECLARACION_SRI: DocCategory.DECLARACION_IVA,
-      DECLARACION: DocCategory.DECLARACION_IVA,
-      IVA: DocCategory.DECLARACION_IVA,
-      RENTA: DocCategory.DECLARACION_RENTA,
-      ATS: DocCategory.ANEXO_ATS,
-      ANEXOS: DocCategory.ANEXO_ATS,
-      ICE: DocCategory.DECLARACION_ICE,
-      SUPERCIAS: DocCategory.SUPERCIAS_ESTADOS,
-      BALANCE: DocCategory.SUPERCIAS_ESTADOS,
-      PLANILLA: DocCategory.PLANILLA_IESS_SUT,
-      IESS: DocCategory.PLANILLA_IESS_SUT,
-      SUT: DocCategory.PLANILLA_IESS_SUT,
-      FACTURA: DocCategory.FACTURA_EMITIDA,
-      FIRMA: DocCategory.FIRMA_ELECTRONICA_P12,
-      P12: DocCategory.FIRMA_ELECTRONICA_P12,
-      PROYECCION: DocCategory.PROYECCION_RENTA,
-      NOMBRAMIENTO: DocCategory.NOMBRAMIENTO_ESCRITURA,
-    };
-
-    if (aliases[cleaned]) return aliases[cleaned];
-
-    // Texto libre: "declaración de iva de mayo", "certificado de ruc", etc.
-    const inferred = inferDocCategoryFromText(value);
-    return inferred === DocCategory.OTRO_DOCUMENTO ? null : inferred;
   }
 
   private static resolveFileExtension(fileType?: string | null, url?: string | null): string {
@@ -410,7 +365,9 @@ export class BotToolsRegistry {
     ctx: ToolExecutionContext,
     args: { ruc?: string; category: string; year?: number; month?: number }
   ): Promise<{ success: boolean; message: string }> {
-    const requested = String(args.category || '').trim();
+    const normalizedArgs = normalizeDocumentArgs(args);
+    const requested = normalizedArgs.requested;
+    const category = normalizedArgs.category;
 
     // El bot moderno no entrega claves/contraseñas por chat (ni aunque pida PIN).
     // Se derivan a Mayra para validación segura.
@@ -425,8 +382,6 @@ export class BotToolsRegistry {
           'Por seguridad, las claves y contraseñas no se envían por este canal. La Ing. Mayra validará su identidad y se las entregará por un medio seguro.',
       };
     }
-
-    const category = this.normalizeDocCategory(requested);
 
     if (!category) {
       return {
@@ -460,15 +415,19 @@ export class BotToolsRegistry {
       OR: [{ category }, { serviceTag: category }],
     };
 
-    if (args.year) whereDoc.periodYear = Number(args.year);
-    if (args.month) whereDoc.periodMonth = Number(args.month);
+    const yearArg = normalizedArgs.year;
+    const monthArg = normalizedArgs.month;
+    const rucArg = normalizedArgs.ruc;
 
-    if (args.ruc) {
+    if (yearArg) whereDoc.periodYear = Number(yearArg);
+    if (monthArg) whereDoc.periodMonth = Number(monthArg);
+
+    if (rucArg) {
       if (!ctx.clientOwnerId) {
         return { success: false, message: 'Operación no permitida para usuarios no registrados.' };
       }
 
-      const rucDigits = String(args.ruc).replace(/\D/g, '');
+      const rucDigits = String(rucArg).replace(/\D/g, '');
       const taxpayers = await prisma.taxpayer.findMany({
         where: { clientOwnerId: ctx.clientOwnerId },
         select: { id: true, ruc: true },
@@ -704,11 +663,56 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
   public static async transferToHuman(
     ctx: ToolExecutionContext,
     args: { queue: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA'; summary: string }
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<{
+    success: boolean;
+    message: string;
+    queue: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
+  }> {
+    // La Devolución de IVA (tercera edad/discapacidad) es SIEMPRE gerencial.
+    // Se revisa el resumen y los últimos mensajes del ticket para no depender
+    // de que el modelo recuerde la regla.
+    const recentMessages = await prisma.chatMessage.findMany({
+      where: { ticketId: ctx.ticketId },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+      select: { content: true },
+    });
+
+    const contextText = [args.summary, ...recentMessages.map((m) => m.content)].join('\n');
+    const isDevIva = isDevolucionIvaContext(contextText);
+
+    const finalQueue: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA' = resolveTransferQueue(
+      args.queue,
+      contextText,
+      ctx.forcedQueue
+    );
+
+    const finalSummary = isDevIva
+      ? 'Devolución de IVA (tercera edad/discapacidad): requiere atención directa de la Ing. Mayra Castillo.'
+      : args.summary;
+
+    const existing = await prisma.chatTicket.findUnique({
+      where: { id: ctx.ticketId },
+      select: { botPaused: true, needsHumanAttention: true, queueType: true },
+    });
+
+    // Evitar notificaciones duplicadas si el modelo llamó dos veces a la herramienta.
+    if (
+      existing?.botPaused &&
+      existing.needsHumanAttention &&
+      existing.queueType === finalQueue
+    ) {
+      return {
+        success: true,
+        message: 'La conversación ya estaba transferida a la cola correspondiente.',
+        queue: finalQueue,
+      };
+    }
+
     const updated = await prisma.chatTicket.update({
       where: { id: ctx.ticketId },
       data: {
-        queueType: args.queue,
+        queueType: finalQueue,
         botPaused: true,
         needsHumanAttention: true,
         lastClientMessageAt: new Date(),
@@ -723,33 +727,33 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     if (io) {
       io.emit('whatsapp:new-message', {
         ticketId: updated.id,
-        queue: updated.queueType,
-        queueType: updated.queueType,
+        queue: finalQueue,
+        queueType: finalQueue,
         clientPhone: ctx.phone,
         clientName: clientLabel,
         isEscalated: true,
         needsHumanAttention: true,
-        escalationReason: args.summary,
+        escalationReason: finalSummary,
       });
     }
 
-    // Enviar notificación Push a los suscriptores de la cola
-    PushNotificationService.sendToQueue(args.queue, {
-      title: `🔔 Atención requerida (${args.queue === 'OPERATIVA_CHICAS' ? 'Operativa' : 'Gerencial'})`,
-      body: `${clientLabel}: ${args.summary.slice(0, 120)}`,
+    // Enviar notificación Push a los suscriptores de la cola (y solo a ese rol)
+    PushNotificationService.sendToQueue(finalQueue, {
+      title: `🔔 Atención requerida (${finalQueue === 'OPERATIVA_CHICAS' ? 'Operativa' : 'Gerencial'})`,
+      body: `${clientLabel}: ${finalSummary.slice(0, 120)}`,
       ticketId: updated.id,
-      queueType: args.queue,
+      queueType: finalQueue,
     }).catch((err) => console.error('[transferToHuman] Error Push:', err));
 
     // Enviar aviso por WhatsApp al equipo correspondiente con link directo al ticket
-    const targetRole = args.queue === 'OPERATIVA_CHICAS' ? 'ASISTENTE' : 'ADMIN_MAYRA';
+    const targetRole = finalQueue === 'OPERATIVA_CHICAS' ? 'ASISTENTE' : 'ADMIN_MAYRA';
     const frontendUrl = (process.env.FRONTEND_URL || 'https://crmmayra.178.238.238.158.sslip.io').replace(/\/$/, '');
     const crmLink = `${frontendUrl}/whatsapp?ticket=${updated.id}`;
     const waAlertText =
-      `🔔 *Nuevo caso transferido (${args.queue === 'OPERATIVA_CHICAS' ? 'Equipo Operativo' : 'Gerencial'})*\n\n` +
+      `🔔 *Nuevo caso transferido (${finalQueue === 'OPERATIVA_CHICAS' ? 'Equipo Operativo' : 'Gerencial'})*\n\n` +
       `👤 *Cliente:* ${clientLabel}\n` +
       `📱 *Teléfono:* ${ctx.phone}\n` +
-      `📝 *Motivo:* ${args.summary}\n\n` +
+      `📝 *Motivo:* ${finalSummary}\n\n` +
       `👉 *Abrir chat en el CRM:*\n${crmLink}`;
 
     prisma.user
@@ -771,7 +775,8 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
 
     return {
       success: true,
-      message: `Conversación transferida a ${args.queue}. Bot pausado para atención humana.`,
+      message: `Conversación transferida a ${finalQueue}. Bot pausado para atención humana.`,
+      queue: finalQueue,
     };
   }
 

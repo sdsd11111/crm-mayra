@@ -1,0 +1,150 @@
+# ====================================================================
+# Deploy del CRM Mayra al VPS con un solo comando.
+#
+# Uso normal:
+#   .\deploy_mayra.ps1
+#
+# Reconstrucción sin caché (más lenta, útil si algo quedó raro):
+#   .\deploy_mayra.ps1 -NoCache
+#
+# Solo mostrar el comando remoto, sin ejecutar:
+#   .\deploy_mayra.ps1 -DryRun
+# ====================================================================
+
+param(
+    [switch]$NoCache,
+    [switch]$DryRun,
+    [switch]$SkipEnvSync
+)
+
+$ErrorActionPreference = 'Stop'
+
+$key = Join-Path $PSScriptRoot 'vps-entrada\agenda_vps_nueva'
+$vpsHost = 'root@178.238.238.158'
+$appFolder = '/root/crm-mayra'
+$container = 'crm-mayra-app'
+$webUrl = 'https://crmmayra.178.238.238.158.sslip.io'
+$apiUrl = 'https://api-crmmayra.178.238.238.158.sslip.io'
+
+if (-not (Test-Path -LiteralPath $key)) {
+    throw "No se encontró la llave SSH: $key"
+}
+
+$buildCommand = if ($NoCache) {
+    'docker compose build --no-cache'
+} else {
+    'docker compose build'
+}
+
+# Script que se ejecuta dentro del VPS.
+# Nota: git reset --hard deja el servidor exactamente como está en GitHub.
+$remoteScript = @'
+set -e
+cd __APP_FOLDER__
+
+echo "=== 1/5 Actualizando código desde GitHub ==="
+git fetch origin main
+git reset --hard origin/main
+
+echo "=== 2/5 Verificando backend/.env ==="
+if [ ! -f backend/.env ]; then
+    echo "ERROR: no existe __APP_FOLDER__/backend/.env"
+    exit 1
+fi
+
+for k in DATABASE_URL JWT_SECRET EVOLUTION_API_URL EVOLUTION_API_KEY EVOLUTION_INSTANCE_NAME DEEPSEEK_API_KEY GEMINI_API_KEY; do
+    if ! grep -q "^${k}=" backend/.env; then
+        echo "ADVERTENCIA: falta ${k} en backend/.env"
+    fi
+done
+
+echo "=== 3/5 Construyendo imagen Docker ==="
+__BUILD__
+
+echo "=== 4/5 Levantando contenedor ==="
+docker compose up -d --force-recreate
+
+echo "=== 5/5 Verificando salud ==="
+ok=0
+for i in $(seq 1 20); do
+    if curl -fsS http://localhost:4005/health >/dev/null 2>&1; then
+        ok=1
+        break
+    fi
+    sleep 2
+done
+
+if [ "$ok" -ne 1 ]; then
+    echo "ERROR: el backend no respondió en /health"
+    docker logs --tail 100 __CONTAINER__ || true
+    exit 1
+fi
+
+curl -sS http://localhost:4005/health
+echo
+docker ps --filter name=__CONTAINER__ || true
+'@
+
+$remoteScript = $remoteScript.Replace('__APP_FOLDER__', $appFolder)
+$remoteScript = $remoteScript.Replace('__CONTAINER__', $container)
+$remoteScript = $remoteScript.Replace('__BUILD__', $buildCommand)
+
+if ($DryRun) {
+    Write-Host "=== DRY RUN: comando remoto que se ejecutaria ===" -ForegroundColor Cyan
+    Write-Host $remoteScript
+    exit 0
+}
+
+Write-Host "==========================================" -ForegroundColor Cyan
+Write-Host " Desplegando CRM Mayra en el VPS " -ForegroundColor Cyan
+Write-Host "==========================================" -ForegroundColor Cyan
+Write-Host "ADVERTENCIA: se ejecutara 'git reset --hard origin/main' en el VPS." -ForegroundColor Yellow
+Write-Host "Los cambios locales no versionados no se tocan; los cambios versionados se descartan." -ForegroundColor Yellow
+
+# Sincronizar solo GEMINI_API_KEY si existe localmente y falta en el VPS.
+# Se transfiere en un archivo temporal con saltos de línea LF para no dañar el .env.
+if (-not $SkipEnvSync) {
+    $localEnv = Join-Path $PSScriptRoot 'backend\.env'
+    $geminiLine = Get-Content -LiteralPath $localEnv -ErrorAction SilentlyContinue |
+        Where-Object { $_ -match '^GEMINI_API_KEY=' } |
+        Select-Object -First 1
+
+    if ($geminiLine) {
+        Write-Host "`nVerificando GEMINI_API_KEY en el VPS..." -ForegroundColor Yellow
+        $tmpKeyFile = Join-Path ([System.IO.Path]::GetTempPath()) "crm_mayra_gemini_$PID.txt"
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+        try {
+            [System.IO.File]::WriteAllText(
+                $tmpKeyFile,
+                $geminiLine.TrimEnd("`r", "`n") + "`n",
+                $utf8NoBom
+            )
+
+            & scp -i $key -o StrictHostKeyChecking=no $tmpKeyFile "${vpsHost}:/tmp/crm_mayra_gemini.txt"
+            if ($LASTEXITCODE -eq 0) {
+                $syncCmd = "if ! grep -q '^GEMINI_API_KEY=' $appFolder/backend/.env; then printf '\n' >> $appFolder/backend/.env; cat /tmp/crm_mayra_gemini.txt >> $appFolder/backend/.env; fi; rm -f /tmp/crm_mayra_gemini.txt"
+                & ssh -i $key -o StrictHostKeyChecking=no $vpsHost $syncCmd
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Host "No se pudo sincronizar GEMINI_API_KEY (no es bloqueante)." -ForegroundColor Yellow
+                }
+            } else {
+                Write-Host "No se pudo transferir GEMINI_API_KEY (no es bloqueante)." -ForegroundColor Yellow
+            }
+        } finally {
+            Remove-Item -LiteralPath $tmpKeyFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Write-Host "`nActualizando repositorio, construyendo y reiniciando..." -ForegroundColor Yellow
+& ssh -i $key -o StrictHostKeyChecking=no $vpsHost $remoteScript
+
+if ($LASTEXITCODE -ne 0) {
+    throw "El deploy falló con código $LASTEXITCODE."
+}
+
+Write-Host "`nDeploy completado correctamente." -ForegroundColor Green
+Write-Host "Web: $webUrl" -ForegroundColor Green
+Write-Host "API: $apiUrl" -ForegroundColor Green
+Write-Host "Webhook: $apiUrl/api/whatsapp/webhook" -ForegroundColor Green

@@ -20,6 +20,7 @@ export class KnowledgeStudioSkill {
    - Retenciones en la fuente y anexos transaccionales (ATS).
 2. Devolución de IVA para Tercera Edad y Personas con Discapacidad:
    - Trámite digital y presencial ante el SRI.
+   - POLÍTICA DE ATENCIÓN: toda solicitud de Devolución de IVA (tercera edad o discapacidad) se transfiere SIEMPRE a 'GERENCIAL_MAYRA' (atención directa de la Ing. Mayra Castillo), NUNCA a 'OPERATIVA_CHICAS'. Las asistentes no reciben estas alertas.
 3. Facturación Electrónica (Emisión y Acompañamiento):
    - Emisión de facturas electrónicas para los clientes del estudio.
    - Si el cliente solicita emitir una factura, hacer una factura o consultar sobre facturación:

@@ -181,6 +181,21 @@ export class BotOrchestrator {
       });
     }
 
+    // Escudo final: nunca enviar markup de herramientas (DSML/XML) al cliente.
+    const rawReplyText = String(turnResult.replyText || '');
+    const sanitizedReplyText = rawReplyText
+      .replace(/<[^>]*DSML[^>]*>[\s\S]*$/i, '')
+      .replace(/<\|?\s*tool_call[\s\S]*$/i, '')
+      .replace(/<｜｜[\s\S]*$/i, '')
+      .trim();
+
+    turnResult.replyText =
+      sanitizedReplyText || 'Permítame un momento, estoy verificando su solicitud.';
+
+    if (sanitizedReplyText !== rawReplyText.trim()) {
+      console.warn('[BotOrchestrator] Se eliminó markup de herramienta de la respuesta al cliente.');
+    }
+
     // 6. Skill de Despacho Call Center & WebSocket a las pantallas del CRM
     const ticketId = await CallCenterDispatcherSkill.dispatchTicket({
       clientPhone: rawPhone,
