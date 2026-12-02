@@ -68,6 +68,11 @@ function TareasContent() {
   // Estados de datos
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [assistants, setAssistants] = useState<TaskUser[]>([]);
+  const [clientsList, setClientsList] = useState<any[]>([]);
+  const [clientSearch, setClientSearch] = useState('');
+  const [newTaxpayerId, setNewTaxpayerId] = useState('');
+  const [newServiceOption, setNewServiceOption] = useState('NONE');
+  const [newCustomService, setNewCustomService] = useState('');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -144,7 +149,7 @@ function TareasContent() {
   // Cargar lista de asistentes (para Admin asignar tareas)
   useEffect(() => {
     if (isAdmin && token) {
-      fetch('/api/users', {
+      fetch('/api/auth/users', {
         headers: { Authorization: `Bearer ${token}` },
       })
         .then((r) => r.json())
@@ -152,6 +157,16 @@ function TareasContent() {
           if (d.success && d.users) {
             setAssistants(d.users);
           }
+        })
+        .catch(() => {});
+
+      fetch('/api/clients', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          const list = d.clients || d.data || (Array.isArray(d) ? d : []);
+          setClientsList(list);
         })
         .catch(() => {});
     }
@@ -250,6 +265,70 @@ function TareasContent() {
     });
     return map;
   }, [tasks, assistantFilter]);
+
+  // Cliente seleccionado en el formulario de nueva tarea
+  const selectedClient = useMemo(
+    () => clientsList.find((c) => String(c.id) === newTaxpayerId) || null,
+    [clientsList, newTaxpayerId]
+  );
+
+  // Servicios reales del cliente (servicesBreakdown de cada razón social)
+  const clientServiceOptions = useMemo(() => {
+    const options: Array<{
+      key: string;
+      taxpayerId: number;
+      taxpayerName: string;
+      concepto: string;
+      monto: number;
+    }> = [];
+
+    (selectedClient?.taxpayers || []).forEach((tp: any) => {
+      let parsed: any[] = [];
+      const raw = tp?.servicesBreakdown || tp?.declaDetalle;
+      if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+        try {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) parsed = arr;
+        } catch {
+          parsed = [];
+        }
+      }
+
+      parsed.forEach((s: any, idx: number) => {
+        const concepto = typeof s?.concepto === 'string' ? s.concepto.trim() : '';
+        if (!concepto) return;
+        options.push({
+          key: `${tp.id}::${idx}`,
+          taxpayerId: tp.id,
+          taxpayerName: tp.razonSocial || 'Razón social',
+          concepto,
+          monto: Number(s?.monto) || 0,
+        });
+      });
+
+      // Respaldo para clientes antiguos sin servicesBreakdown
+      if (parsed.length === 0 && Number(tp?.autoBillAmount) > 0) {
+        const concepto =
+          tp?.declaDetalle && !String(tp.declaDetalle).trim().startsWith('[')
+            ? String(tp.declaDetalle).trim()
+            : 'Honorarios Contables Mensuales';
+        options.push({
+          key: `${tp.id}::0`,
+          taxpayerId: tp.id,
+          taxpayerName: tp.razonSocial || 'Razón social',
+          concepto,
+          monto: Number(tp.autoBillAmount) || 0,
+        });
+      }
+    });
+
+    return options;
+  }, [selectedClient]);
+
+  const selectedService = useMemo(
+    () => clientServiceOptions.find((s) => s.key === newServiceOption) || null,
+    [clientServiceOptions, newServiceOption]
+  );
 
   // Completar tarea
   const handleCompleteTask = async () => {
@@ -385,6 +464,15 @@ function TareasContent() {
       formData.append('priority', newPriority);
       if (newDueDate) formData.append('dueDate', newDueDate);
       if (newAssignedToId) formData.append('assignedToId', newAssignedToId);
+      if (selectedClient) {
+        const ownerTaxpayerId = selectedService?.taxpayerId || selectedClient.taxpayers?.[0]?.id;
+        if (ownerTaxpayerId) formData.append('taxpayerId', String(ownerTaxpayerId));
+      }
+      const chosenService =
+        newServiceOption === 'CUSTOM'
+          ? newCustomService.trim()
+          : selectedService?.concepto || '';
+      if (chosenService) formData.append('serviceName', chosenService);
       if (newFile) formData.append('file', newFile);
 
       const res = await fetch('/api/tasks', {
@@ -400,6 +488,10 @@ function TareasContent() {
         setNewTitle('');
         setNewDescription('');
         setNewDueDate('');
+        setNewTaxpayerId('');
+        setClientSearch('');
+        setNewServiceOption('NONE');
+        setNewCustomService('');
         setNewFile(null);
         loadTasks();
       } else {
@@ -1287,6 +1379,132 @@ function TareasContent() {
                 </div>
               </div>
 
+              <div className="relative">
+                <label className="font-bold text-slate-700 block mb-1">Cliente (Opcional)</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={clientSearch}
+                    onChange={(e) => {
+                      setClientSearch(e.target.value);
+                      if (newTaxpayerId) {
+                        setNewTaxpayerId('');
+                        setNewServiceOption('NONE');
+                      }
+                    }}
+                    placeholder="Escribir nombre, cédula/RUC o teléfono..."
+                    className="w-full p-2.5 pr-8 border border-slate-200 rounded-xl focus:outline-none focus:border-[#166BA3]"
+                  />
+                  {(clientSearch || newTaxpayerId) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClientSearch('');
+                        setNewTaxpayerId('');
+                        setNewServiceOption('NONE');
+                        setNewCustomService('');
+                      }}
+                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                {clientSearch.trim() && !newTaxpayerId && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                    {clientsList
+                      .filter((c) => {
+                        const lower = clientSearch.toLowerCase();
+                        return (
+                          c.fullName?.toLowerCase().includes(lower) ||
+                          c.ruc?.toLowerCase().includes(lower) ||
+                          c.whatsappPhone?.toLowerCase().includes(lower)
+                        );
+                      })
+                      .slice(0, 12)
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setNewTaxpayerId(String(c.id));
+                            setClientSearch(`${c.fullName}${c.ruc ? ` (${c.ruc})` : ''}`);
+                            setNewServiceOption('NONE');
+                            setNewCustomService('');
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-blue-50 text-xs flex flex-col"
+                        >
+                          <span className="font-semibold text-[#1E2A3C]">{c.fullName}</span>
+                          <span className="text-[11px] text-slate-500">
+                            {c.ruc ? `RUC/CI: ${c.ruc}` : ''} {c.whatsappPhone ? `• ${c.whatsappPhone}` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    {clientsList.filter((c) => {
+                      const lower = clientSearch.toLowerCase();
+                      return (
+                        c.fullName?.toLowerCase().includes(lower) ||
+                        c.ruc?.toLowerCase().includes(lower) ||
+                        c.whatsappPhone?.toLowerCase().includes(lower)
+                      );
+                    }).length === 0 && (
+                      <div className="px-3 py-2 text-xs text-slate-400">No se encontraron clientes</div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {newTaxpayerId && (
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Servicio del Cliente</label>
+                  <select
+                    value={newServiceOption}
+                    onChange={(e) => setNewServiceOption(e.target.value)}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-[#166BA3]"
+                  >
+                    <option value="NONE">Sin servicio</option>
+                    {(() => {
+                      const groups = new Map<number, { name: string; services: typeof clientServiceOptions }>();
+                      clientServiceOptions.forEach((svc) => {
+                        const group = groups.get(svc.taxpayerId);
+                        if (group) {
+                          group.services.push(svc);
+                        } else {
+                          groups.set(svc.taxpayerId, { name: svc.taxpayerName, services: [svc] });
+                        }
+                      });
+                      return Array.from(groups.entries()).map(([taxpayerId, group]) => (
+                        <optgroup key={taxpayerId} label={group.name}>
+                          {group.services.map((svc) => (
+                            <option key={svc.key} value={svc.key}>
+                              {svc.concepto}
+                              {svc.monto > 0
+                                ? ` — $${svc.monto.toLocaleString('es-EC', { minimumFractionDigits: 2 })}`
+                                : ''}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ));
+                    })()}
+                    <option value="CUSTOM">+ Agregar servicio...</option>
+                  </select>
+                  {selectedService && (
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Servicio configurado en el expediente de {selectedService.taxpayerName}
+                    </p>
+                  )}
+                  {newServiceOption === 'CUSTOM' && (
+                    <input
+                      type="text"
+                      value={newCustomService}
+                      onChange={(e) => setNewCustomService(e.target.value)}
+                      placeholder="Escribe el nombre del servicio..."
+                      className="w-full p-2 mt-1.5 border border-slate-200 rounded-xl focus:outline-none focus:border-[#166BA3]"
+                    />
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Asignar a Asistente</label>
                 <select
@@ -1295,11 +1513,14 @@ function TareasContent() {
                   className="w-full p-2.5 border border-slate-200 rounded-xl focus:outline-none focus:border-[#166BA3]"
                 >
                   <option value="">Asignar a mí misma (Mayra)</option>
-                  {assistants.map((a) => (
-                    <option key={a.id} value={String(a.id)}>
-                      {a.fullName} ({a.role})
-                    </option>
-                  ))}
+                  <option value="ALL_ASSISTANTS">Todas las asistentes</option>
+                  {assistants
+                    .filter((a) => a.role === 'ASISTENTE')
+                    .map((a) => (
+                      <option key={a.id} value={String(a.id)}>
+                        {a.fullName}
+                      </option>
+                    ))}
                 </select>
               </div>
 

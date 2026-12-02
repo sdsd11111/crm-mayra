@@ -12,7 +12,6 @@ export interface ClientProfileData {
   id: number;
   fullName: string;
   whatsappPhone?: string | null;
-  securityPin?: string | null;
   isVip?: boolean;
   taxpayers: Array<{
     id: number;
@@ -20,8 +19,6 @@ export interface ClientProfileData {
     ruc?: string | null;
     regimen?: string | null;
     dueDay?: number | null;
-    claveSri?: string | null;
-    claveIess?: string | null;
     fechaFirmaExpira?: string | null;
     documentsCount?: number;
   }>;

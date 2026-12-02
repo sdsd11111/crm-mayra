@@ -1,8 +1,8 @@
 // backend/src/routes/whatsapp.ts
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
-import { WhatsAppBotEngine } from '../services/WhatsAppBotEngine';
 import { EvolutionApiService } from '../services/EvolutionApiService';
 
 import { BotOrchestrator } from '../services/bot/botOrchestrator';
@@ -11,6 +11,8 @@ import { OutboundQueueService } from '../services/bot/outboundQueueService';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { MayraVoiceTaskService } from '../services/MayraVoiceTaskService';
 import { PushNotificationService } from '../services/PushNotificationService';
+import { phoneMatchKey } from '../utils/phoneUtils';
+import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import multer from 'multer';
 import { io } from '../index';
 
@@ -29,6 +31,27 @@ const router = Router();
 router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
   try {
     const body = req.body;
+
+    // Seguridad opcional: si se configura WHATSAPP_WEBHOOK_SECRET, exigirlo.
+    // No cambia nada si la variable no está definida (compatibilidad total).
+    const expectedSecret = process.env.WHATSAPP_WEBHOOK_SECRET;
+    if (expectedSecret) {
+      const provided =
+        req.header('x-webhook-secret') ||
+        req.header('x-evolution-webhook-secret') ||
+        (typeof req.query.secret === 'string' ? req.query.secret : '') ||
+        body?.secret ||
+        '';
+      const providedBuf = Buffer.from(String(provided));
+      const expectedBuf = Buffer.from(String(expectedSecret));
+      const secretOk =
+        providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+      if (!secretOk) {
+        res.status(401).json({ status: 'UNAUTHORIZED' });
+        return;
+      }
+    }
+
     const event = body?.event;
     console.log('📩 [Evolution Webhook Event]:', event || 'Unknown');
 
@@ -45,20 +68,13 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
     const cleanPhone = remoteJid.replace('@s.whatsapp.net', '').replace(/\D/g, '');
 
     // Verificar si el número pertenece al equipo interno (Mayra o Asistentes configuradas en el CRM)
-    const assistantUser = await prisma.user.findFirst({
-      where: {
-        phone: { not: null },
-        isActive: true,
-      },
-    });
-
-    // Buscar si el remitente coincide con algún usuario interno (Mayra o Asistente)
     const internalUsers = await prisma.user.findMany({
       where: { phone: { not: null }, isActive: true },
       select: { id: true, fullName: true, phone: true, role: true },
     });
+    const senderPhoneKey = phoneMatchKey(cleanPhone);
     const matchedInternal = internalUsers.find(
-      (u) => u.phone && (cleanPhone.endsWith(u.phone.replace(/\D/g, '').slice(-9)) || u.phone.replace(/\D/g, '') === cleanPhone)
+      (u) => u.phone && phoneMatchKey(u.phone) === senderPhoneKey
     );
 
     // Bot abierto a todos los clientes (filtro de pruebas removido)
@@ -89,15 +105,14 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
     // 4. Ingesta Multimedia Real (Audio, Foto, Documento/PDF, Video a BunnyCDN)
     if (key?.fromMe !== true && body.data?.message) {
       // Buscar si el cliente ya está registrado para agrupar por su ID/RUC
-      const registeredClient = await prisma.clientOwner.findFirst({
-        where: {
-          OR: [
-            { whatsappPhone: cleanPhone },
-            { whatsappPhone: { endsWith: cleanPhone.slice(-9) } },
-          ],
-        },
+      const registeredCandidates = await prisma.clientOwner.findMany({
+        where: { whatsappPhone: { contains: senderPhoneKey } },
         include: { taxpayers: { select: { ruc: true }, take: 1 } },
+        take: 25,
       });
+      const registeredClient = registeredCandidates.find(
+        (c) => phoneMatchKey(c.whatsappPhone) === senderPhoneKey
+      ) || null;
       const clientIdentifier = registeredClient?.taxpayers?.[0]?.ruc || (registeredClient ? `cliente_${registeredClient.id}` : null);
 
       incomingMedia = await MediaIngestionService.processIncomingMedia({
@@ -260,7 +275,10 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
 
       // Verificar si el ticket está pausado por intervención humana
       const activeTicket = await prisma.chatTicket.findFirst({
-        where: { whatsappPhone: cleanPhone },
+        where: {
+          whatsappPhone: cleanPhone,
+          status: { in: ['OPEN', 'ABIERTO', 'PENDING', 'EN_PROCESO'] },
+        },
         orderBy: { updatedAt: 'desc' },
       });
 
@@ -454,10 +472,27 @@ router.get('/chats', async (req: Request, res: Response): Promise<void> => {
       orderBy: { updatedAt: 'desc' },
     });
 
+    // El PIN de seguridad nunca se envía a asistentes, aunque el include lo traiga.
+    // Los montos de servicios también se ocultan en Modo Ciego.
+    const safeTickets = tickets.map((t: any) =>
+      t.clientOwner
+        ? {
+            ...t,
+            clientOwner: {
+              ...t.clientOwner,
+              ...(userRole === 'ASISTENTE' ? { securityPin: undefined } : {}),
+              taxpayers: (t.clientOwner.taxpayers || []).map((tp: any) =>
+                sanitizeTaxpayerForRole(tp, userRole === 'ASISTENTE')
+              ),
+            },
+          }
+        : t
+    );
+
     res.json({
       success: true,
-      count: tickets.length,
-      data: tickets,
+      count: safeTickets.length,
+      data: safeTickets,
       userRole, // Frontend usa esto para decidir qué pestañas mostrar
     });
   } catch (error) {
@@ -872,15 +907,18 @@ router.post('/test-message', async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const botResponse = await WhatsAppBotEngine.handleIncomingMessage({
-      fromPhone: phone,
-      messageText: text,
-      senderName: senderName || 'Cliente Prueba',
-    });
+    const botResponse = await BotOrchestrator.processMessage(
+      {
+        fromPhone: phone,
+        messageText: text,
+        senderName: senderName || 'Cliente Prueba',
+      },
+      { skipDebounce: true }
+    );
 
     res.json({
       success: true,
-      message: 'Mensaje simulado y procesado por el Bot.',
+      message: 'Mensaje simulado y procesado por el bot real.',
       botResponse,
     });
   } catch (error) {

@@ -94,7 +94,8 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
         id: c.id,
         fullName: c.fullName,
         whatsappPhone: c.whatsappPhone,
-        securityPin: c.securityPin,
+        // El PIN es un secreto de autenticación del cliente: no se expone a asistentes.
+        ...(isAssistant ? {} : { securityPin: c.securityPin }),
         isVip: c.isVip,
         dataConsentSigned: c.dataConsentSigned,
         notes: c.notes,
@@ -331,6 +332,7 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
       success: true,
       data: {
         ...client,
+        ...(isAssistant ? { securityPin: undefined } : {}),
         taxpayers: cleanTaxpayers,
         ...(isAssistant
           ? {}
@@ -354,6 +356,111 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
  * Crea un nuevo Dueño Pagador
  */
 const generateRandomPin = (): string => String(Math.floor(1000 + Math.random() * 9000));
+
+// ────────────────────────────────────────────────────────────────────────
+// Utilidades de Modo Ciego para servicios y montos
+// ────────────────────────────────────────────────────────────────────────
+
+function normalizeServiceConcept(value: any): string {
+  return String(value || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseServiceList(raw: any): any[] {
+  if (typeof raw !== 'string') return [];
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('[')) return [];
+  try {
+    const parsed = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Convierte a 0 todos los montos de una lista de servicios (para asistentes). */
+function zeroServiceAmounts(raw: any): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const list = parseServiceList(raw);
+  if (list.length === 0) return String(raw).trim();
+  return JSON.stringify(
+    list.map((item: any, idx: number) => ({
+      ...(item && typeof item === 'object' ? item : {}),
+      id: item?.id || `svc_${Date.now()}_${idx}`,
+      concepto: String(item?.concepto || `Servicio ${idx + 1}`).trim(),
+      monto: 0,
+      freq: item?.freq || 'MENSUAL',
+    }))
+  );
+}
+
+/**
+ * Para asistentes: permite agregar/renombrar servicios, pero conserva los
+ * montos que Mayra ya configuró y asigna 0 a los servicios nuevos.
+ */
+function mergeServiceLists(existingRaw: any, incomingRaw: any): string | null {
+  const existingList = parseServiceList(existingRaw);
+  const incomingList = parseServiceList(incomingRaw);
+
+  if (incomingList.length === 0) {
+    return typeof existingRaw === 'string' && existingRaw.trim() ? existingRaw.trim() : null;
+  }
+
+  const merged = incomingList.map((item: any, idx: number) => {
+    const concept = normalizeServiceConcept(item?.concepto);
+    const previous = existingList.find(
+      (prev: any) => normalizeServiceConcept(prev?.concepto) === concept && concept
+    );
+
+    return {
+      ...(previous || {}),
+      ...(item && typeof item === 'object' ? item : {}),
+      id: previous?.id || item?.id || `svc_${Date.now()}_${idx}`,
+      concepto: String(item?.concepto || previous?.concepto || `Servicio ${idx + 1}`).trim(),
+      monto: previous ? Number(previous.monto) || 0 : 0,
+      freq: item?.freq || previous?.freq || 'MENSUAL',
+    };
+  });
+
+  // No permitir que un asistente elimine servicios existentes por accidente.
+  for (const previous of existingList) {
+    const concept = normalizeServiceConcept(previous?.concepto);
+    if (concept && !merged.some((item: any) => normalizeServiceConcept(item?.concepto) === concept)) {
+      merged.push(previous);
+    }
+  }
+
+  return JSON.stringify(merged);
+}
+
+async function mergeAssistantServiceAmounts(taxpayerId: number, incoming: any): Promise<string | null> {
+  const existing = await prisma.taxpayer.findUnique({
+    where: { id: taxpayerId },
+    select: { servicesBreakdown: true },
+  });
+  return mergeServiceLists(existing?.servicesBreakdown, incoming);
+}
+
+async function mergeAssistantDetailAmounts(taxpayerId: number, incoming: any): Promise<string | null> {
+  const existing = await prisma.taxpayer.findUnique({
+    where: { id: taxpayerId },
+    select: { declaDetalle: true },
+  });
+  return mergeServiceLists(existing?.declaDetalle, incoming);
+}
+
+/** Para creación: si el detalle es un JSON de servicios, lo guarda con montos en 0. */
+function blindDetailForWrite(raw: any): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const text = String(raw).trim();
+  if (!text.startsWith('[')) return text;
+  return mergeServiceLists(null, text);
+}
 
 router.post('/', async (req: Request, res: Response): Promise<void> => {
   try {
@@ -433,7 +540,11 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const isAssistant = req.user?.role === 'ASISTENTE';
     const { fullName, whatsappPhone, email, securityPin, isVip, dataConsentSigned, notes } = req.body;
+
+    // Solo Mayra (ADMIN_MAYRA) puede cambiar el PIN de seguridad de un cliente.
+    const securityPinForUpdate = isAssistant ? undefined : securityPin;
 
     const existingClient = await prisma.clientOwner.findUnique({ where: { id } });
     if (!existingClient) {
@@ -444,14 +555,15 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
     const cleanPhone = whatsappPhone ? whatsappPhone.trim().replace(/\D/g, '') : undefined;
     const isSettingRealPhone = Boolean(cleanPhone && !cleanPhone.startsWith('PENDING_'));
     const shouldAutoGeneratePin =
+      !isAssistant &&
       isSettingRealPhone &&
-      (!securityPin || securityPin === '0000') &&
+      (!securityPinForUpdate || securityPinForUpdate === '0000') &&
       (!existingClient.securityPin || existingClient.securityPin === '0000');
 
     const finalPin = shouldAutoGeneratePin
       ? generateRandomPin()
-      : securityPin !== undefined
-        ? securityPin
+      : securityPinForUpdate !== undefined
+        ? securityPinForUpdate
         : undefined;
 
     const updated = await prisma.clientOwner.update({
@@ -470,7 +582,7 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
     res.json({
       success: true,
       message: 'Cliente actualizado con éxito.',
-      data: updated,
+      data: isAssistant ? { ...updated, securityPin: undefined } : updated,
     });
   } catch (error) {
     console.error('Error al actualizar cliente:', error);
@@ -556,7 +668,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       checkIess: Boolean(checkIess),
       checkSupercias: Boolean(checkSupercias),
       checkPatente: Boolean(checkPatente),
-      declaDetalle: req.body.declaDetalle !== undefined ? (req.body.declaDetalle ? String(req.body.declaDetalle).trim() : null) : null,
+      declaDetalle: isAssistant ? blindDetailForWrite(req.body.declaDetalle) : req.body.declaDetalle !== undefined ? (req.body.declaDetalle ? String(req.body.declaDetalle).trim() : null) : null,
       iceDetalle: req.body.iceDetalle !== undefined ? (req.body.iceDetalle ? String(req.body.iceDetalle).trim() : null) : null,
       anexoDetalle: req.body.anexoDetalle !== undefined ? (req.body.anexoDetalle ? String(req.body.anexoDetalle).trim() : null) : null,
       ivaDetalle: req.body.ivaDetalle !== undefined ? (req.body.ivaDetalle ? String(req.body.ivaDetalle).trim() : null) : null,
@@ -565,7 +677,11 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       iessDetalle: req.body.iessDetalle !== undefined ? (req.body.iessDetalle ? String(req.body.iessDetalle).trim() : null) : null,
       superciasDetalle: req.body.superciasDetalle !== undefined ? (req.body.superciasDetalle ? String(req.body.superciasDetalle).trim() : null) : null,
       patenteDetalle: req.body.patenteDetalle !== undefined ? (req.body.patenteDetalle ? String(req.body.patenteDetalle).trim() : null) : null,
-      servicesBreakdown: req.body.servicesBreakdown !== undefined ? (req.body.servicesBreakdown ? String(req.body.servicesBreakdown).trim() : null) : null,
+      servicesBreakdown: isAssistant
+        ? zeroServiceAmounts(req.body.servicesBreakdown)
+        : req.body.servicesBreakdown !== undefined
+          ? (req.body.servicesBreakdown ? String(req.body.servicesBreakdown).trim() : null)
+          : null,
     };
 
     // Solo ADMIN_MAYRA puede configurar precios de cobro
@@ -586,7 +702,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
     res.status(201).json({
       success: true,
       message: 'Empresa / RUC registrado con éxito.',
-      data: created,
+      data: isAssistant ? sanitizeTaxpayerForRole(created, true) : created,
     });
   } catch (error) {
     console.error('Error al agregar taxpayer:', error);
@@ -644,7 +760,20 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     if (body.checkSupercias !== undefined) dataToUpdate.checkSupercias = Boolean(body.checkSupercias);
     if (body.checkPatente !== undefined) dataToUpdate.checkPatente = Boolean(body.checkPatente);
 
-    if (body.declaDetalle !== undefined) dataToUpdate.declaDetalle = body.declaDetalle ? String(body.declaDetalle).trim() : null;
+    if (body.declaDetalle !== undefined) {
+      if (!isAssistant) {
+        dataToUpdate.declaDetalle = body.declaDetalle ? String(body.declaDetalle).trim() : null;
+      } else {
+        const detailText = body.declaDetalle ? String(body.declaDetalle).trim() : '';
+        if (!detailText) {
+          dataToUpdate.declaDetalle = null;
+        } else if (detailText.startsWith('[')) {
+          dataToUpdate.declaDetalle = await mergeAssistantDetailAmounts(taxpayerId, detailText);
+        } else {
+          dataToUpdate.declaDetalle = detailText;
+        }
+      }
+    }
     if (body.iceDetalle !== undefined) dataToUpdate.iceDetalle = body.iceDetalle ? String(body.iceDetalle).trim() : null;
     if (body.anexoDetalle !== undefined) dataToUpdate.anexoDetalle = body.anexoDetalle ? String(body.anexoDetalle).trim() : null;
     if (body.ivaDetalle !== undefined) dataToUpdate.ivaDetalle = body.ivaDetalle ? String(body.ivaDetalle).trim() : null;
@@ -653,7 +782,13 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     if (body.iessDetalle !== undefined) dataToUpdate.iessDetalle = body.iessDetalle ? String(body.iessDetalle).trim() : null;
     if (body.superciasDetalle !== undefined) dataToUpdate.superciasDetalle = body.superciasDetalle ? String(body.superciasDetalle).trim() : null;
     if (body.patenteDetalle !== undefined) dataToUpdate.patenteDetalle = body.patenteDetalle ? String(body.patenteDetalle).trim() : null;
-    if (body.servicesBreakdown !== undefined) dataToUpdate.servicesBreakdown = body.servicesBreakdown ? String(body.servicesBreakdown).trim() : null;
+    if (body.servicesBreakdown !== undefined) {
+      dataToUpdate.servicesBreakdown = isAssistant
+        ? await mergeAssistantServiceAmounts(taxpayerId, body.servicesBreakdown)
+        : body.servicesBreakdown
+          ? String(body.servicesBreakdown).trim()
+          : null;
+    }
 
     // Campos financieros bloqueados para Asistente
     if (!isAssistant) {
@@ -737,7 +872,7 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     res.json({
       success: true,
       message: 'Empresa / RUC actualizado con éxito.',
-      data: updated,
+      data: isAssistant ? sanitizeTaxpayerForRole(updated, true) : updated,
     });
   } catch (error) {
     console.error('Error al actualizar taxpayer:', error);

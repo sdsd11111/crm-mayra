@@ -1,9 +1,12 @@
 // backend/src/services/bot/tools/botToolsRegistry.ts
-import { Prisma } from '@prisma/client';
+import { DocCategory } from '@prisma/client';
+import crypto from 'crypto';
 import { prisma } from '../../../lib/prisma';
 import { EvolutionApiService } from '../../EvolutionApiService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
+import { inferDocCategoryFromText } from '../../../utils/serviceTagUtils';
+import { ClientLookupSkill } from '../skills/clientLookupSkill';
 import { io } from '../../../index';
 
 export interface ToolExecutionContext {
@@ -12,10 +15,163 @@ export interface ToolExecutionContext {
   ticketId: number;
 }
 
+const VALID_DOC_CATEGORIES = new Set<string>(Object.values(DocCategory));
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_LOCK_MS = 15 * 60 * 1000;
+const PIN_SESSION_MS = 15 * 60 * 1000;
+const IDENTITY_TOKEN_MS = 10 * 60 * 1000;
+
 export class BotToolsRegistry {
-  /**
-   * 1. verify_security_pin: Valida en código TS duro y actualiza BotSession por 15 min
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // Helpers de seguridad y sesión
+  // ────────────────────────────────────────────────────────────────────────
+
+  /** Hash para comparar PINs en tiempo constante (evita timing attacks). */
+  private static hashPin(pin: string): Buffer {
+    return crypto.createHash('sha256').update(String(pin || ''), 'utf8').digest();
+  }
+
+  private static pinsMatch(input: string, expected?: string | null): boolean {
+    if (!expected) return false;
+    const a = this.hashPin(input);
+    const b = this.hashPin(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  private static getFlowData(session: any): Record<string, any> {
+    const raw = session?.flowData;
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as any) } : {};
+  }
+
+  private static async saveFlowData(phone: string, flowData: Record<string, any>): Promise<void> {
+    await prisma.botSession.upsert({
+      where: { whatsappPhone: phone },
+      update: { flowData: flowData as any, lastInteractionAt: new Date() },
+      create: { whatsappPhone: phone, flowData: flowData as any, lastInteractionAt: new Date() },
+    });
+  }
+
+  private static pinLockMessage(flowData: Record<string, any>): string | null {
+    const until = flowData?.pinLockedUntil ? new Date(flowData.pinLockedUntil) : null;
+    if (until && !isNaN(until.getTime()) && until.getTime() > Date.now()) {
+      const mins = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60000));
+      return `🔒 Por seguridad, el ingreso de PIN está bloqueado temporalmente. Intente nuevamente en ${mins} minuto(s) o comuníquese con la Ing. Mayra.`;
+    }
+    return null;
+  }
+
+  private static async registerFailedPin(
+    phone: string,
+    flowData: Record<string, any>
+  ): Promise<{ message: string; locked: boolean }> {
+    const attempts = Number(flowData.pinAttempts || 0) + 1;
+    const next: Record<string, any> = { ...flowData, pinAttempts: attempts };
+    let message = 'PIN de seguridad incorrecto.';
+    let locked = false;
+
+    if (attempts >= MAX_PIN_ATTEMPTS) {
+      next.pinAttempts = 0;
+      next.pinLockedUntil = new Date(Date.now() + PIN_LOCK_MS).toISOString();
+      message =
+        '🔒 Demasiados intentos incorrectos. Por seguridad, el acceso quedó bloqueado por 15 minutos.';
+      locked = true;
+    } else {
+      message += ` Le quedan ${MAX_PIN_ATTEMPTS - attempts} intento(s).`;
+    }
+
+    await this.saveFlowData(phone, next);
+    return { message, locked };
+  }
+
+  private static maskRuc(ruc?: string | null): string {
+    const digits = String(ruc || '').replace(/\D/g, '');
+    if (!digits) return 'S/R';
+    if (digits.length <= 6) return digits;
+    return `${digits.slice(0, 4)}****${digits.slice(-3)}`;
+  }
+
+  private static maskPersonName(name?: string | null): string {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'Cliente';
+    return parts
+      .map((p, idx) => (idx === 0 ? p : `${p.charAt(0)}.`))
+      .join(' ');
+  }
+
+  private static normalizeDocCategory(raw?: string | null): DocCategory | null {
+    const value = String(raw || '').trim();
+    if (!value) return null;
+
+    const cleaned = value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_');
+
+    if (VALID_DOC_CATEGORIES.has(cleaned)) {
+      return cleaned as DocCategory;
+    }
+
+    // Alias frecuentes que el LLM puede devolver.
+    const aliases: Record<string, DocCategory> = {
+      RUC_SRI: DocCategory.RUC_CERTIFICADO,
+      RUC: DocCategory.RUC_CERTIFICADO,
+      CERTIFICADO_RUC: DocCategory.RUC_CERTIFICADO,
+      CERTIFICADO: DocCategory.RUC_CERTIFICADO,
+      DECLARACION_SRI: DocCategory.DECLARACION_IVA,
+      DECLARACION: DocCategory.DECLARACION_IVA,
+      IVA: DocCategory.DECLARACION_IVA,
+      RENTA: DocCategory.DECLARACION_RENTA,
+      ATS: DocCategory.ANEXO_ATS,
+      ANEXOS: DocCategory.ANEXO_ATS,
+      ICE: DocCategory.DECLARACION_ICE,
+      SUPERCIAS: DocCategory.SUPERCIAS_ESTADOS,
+      BALANCE: DocCategory.SUPERCIAS_ESTADOS,
+      PLANILLA: DocCategory.PLANILLA_IESS_SUT,
+      IESS: DocCategory.PLANILLA_IESS_SUT,
+      SUT: DocCategory.PLANILLA_IESS_SUT,
+      FACTURA: DocCategory.FACTURA_EMITIDA,
+      FIRMA: DocCategory.FIRMA_ELECTRONICA_P12,
+      P12: DocCategory.FIRMA_ELECTRONICA_P12,
+      PROYECCION: DocCategory.PROYECCION_RENTA,
+      NOMBRAMIENTO: DocCategory.NOMBRAMIENTO_ESCRITURA,
+    };
+
+    if (aliases[cleaned]) return aliases[cleaned];
+
+    // Texto libre: "declaración de iva de mayo", "certificado de ruc", etc.
+    const inferred = inferDocCategoryFromText(value);
+    return inferred === DocCategory.OTRO_DOCUMENTO ? null : inferred;
+  }
+
+  private static resolveFileExtension(fileType?: string | null, url?: string | null): string {
+    const mimeMap: Record<string, string> = {
+      'application/pdf': 'pdf',
+      'application/msword': 'doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/vnd.ms-excel': 'xls',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'application/zip': 'zip',
+    };
+
+    if (fileType && mimeMap[fileType]) return mimeMap[fileType];
+
+    if (fileType && fileType.includes('/')) {
+      const fromMime = fileType.split('/').pop()?.split(';')[0]?.trim();
+      if (fromMime && fromMime.length <= 8) return fromMime.replace(/^\./, '');
+    }
+    if (fileType && /^[a-zA-Z0-9]{2,6}$/.test(fileType)) {
+      return fileType.toLowerCase();
+    }
+    const match = String(url || '').match(/\.([a-zA-Z0-9]{2,6})(?:\?|#|$)/);
+    return match ? match[1].toLowerCase() : 'pdf';
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
+  // 1. verify_security_pin: validación con bloqueo por intentos
+  // ────────────────────────────────────────────────────────────────────────
   public static async verifySecurityPin(
     ctx: ToolExecutionContext,
     args: { pin: string }
@@ -24,22 +180,41 @@ export class BotToolsRegistry {
       return { success: false, message: 'El número no corresponde a un cliente con PIN configurado.' };
     }
 
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: ctx.phone },
+    });
+    const flowData = this.getFlowData(session);
+
+    const lockMessage = this.pinLockMessage(flowData);
+    if (lockMessage) {
+      return { success: false, message: lockMessage };
+    }
+
     const client = await prisma.clientOwner.findUnique({
       where: { id: ctx.clientOwnerId },
       select: { securityPin: true },
     });
 
-    const cleanInput = String(args.pin || '').trim();
-    if (!client?.securityPin || client.securityPin !== cleanInput) {
-      return { success: false, message: 'PIN de seguridad incorrecto.' };
+    const cleanInput = String(args.pin || '').replace(/\D/g, '');
+    if (!cleanInput || !this.pinsMatch(cleanInput, client?.securityPin)) {
+      const failure = await this.registerFailedPin(ctx.phone, flowData);
+      return { success: false, message: failure.message };
     }
 
-    const validUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
+    const validUntil = new Date(Date.now() + PIN_SESSION_MS);
 
     await prisma.botSession.upsert({
       where: { whatsappPhone: ctx.phone },
-      update: { pinVerifiedUntil: validUntil, lastInteractionAt: new Date() },
-      create: { whatsappPhone: ctx.phone, pinVerifiedUntil: validUntil },
+      update: {
+        pinVerifiedUntil: validUntil,
+        lastInteractionAt: new Date(),
+        flowData: { ...flowData, pinAttempts: 0, pinLockedUntil: null } as any,
+      },
+      create: {
+        whatsappPhone: ctx.phone,
+        pinVerifiedUntil: validUntil,
+        flowData: { pinAttempts: 0, pinLockedUntil: null } as any,
+      },
     });
 
     return {
@@ -48,18 +223,223 @@ export class BotToolsRegistry {
     };
   }
 
-  /**
-   * 2. send_client_document: Busca en Document. Exige PIN en código si es sensible.
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // 2. lookup_client_identity: reconoce clientes que escriben desde otro número
+  // ────────────────────────────────────────────────────────────────────────
+  public static async lookupClientIdentity(
+    ctx: ToolExecutionContext,
+    args: { query: string }
+  ): Promise<{
+    found: boolean;
+    alreadyIdentified?: boolean;
+    candidates?: Array<{
+      token: string;
+      displayName: string;
+      clientName: string;
+      ruc: string;
+      isCompany: boolean;
+    }>;
+    message: string;
+  }> {
+    if (ctx.clientOwnerId) {
+      return {
+        found: true,
+        alreadyIdentified: true,
+        message: 'El número ya está vinculado a una ficha de cliente. Atienda directamente.',
+      };
+    }
+
+    const query = String(args.query || '').trim();
+    if (query.length < 4) {
+      return { found: false, message: 'Indique un RUC, cédula o nombre más completo para buscar.' };
+    }
+
+    const candidates = await ClientLookupSkill.findIdentityCandidates(query);
+    if (candidates.length === 0) {
+      return {
+        found: false,
+        message:
+          'No se encontró ninguna coincidencia en el directorio. Confirme el RUC/cédula o el nombre completo, o derive a GERENCIAL_MAYRA si es cliente nuevo.',
+      };
+    }
+
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: ctx.phone },
+    });
+    const flowData = this.getFlowData(session);
+
+    const tokens = candidates.map((c) => ({
+      token: crypto.randomUUID(),
+      ...c,
+    }));
+
+    await this.saveFlowData(ctx.phone, {
+      ...flowData,
+      identityCandidates: tokens,
+      identityCandidatesExpiresAt: new Date(Date.now() + IDENTITY_TOKEN_MS).toISOString(),
+    });
+
+    return {
+      found: true,
+      candidates: tokens.map((c) => ({
+        token: c.token,
+        displayName: c.razonSocial || c.clientName,
+        clientName: this.maskPersonName(c.clientName),
+        ruc: this.maskRuc(c.ruc),
+        isCompany: Boolean(c.razonSocial),
+      })),
+      message:
+        'Se encontraron posibles coincidencias. Pida al cliente que confirme su empresa/nombre y luego solicite su PIN de 4 dígitos para vincular la conversación de forma segura.',
+    };
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
+  // 3. link_client_with_pin: vincula el chat a una ficha existente con PIN
+  // ────────────────────────────────────────────────────────────────────────
+  public static async linkClientWithPin(
+    ctx: ToolExecutionContext,
+    args: { token: string; pin: string }
+  ): Promise<{ success: boolean; clientName?: string; message: string }> {
+    if (ctx.clientOwnerId) {
+      return {
+        success: true,
+        message: 'La conversación ya está vinculada a una ficha de cliente.',
+      };
+    }
+
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: ctx.phone },
+    });
+    const flowData = this.getFlowData(session);
+
+    if (flowData.linkedClientOwnerId) {
+      return {
+        success: true,
+        message: 'La conversación ya está vinculada a una ficha de cliente.',
+      };
+    }
+
+    const lockMessage = this.pinLockMessage(flowData);
+    if (lockMessage) {
+      return { success: false, message: lockMessage };
+    }
+
+    const expiresAt = flowData.identityCandidatesExpiresAt
+      ? new Date(flowData.identityCandidatesExpiresAt)
+      : null;
+    const candidates: any[] = Array.isArray(flowData.identityCandidates)
+      ? flowData.identityCandidates
+      : [];
+
+    if (!candidates.length || !expiresAt || expiresAt.getTime() < Date.now()) {
+      return {
+        success: false,
+        message:
+          'La búsqueda de identidad expiró. Vuelva a solicitar el RUC/nombre y use lookup_client_identity nuevamente.',
+      };
+    }
+
+    const candidate = candidates.find((c) => c.token === String(args.token || ''));
+    if (!candidate) {
+      return {
+        success: false,
+        message: 'El token de identidad no es válido. Vuelva a buscar el cliente por RUC/nombre.',
+      };
+    }
+
+    const client = await prisma.clientOwner.findUnique({
+      where: { id: Number(candidate.clientOwnerId) },
+      select: { id: true, fullName: true, securityPin: true },
+    });
+
+    if (!client) {
+      return { success: false, message: 'No se encontró la ficha del cliente.' };
+    }
+
+    const cleanPin = String(args.pin || '').replace(/\D/g, '');
+    if (!cleanPin || !this.pinsMatch(cleanPin, client.securityPin)) {
+      const failure = await this.registerFailedPin(ctx.phone, flowData);
+      return { success: false, message: failure.message };
+    }
+
+    const validUntil = new Date(Date.now() + PIN_SESSION_MS);
+
+    await prisma.botSession.upsert({
+      where: { whatsappPhone: ctx.phone },
+      update: {
+        pinVerifiedUntil: validUntil,
+        lastInteractionAt: new Date(),
+        flowData: {
+          ...flowData,
+          linkedClientOwnerId: client.id,
+          linkedAt: new Date().toISOString(),
+          identityCandidates: [],
+          identityCandidatesExpiresAt: null,
+          pinAttempts: 0,
+          pinLockedUntil: null,
+        } as any,
+      },
+      create: {
+        whatsappPhone: ctx.phone,
+        pinVerifiedUntil: validUntil,
+        flowData: {
+          linkedClientOwnerId: client.id,
+          linkedAt: new Date().toISOString(),
+          pinAttempts: 0,
+          pinLockedUntil: null,
+        } as any,
+      },
+    });
+
+    // Vincular también el ticket actual para que el CRM muestre la ficha correcta.
+    await prisma.chatTicket
+      .update({ where: { id: ctx.ticketId }, data: { clientOwnerId: client.id } })
+      .catch(() => {});
+
+    return {
+      success: true,
+      clientName: client.fullName,
+      message: `Identidad validada con PIN. La conversación quedó vinculada a la ficha de ${client.fullName}.`,
+    };
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
+  // 4. send_client_document: búsqueda robusta y envío del archivo real
+  // ────────────────────────────────────────────────────────────────────────
   public static async sendClientDocument(
     ctx: ToolExecutionContext,
     args: { ruc?: string; category: string; year?: number; month?: number }
   ): Promise<{ success: boolean; message: string }> {
+    const requested = String(args.category || '').trim();
+
+    // El bot moderno no entrega claves/contraseñas por chat (ni aunque pida PIN).
+    // Se derivan a Mayra para validación segura.
+    if (/CLAVE|PASSWORD|CONTRASE/i.test(requested)) {
+      await prisma.chatTicket.update({
+        where: { id: ctx.ticketId },
+        data: { queueType: 'GERENCIAL_MAYRA', needsHumanAttention: true, botPaused: true },
+      });
+      return {
+        success: false,
+        message:
+          'Por seguridad, las claves y contraseñas no se envían por este canal. La Ing. Mayra validará su identidad y se las entregará por un medio seguro.',
+      };
+    }
+
+    const category = this.normalizeDocCategory(requested);
+
+    if (!category) {
+      return {
+        success: false,
+        message:
+          'No pude identificar con certeza qué documento necesita. Indique por favor si es declaración de IVA, Renta, Anexos/ATS, certificado RUC, planillas IESS, firma electrónica u otro.',
+      };
+    }
+
     // Escudo de seguridad en código TS para firmas y claves
     const isSensitive =
-      args.category === 'FIRMA_ELECTRONICA_P12' ||
-      args.category.includes('CLAVE') ||
-      args.category.includes('PASSWORD');
+      category === DocCategory.FIRMA_ELECTRONICA_P12 ||
+      /CLAVE|PASSWORD|CONTRASE/i.test(requested);
 
     if (isSensitive) {
       const session = await prisma.botSession.findUnique({
@@ -70,13 +450,16 @@ export class BotToolsRegistry {
       if (!session?.pinVerifiedUntil || session.pinVerifiedUntil < now) {
         return {
           success: false,
-          message: 'PIN_REQUIRED: Para acceder a documentos o firmas con claves confidenciales, debe ingresar primero su PIN de seguridad de 4 dígitos.',
+          message:
+            'PIN_REQUIRED: Para acceder a documentos o firmas con claves confidenciales, debe ingresar primero su PIN de seguridad de 4 dígitos.',
         };
       }
     }
 
-    const whereDoc: any = {};
-    if (args.category) whereDoc.category = args.category;
+    const whereDoc: any = {
+      OR: [{ category }, { serviceTag: category }],
+    };
+
     if (args.year) whereDoc.periodYear = Number(args.year);
     if (args.month) whereDoc.periodMonth = Number(args.month);
 
@@ -84,63 +467,92 @@ export class BotToolsRegistry {
       if (!ctx.clientOwnerId) {
         return { success: false, message: 'Operación no permitida para usuarios no registrados.' };
       }
-      const tp = await prisma.taxpayer.findFirst({
-        where: {
-          ruc: args.ruc,
-          clientOwnerId: ctx.clientOwnerId, // ESCUDO ESTRICTO MULTI-TENANT
-        },
+
+      const rucDigits = String(args.ruc).replace(/\D/g, '');
+      const taxpayers = await prisma.taxpayer.findMany({
+        where: { clientOwnerId: ctx.clientOwnerId },
+        select: { id: true, ruc: true },
       });
-      if (tp) {
-        whereDoc.taxpayerId = tp.id;
-      } else {
+      const tp = taxpayers.find(
+        (t) => String(t.ruc || '').replace(/\D/g, '') === rucDigits
+      );
+
+      if (!tp) {
         return {
           success: false,
           message: 'No posee ninguna empresa asociada a su cuenta con el RUC indicado.',
         };
       }
+      whereDoc.taxpayerId = tp.id;
     } else if (ctx.clientOwnerId) {
       const taxpayers = await prisma.taxpayer.findMany({
         where: { clientOwnerId: ctx.clientOwnerId },
         select: { id: true },
       });
-      whereDoc.taxpayerId = { in: taxpayers.map(t => t.id) };
+      whereDoc.taxpayerId = { in: taxpayers.map((t) => t.id) };
     } else {
       return { success: false, message: 'Operación no autorizada.' };
     }
 
     const doc = await prisma.document.findFirst({
       where: whereDoc,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
     });
 
-    if (doc) {
-      // Envía el PDF/documento adjunto directamente por WhatsApp
-      const ext = doc.fileType?.includes('/') ? doc.fileType.split('/').pop() : (doc.fileType || 'pdf');
-      await EvolutionApiService.sendMediaMessage({
-        number: ctx.phone,
-        mediaUrl: doc.bunnyUrl,
-        caption: `📄 Aquí tiene su documento oficial: *${doc.title}*`,
-        mediaType: 'document',
-        fileName: `${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.${ext}`,
+    if (!doc) {
+      // Si no existe, enruta a las asistentes para que lo carguen
+      await prisma.chatTicket.update({
+        where: { id: ctx.ticketId },
+        data: { queueType: 'OPERATIVA_CHICAS', needsHumanAttention: true },
       });
-      return { success: true, message: `Documento "${doc.title}" enviado al cliente por WhatsApp.` };
+
+      return {
+        success: false,
+        message: `El documento solicitado (${category}) aún no consta en el sistema para ese período. Se ha notificado al equipo de asistentes para que lo elaboren o carguen.`,
+      };
     }
 
-    // Si no existe, enruta a las asistentes para que lo carguen
-    await prisma.chatTicket.update({
-      where: { id: ctx.ticketId },
-      data: { queueType: 'OPERATIVA_CHICAS' },
+    const ext = this.resolveFileExtension(doc.fileType, doc.bunnyUrl);
+    const safeTitle = doc.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+    const sendRes = await EvolutionApiService.sendMediaMessage({
+      number: ctx.phone,
+      mediaUrl: doc.bunnyUrl,
+      caption: `📄 Aquí tiene su documento oficial: *${doc.title}*`,
+      mediaType: 'document',
+      fileName: `${safeTitle}.${ext}`,
     });
 
-    return {
-      success: false,
-      message: `El documento solicitado (${args.category}) aún no consta en el sistema. Se ha notificado al equipo de asistentes para que lo elaboren o carguen.`,
-    };
+    if (!sendRes.success) {
+      await prisma.chatTicket.update({
+        where: { id: ctx.ticketId },
+        data: { queueType: 'OPERATIVA_CHICAS', needsHumanAttention: true },
+      });
+      return {
+        success: false,
+        message:
+          'No se pudo enviar el archivo por WhatsApp en este momento. Se notificó al equipo de asistentes para que lo reenvíe.',
+      };
+    }
+
+    // Registrar el messageId del archivo enviado para que el eco fromMe
+    // no se interprete como intervención humana ni pause el bot.
+    const sentMsgId = (sendRes.data as any)?.key?.id;
+    if (sentMsgId) {
+      await prisma.processedWebhookEvent
+        .create({ data: { messageId: sentMsgId } })
+        .catch(() => {});
+    }
+
+    await prisma.document
+      .update({ where: { id: doc.id }, data: { sentByWhatsapp: true } })
+      .catch(() => {});
+
+    return { success: true, message: `Documento "${doc.title}" enviado al cliente por WhatsApp.` };
   }
 
-  /**
-   * 3. get_account_balance_and_banks: Consulta saldo exacto y cuentas bancarias oficiales
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // 5. get_account_balance_and_banks
+  // ────────────────────────────────────────────────────────────────────────
   public static async getAccountBalanceAndBanks(
     ctx: ToolExecutionContext
   ): Promise<{ saldoPendiente: number; banks: string; message: string }> {
@@ -174,9 +586,9 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     };
   }
 
-  /**
-   * 4. register_payment_promise: Registra la fecha comprometida de pago
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // 6. register_payment_promise
+  // ────────────────────────────────────────────────────────────────────────
   public static async registerPaymentPromise(
     ctx: ToolExecutionContext,
     args: { promisedDate: string; amount?: number; notes?: string }
@@ -202,9 +614,9 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     };
   }
 
-  /**
-   * 5. save_firma_electronica_step: Guarda avance en BotSession.flowData en MySQL
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // 7. save_firma_electronica_step
+  // ────────────────────────────────────────────────────────────────────────
   public static async saveFirmaElectronicaStep(
     ctx: ToolExecutionContext,
     args: { hasRuc?: boolean; years?: number; stepCompleted: string; notes?: string }
@@ -238,17 +650,33 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
         },
       });
 
+      // Obtener nombre real del cliente/empresa para la tarea
+      const owner = ctx.clientOwnerId
+        ? await prisma.clientOwner.findUnique({
+            where: { id: ctx.clientOwnerId },
+            select: {
+              fullName: true,
+              taxpayers: { select: { id: true, razonSocial: true }, take: 1 },
+            },
+          })
+        : null;
+      const taxpayer = owner?.taxpayers?.[0];
+      const clientLabel = taxpayer?.razonSocial || owner?.fullName || `Cliente ${ctx.phone}`;
+
       // Crear Task de alta prioridad para Mayra
       const mayraUser = await prisma.user.findFirst({ where: { role: 'ADMIN_MAYRA' } });
       if (mayraUser) {
         await prisma.task.create({
           data: {
-            title: `🔐 Firma Electrónica por Emitir: ${currentData?.razonSocial || 'Cliente'}`,
+            title: `🔐 Firma Electrónica por Emitir: ${clientLabel}`.slice(0, 120),
             description: `El cliente ha completado los requisitos de firma electrónica y envió confirmación de pago por WhatsApp. Validar acreditación bancaria y autorizar emisión a las asistentes. Tel: ${ctx.phone}`,
             dueDate: new Date(),
             status: 'PENDIENTE',
             createdById: mayraUser.id,
             assignedToId: mayraUser.id,
+            taxpayerId: taxpayer?.id ?? null,
+            serviceConcept: 'Firma Electrónica',
+            serviceTag: DocCategory.FIRMA_ELECTRONICA_P12,
           },
         }).catch(() => {});
       }
@@ -270,9 +698,9 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     };
   }
 
-  /**
-   * 6. transfer_to_human: Cambia la cola, activa botPaused + needsHumanAttention, emite WebSocket, Push y WhatsApp al equipo
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // 8. transfer_to_human
+  // ────────────────────────────────────────────────────────────────────────
   public static async transferToHuman(
     ctx: ToolExecutionContext,
     args: { queue: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA'; summary: string }
@@ -347,9 +775,9 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     };
   }
 
-  /**
-   * 7. reset_active_flow: Marca el trámite como no deseado o completado y vuelve a IDLE sin pausar el bot
-   */
+  // ────────────────────────────────────────────────────────────────────────
+  // 9. reset_active_flow
+  // ────────────────────────────────────────────────────────────────────────
   public static async resetActiveFlow(
     ctx: ToolExecutionContext
   ): Promise<{ success: boolean; message: string }> {
@@ -381,4 +809,3 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
     };
   }
 }
-

@@ -54,6 +54,15 @@ export class BotOrchestrator {
       timer: null as unknown as NodeJS.Timeout,
     };
 
+    // Si el texto acumulado hasta ahora es solo un saludo corto, esperar 6s por si el cliente está escribiendo su pedido
+    const combinedSoFar = entry.texts.join('\n').trim();
+    const isOnlyGreetingSoFar =
+      !entry.mediaInfo &&
+      /^(hola|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|buenas|saludos|hey|hi|hello|qu[eé]\s+tal)[!.,¡¿?\s]*$/i.test(
+        combinedSoFar
+      );
+    const effectiveDelay = isOnlyGreetingSoFar ? Math.max(delayMs, 6000) : delayMs;
+
     entry.timer = setTimeout(async () => {
       if (this.processingPhones.has(key)) {
         // Si el turno anterior sigue generando, reintentar en 1.5s
@@ -75,7 +84,7 @@ export class BotOrchestrator {
       } finally {
         this.processingPhones.delete(key);
       }
-    }, delayMs);
+    }, effectiveDelay);
 
     this.debounceMap.set(key, entry);
   }
@@ -83,15 +92,21 @@ export class BotOrchestrator {
   /**
    * Orquesta la llegada de un mensaje con arquitectura de skills y buffer de 10s
    */
-  public static async processMessage(msg: IncomingBotMessage): Promise<{
+  public static async processMessage(
+    msg: IncomingBotMessage,
+    options?: { skipDebounce?: boolean }
+  ): Promise<{
     handled: boolean;
     replyText: string;
     queue: string;
   }> {
     const rawPhone = msg.fromPhone.replace(/\D/g, '');
 
-    // 1. Buffer de coalescencia humana: 10 segundos para acumular líneas seguidas
-    const consolidatedText = await DebounceQueueSkill.enqueueMessage(rawPhone, msg.messageText);
+    // 1. Buffer de coalescencia humana: 10 segundos para acumular líneas seguidas.
+    //    En el simulador se omite para responder de inmediato.
+    const consolidatedText = options?.skipDebounce
+      ? msg.messageText.trim()
+      : await DebounceQueueSkill.enqueueMessage(rawPhone, msg.messageText);
 
     // 2. Skill de Búsqueda y Registro Automático de Clientes
     const { client, isNewClient } = await ClientLookupSkill.identifyClient(rawPhone, msg.senderName);
@@ -99,9 +114,12 @@ export class BotOrchestrator {
     // 3. Skill de Memoria Deslizante (10 mensajes + resumen acumulado)
     const { summary, recentMessages } = await SlidingMemorySkill.getMemory(rawPhone);
 
-    // 4. Obtener o crear ticket inicial para contexto de ejecución
+    // 4. Obtener o crear ticket ACTIVO para contexto de ejecución
     const existingTicket = await prisma.chatTicket.findFirst({
-      where: { whatsappPhone: rawPhone },
+      where: {
+        whatsappPhone: rawPhone,
+        status: { in: ['OPEN', 'ABIERTO', 'PENDING', 'EN_PROCESO'] },
+      },
       orderBy: { updatedAt: 'desc' },
     });
 
@@ -172,6 +190,7 @@ export class BotOrchestrator {
       queue: turnResult.targetQueue,
       incomingText: consolidatedText,
       responseText: turnResult.replyText,
+      mediaInfo: msg.mediaInfo,
       isEscalated: turnResult.requiresHuman,
       escalationReason: turnResult.humanReason,
     });

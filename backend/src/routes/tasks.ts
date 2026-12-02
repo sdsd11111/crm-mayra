@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { SriTaskCronService } from '../services/SriTaskCronService';
+import { io } from '../index';
 
 const router = Router();
 router.use(authenticateToken);
@@ -20,7 +21,7 @@ const upload = multer({
  * GET /api/tasks
  * Devuelve las tareas:
  * - Si se pasa ?all=true (solo ADMIN_MAYRA en el módulo de gestión): devuelve todas las tareas.
- * - Por defecto (Dashboard o Asistente): solo devuelve las tareas asignadas específicamente al usuario que consulta.
+ * - Por defecto (Dashboard y Asistentes): solo devuelve las tareas asignadas al usuario que consulta.
  */
 router.get('/', async (req: Request, res: Response): Promise<void> => {
   try {
@@ -28,9 +29,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
     const isAdmin = user.role === 'ADMIN_MAYRA';
     const showAll = isAdmin && req.query.all === 'true';
 
-    const whereCondition = showAll || user.role === 'ASISTENTE'
-      ? {}
-      : { assignedToId: user.id };
+    const whereCondition = showAll ? {} : { assignedToId: user.id };
 
     const tasks = await prisma.task.findMany({
       where: whereCondition,
@@ -99,10 +98,52 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
       return;
     }
 
-    const { title, description, priority, dueDate, assignedToId } = req.body;
+    const { title, description, priority, dueDate, assignedToId, taxpayerId, serviceName } = req.body;
 
     if (!title || !title.trim()) {
       res.status(400).json({ success: false, message: 'El título de la tarea es obligatorio.' });
+      return;
+    }
+
+    const parsedTaxpayerId = taxpayerId ? parseInt(taxpayerId, 10) : null;
+    const finalDescription = [
+      serviceName ? `Servicio: ${String(serviceName).trim()}` : '',
+      description?.trim() || '',
+    ]
+      .filter(Boolean)
+      .join('\n') || null;
+
+    if (assignedToId === 'ALL_ASSISTANTS') {
+      const activeAssistants = await prisma.user.findMany({
+        where: { role: 'ASISTENTE', isActive: true },
+        select: { id: true },
+      });
+      const targetIds = activeAssistants.length > 0 ? activeAssistants.map((u) => u.id) : [req.user!.id];
+      const createdTasks = await Promise.all(
+        targetIds.map((uid) =>
+          prisma.task.create({
+            data: {
+              title: title.trim(),
+              description: finalDescription,
+              priority: priority || 'MEDIA',
+              status: 'PENDIENTE',
+              dueDate: dueDate ? new Date(dueDate) : null,
+              createdById: req.user!.id,
+              assignedToId: uid,
+              ...(parsedTaxpayerId ? { taxpayerId: parsedTaxpayerId } : {}),
+              fileUrl,
+              fileName,
+              fileType,
+            },
+            include: {
+              createdBy: { select: { id: true, fullName: true, username: true } },
+              assignedTo: { select: { id: true, fullName: true, username: true } },
+            },
+          })
+        )
+      );
+      createdTasks.forEach((t) => io.emit('task:created', t));
+      res.status(201).json({ success: true, task: createdTasks[0], tasks: createdTasks });
       return;
     }
 
@@ -130,12 +171,13 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
     const task = await prisma.task.create({
       data: {
         title: title.trim(),
-        description: description?.trim() || null,
+        description: finalDescription,
         priority: priority || 'MEDIA',
         status: 'PENDIENTE',
         dueDate: dueDate ? new Date(dueDate) : null,
         createdById: req.user!.id,
         assignedToId: assignedId,
+        ...(parsedTaxpayerId ? { taxpayerId: parsedTaxpayerId } : {}),
         fileUrl,
         fileName,
         fileType,

@@ -1,4 +1,7 @@
 // backend/src/services/WhatsAppBotEngine.ts
+//
+// DEPRECADO: este motor antiguo se conserva únicamente para scripts de prueba.
+// El webhook real de Evolution y el simulador del CRM usan BotOrchestrator.
 import { prisma } from '../lib/prisma';
 import { EvolutionApiService } from './EvolutionApiService';
 import { DeepSeekAiService } from './DeepSeekAiService';

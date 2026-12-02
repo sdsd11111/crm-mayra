@@ -41,7 +41,7 @@ export class CallCenterDispatcherSkill {
     let ticket = await prisma.chatTicket.findFirst({
       where: {
         whatsappPhone: cleanPhone,
-        status: { in: ['OPEN', 'ABIERTO', 'PENDING'] },
+        status: { in: ['OPEN', 'ABIERTO', 'PENDING', 'EN_PROCESO'] },
       },
     });
 
@@ -56,12 +56,13 @@ export class CallCenterDispatcherSkill {
         },
       });
     } else {
-      // Actualizar cola y estado
+      // Actualizar cola, estado y ficha del cliente si se identificó después
       ticket = await prisma.chatTicket.update({
         where: { id: ticket.id },
         data: {
           queueType: queue,
           status: isEscalated ? 'ABIERTO' : ticket.status,
+          ...(clientOwnerId && !ticket.clientOwnerId ? { clientOwnerId } : {}),
         },
       });
     }

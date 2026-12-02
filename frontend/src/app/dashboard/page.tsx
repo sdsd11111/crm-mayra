@@ -159,6 +159,7 @@ function DashboardView() {
   const [copiedSriId, setCopiedSriId] = useState<string | null>(null);
 
   const [clients, setClients] = useState<Client[]>([]);
+  const [abonoClientSearch, setAbonoClientSearch] = useState('');
 
   const [whatsappStats, setWhatsappStats] = useState<WhatsappStats>({
     pendingMessages: { gerencial: 0, operativa: 0, cobranza: 0 },
@@ -1398,21 +1399,76 @@ function DashboardView() {
                 </div>
               )}
 
-              <div>
+              <div className="relative">
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Contribuyente *</label>
-                <select
-                  required
-                  value={selectedClientId}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white text-[#1E2A3C] focus:ring-1 focus:ring-[#166BA3] focus:outline-none"
-                >
-                  <option value="">Seleccione contribuyente...</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.fullName}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <input
+                    type="text"
+                    required={!selectedClientId}
+                    value={abonoClientSearch}
+                    onChange={(e) => {
+                      setAbonoClientSearch(e.target.value);
+                      if (selectedClientId) setSelectedClientId('');
+                    }}
+                    placeholder="Escribir nombre, cédula/RUC o teléfono..."
+                    className="w-full px-3 py-2 pr-8 rounded-xl border border-gray-200 text-xs bg-white text-[#1E2A3C] focus:ring-1 focus:ring-[#166BA3] focus:outline-none"
+                  />
+                  {(abonoClientSearch || selectedClientId) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAbonoClientSearch('');
+                        setSelectedClientId('');
+                      }}
+                      className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-600"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+                {abonoClientSearch.trim() && !selectedClientId && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-lg divide-y divide-gray-100">
+                    {clients
+                      .filter((c) => {
+                        const lower = abonoClientSearch.toLowerCase();
+                        return (
+                          c.fullName?.toLowerCase().includes(lower) ||
+                          (c as any).ruc?.toLowerCase().includes(lower) ||
+                          (c as any).whatsappPhone?.toLowerCase().includes(lower) ||
+                          (c as any).phone?.toLowerCase().includes(lower)
+                        );
+                      })
+                      .slice(0, 12)
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedClientId(String(c.id));
+                            setAbonoClientSearch(`${c.fullName}${(c as any).ruc ? ` (${(c as any).ruc})` : ''}`);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-blue-50 text-xs flex flex-col"
+                        >
+                          <span className="font-semibold text-[#1E2A3C]">{c.fullName}</span>
+                          <span className="text-[11px] text-gray-500">
+                            {(c as any).ruc ? `RUC/CI: ${(c as any).ruc}` : ''}{' '}
+                            {(c as any).whatsappPhone ? `• ${(c as any).whatsappPhone}` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    {clients.filter((c) => {
+                      const lower = abonoClientSearch.toLowerCase();
+                      return (
+                        c.fullName?.toLowerCase().includes(lower) ||
+                        (c as any).ruc?.toLowerCase().includes(lower) ||
+                        (c as any).whatsappPhone?.toLowerCase().includes(lower) ||
+                        (c as any).phone?.toLowerCase().includes(lower)
+                      );
+                    }).length === 0 && (
+                      <div className="px-3 py-2 text-xs text-gray-400">No se encontraron contribuyentes</div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

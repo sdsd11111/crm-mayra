@@ -902,7 +902,7 @@ function ClientDetailView() {
     setOwnerName(client.fullName);
     setOwnerPhone(client.whatsappPhone);
     setOwnerEmail(client.email || client.taxpayers?.[0]?.email || '');
-    setOwnerPin(client.securityPin);
+    setOwnerPin(client.securityPin || '');
     setOwnerIsVip(client.isVip);
     setOwnerConsent(client.dataConsentSigned);
     setOwnerNotes(client.notes || '');
