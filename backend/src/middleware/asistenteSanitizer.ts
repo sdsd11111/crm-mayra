@@ -18,16 +18,7 @@ const FINANCIAL_FIELDS = new Set([
   'amount',
   'paymentPromises',
   'devIvaRecords',
-  'claveSri',
-  'claveFirma',
-  'claveSalar',
-  'claveSut',
-  'claveIess',
-  'claveSupercias',
-  'claveSercop',
   'securityPin',
-  'firmaFileUrl',
-  'firmaExpira',
 ]);
 
 /**

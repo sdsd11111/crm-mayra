@@ -23,15 +23,6 @@ export function sanitizeTaxpayerForRole(taxpayer: any, isAssistant: boolean): an
       servicesBreakdown,
       servicePrices,
       declaDetalle,
-      claveSri,
-      claveFirma,
-      claveSalar,
-      claveSut,
-      claveIess,
-      claveSupercias,
-      claveSercop,
-      firmaFileUrl,
-      firmaExpira,
       ...safeFields
     } = taxpayer;
 
