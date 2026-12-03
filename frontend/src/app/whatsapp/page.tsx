@@ -99,9 +99,7 @@ function WhatsAppView() {
   const searchParams = useSearchParams();
 
   const isAsistente = user?.role === 'ASISTENTE';
-  const [activeQueue, setActiveQueue] = useState<'ALL' | 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA' | 'COBRANZA'>(
-    isAsistente ? 'OPERATIVA_CHICAS' : 'ALL'
-  );
+  const [activeQueue, setActiveQueue] = useState<'ALL' | 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA' | 'COBRANZA'>('ALL');
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [selectedChat, setSelectedChat] = useState<ChatItem | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
@@ -806,7 +804,17 @@ function WhatsAppView() {
 
             {/* Filtros de Bandejas */}
             <div className="p-2 border-b border-[#E9EDEF] bg-white">
-              <div className={`grid gap-1 text-[11px] font-semibold ${isAsistente ? 'grid-cols-1' : 'grid-cols-3'}`}>
+              <div className={`grid gap-1 text-[11px] font-semibold grid-cols-4`}>
+                <button
+                  type="button"
+                  onClick={() => setActiveQueue('ALL')}
+                  className={`py-1.5 px-2 rounded-lg transition-all text-center ${activeQueue === 'ALL'
+                    ? 'bg-[#1E2A3C] text-white font-bold shadow-xs'
+                    : 'bg-[#F0F2F5] text-gray-700 hover:bg-[#E9EDEF]'
+                    }`}
+                >
+                  Todos
+                </button>
                 <button
                   type="button"
                   onClick={() => setActiveQueue('OPERATIVA_CHICAS')}
@@ -817,30 +825,26 @@ function WhatsAppView() {
                 >
                   Operativa
                 </button>
-                {!isAsistente && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setActiveQueue('GERENCIAL_MAYRA')}
-                      className={`py-1.5 px-2 rounded-lg transition-all text-center ${activeQueue === 'GERENCIAL_MAYRA'
-                        ? 'bg-[#1E2A3C] text-white font-bold shadow-xs'
-                        : 'bg-[#F0F2F5] text-gray-700 hover:bg-[#E9EDEF]'
-                        }`}
-                    >
-                      Gerencia
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveQueue('COBRANZA')}
-                      className={`py-1.5 px-2 rounded-lg transition-all text-center ${activeQueue === 'COBRANZA'
-                        ? 'bg-[#E59819] text-white font-bold shadow-xs'
-                        : 'bg-[#F0F2F5] text-gray-700 hover:bg-[#E9EDEF]'
-                        }`}
-                    >
-                      Cobranza
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveQueue('GERENCIAL_MAYRA')}
+                  className={`py-1.5 px-2 rounded-lg transition-all text-center ${activeQueue === 'GERENCIAL_MAYRA'
+                    ? 'bg-[#1E2A3C] text-white font-bold shadow-xs'
+                    : 'bg-[#F0F2F5] text-gray-700 hover:bg-[#E9EDEF]'
+                    }`}
+                >
+                  Gerencia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveQueue('COBRANZA')}
+                  className={`py-1.5 px-2 rounded-lg transition-all text-center ${activeQueue === 'COBRANZA'
+                    ? 'bg-[#E59819] text-white font-bold shadow-xs'
+                    : 'bg-[#F0F2F5] text-gray-700 hover:bg-[#E9EDEF]'
+                    }`}
+                >
+                  Cobranza
+                </button>
               </div>
 
               {/* Buscador */}
@@ -1484,7 +1488,7 @@ function WhatsAppView() {
                 {/* ── 4. DATOS DEL CONTRIBUYENTE ── */}
                 {sidebarTab === 'INFO' && (
                   <div className="space-y-4">
-                    {selectedChat.clientOwner ? (
+                    {selectedChat.clientOwner && (
                       <>
                         <div>
                           <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider block">
@@ -1525,7 +1529,33 @@ function WhatsAppView() {
                           </div>
                         </div>
                       </>
-                    ) : (
+                    )}
+
+                    {selectedChat.subject?.startsWith('Prospecto:') && (
+                      <div className="space-y-3">
+                        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                          <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">
+                            Prospecto capturado por el bot
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {selectedChat.subject
+                            .replace(/^Prospecto:\s*/, '')
+                            .split(' | ')
+                            .filter(Boolean)
+                            .map((part, idx) => (
+                              <div key={idx} className="p-2.5 bg-gray-50 rounded-lg border border-gray-200">
+                                <span className="text-xs text-[#1E2A3C]">{part}</span>
+                              </div>
+                            ))}
+                        </div>
+                        <div className="text-[11px] text-gray-500">
+                          Teléfono: <span className="font-mono">{selectedChat.whatsappPhone}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {!selectedChat.clientOwner && !selectedChat.subject?.startsWith('Prospecto:') && (
                       <div className="text-center py-8 text-gray-400">
                         <Shield size={28} className="mx-auto opacity-30 mb-2" />
                         <p>Número no registrado formalmente como cliente.</p>

@@ -703,7 +703,7 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
   // ────────────────────────────────────────────────────────────────────────
   public static async saveProspectInfo(
     ctx: ToolExecutionContext,
-    args: { fullName: string; reason?: string; email?: string; ruc?: string }
+    args: { fullName: string; reason?: string; business?: string; email?: string; ruc?: string }
   ): Promise<{ success: boolean; message: string; subject?: string }> {
     if (ctx.clientOwnerId) {
       return {
@@ -721,7 +721,13 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
       args.reason || (args as any).motivo || (args as any).serviceInterest || ''
     ).trim();
 
-    const subject = buildProspectSubject(fullName, reason);
+    const subject = buildProspectSubject(
+      fullName,
+      reason,
+      String((args as any).business || '').trim(),
+      String(args.ruc || '').trim(),
+      String(args.email || '').trim()
+    );
 
     await prisma.chatTicket.update({
       where: { id: ctx.ticketId },

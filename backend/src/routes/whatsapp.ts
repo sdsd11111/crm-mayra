@@ -554,14 +554,9 @@ router.get('/chats', async (req: Request, res: Response): Promise<void> => {
 
     const where: any = {};
 
-    if (userRole === 'ASISTENTE') {
-      // MODO CIEGO DE COLA: Las asistentes SOLO ven OPERATIVA_CHICAS
-      where.queueType = 'OPERATIVA_CHICAS';
-    } else {
-      // ADMIN o COBRADOR pueden filtrar o ver todo
-      if (queue && queue !== 'ALL') {
-        where.queueType = queue;
-      }
+    // Todos los roles ven todas las colas. El filtro es opcional por ?queue=.
+    if (queue && queue !== 'ALL') {
+      where.queueType = queue;
     }
 
     const tickets = await prisma.chatTicket.findMany({
@@ -625,21 +620,6 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
     if (!phone || !message) {
       res.status(400).json({ success: false, message: 'Faltan parámetros (phone, message).' });
       return;
-    }
-
-    // Verificar que ASISTENTE solo pueda responder tickets OPERATIVA_CHICAS
-    if (userRole === 'ASISTENTE' && ticketId) {
-      const ticket = await prisma.chatTicket.findUnique({
-        where: { id: parseInt(ticketId, 10) },
-      });
-
-      if (!ticket || ticket.queueType !== 'OPERATIVA_CHICAS') {
-        res.status(403).json({
-          success: false,
-          message: 'Acceso denegado: Solo puedes responder tickets de tu cola OPERATIVA_CHICAS.',
-        });
-        return;
-      }
     }
 
     const result = await EvolutionApiService.sendTextMessage({
@@ -706,20 +686,6 @@ router.post('/send-media', upload.single('file'), async (req: Request, res: Resp
     }
 
     const cleanPhone = phone.replace(/\D/g, '');
-
-    // Validación de permisos por rol
-    if (userRole === 'ASISTENTE' && ticketId) {
-      const ticket = await prisma.chatTicket.findUnique({
-        where: { id: parseInt(ticketId, 10) },
-      });
-      if (!ticket || ticket.queueType !== 'OPERATIVA_CHICAS') {
-        res.status(403).json({
-          success: false,
-          message: 'Acceso denegado: Solo puedes responder tickets de OPERATIVA_CHICAS.',
-        });
-        return;
-      }
-    }
 
     // 1. Obtener identificador del cliente si existe
     const registeredClient = await prisma.clientOwner.findFirst({
@@ -841,15 +807,6 @@ router.post('/send-media-url', async (req: Request, res: Response): Promise<void
     }
 
     const cleanPhone = phone.replace(/\D/g, '');
-
-    // ASISTENTE solo puede operar en tickets de OPERATIVA_CHICAS
-    if (userRole === 'ASISTENTE' && ticketId) {
-      const ticket = await prisma.chatTicket.findUnique({ where: { id: parseInt(ticketId, 10) } });
-      if (!ticket || ticket.queueType !== 'OPERATIVA_CHICAS') {
-        res.status(403).json({ success: false, message: 'Acceso denegado: Solo puedes responder tickets de OPERATIVA_CHICAS.' });
-        return;
-      }
-    }
 
     // Determinar tipo de medio por extensión del nombre de archivo
     const ext = (fileName.split('.').pop() || '').toLowerCase();

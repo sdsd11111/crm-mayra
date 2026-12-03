@@ -42,10 +42,24 @@ export function replaceOperationalWording(text?: string | null): string {
 }
 
 /** Construye el asunto visible en WhatsApp para un prospecto nuevo. */
-export function buildProspectSubject(fullName?: string | null, reason?: string | null): string {
+export function buildProspectSubject(
+  fullName?: string | null,
+  reason?: string | null,
+  business?: string | null,
+  ruc?: string | null,
+  email?: string | null
+): string {
   const name = String(fullName || '').trim() || 'Prospecto WhatsApp';
-  const motive = String(reason || '').trim() || 'Consulta por WhatsApp';
-  return `Prospecto: ${name} — ${motive}`.slice(0, 180);
+  const parts = [`Prospecto: ${name}`];
+  const motive = String(reason || '').trim();
+  const biz = String(business || '').trim();
+  const doc = String(ruc || '').trim();
+  const mail = String(email || '').trim();
+  if (motive) parts.push(`Motivo: ${motive}`);
+  if (biz) parts.push(`Negocio: ${biz}`);
+  if (doc) parts.push(`RUC: ${doc}`);
+  if (mail) parts.push(`Email: ${mail}`);
+  return parts.join(' | ').slice(0, 180);
 }
 
 /** Respuesta natural para el cliente cuando se guardó un prospecto. */
