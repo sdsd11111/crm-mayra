@@ -18,7 +18,6 @@ const FINANCIAL_FIELDS = new Set([
   'amount',
   'paymentPromises',
   'devIvaRecords',
-  'securityPin',
 ]);
 
 /**

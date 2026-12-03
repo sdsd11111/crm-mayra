@@ -180,6 +180,123 @@ export class BotToolsRegistry {
   }
 
   // ────────────────────────────────────────────────────────────────────────
+  // 1.b get_client_credentials: entrega usuario (RUC) + contraseña/claves
+  //     SOLO con PIN verificado y sesión vigente (15 min).
+  // ────────────────────────────────────────────────────────────────────────
+  public static async getClientCredentials(
+    ctx: ToolExecutionContext,
+    args: { services?: Array<'SRI' | 'FIRMA' | 'IESS' | 'SUT'> }
+  ): Promise<{
+    success: boolean;
+    message: string;
+    credentials?: Array<{
+      razonSocial: string;
+      ruc: string | null;
+      sri: string | null;
+      firma: string | null;
+      iess: string | null;
+      sut: string | null;
+    }>;
+  }> {
+    if (!ctx.clientOwnerId) {
+      return {
+        success: false,
+        message: 'El número no está vinculado a una ficha de cliente; no es posible entregar claves.',
+      };
+    }
+
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: ctx.phone },
+      select: { pinVerifiedUntil: true },
+    });
+
+    if (!session?.pinVerifiedUntil || session.pinVerifiedUntil.getTime() < Date.now()) {
+      return {
+        success: false,
+        message:
+          'PIN_REQUIRED: Para entregar claves o contraseñas, primero debe validar su PIN de seguridad de 4 dígitos.',
+      };
+    }
+
+    const client = await prisma.clientOwner.findUnique({
+      where: { id: ctx.clientOwnerId },
+      select: {
+        fullName: true,
+        taxpayers: {
+          select: {
+            razonSocial: true,
+            ruc: true,
+            claveSri: true,
+            claveFirma: true,
+            claveIess: true,
+            claveSut: true,
+          },
+          orderBy: { id: 'asc' },
+        },
+      },
+    });
+
+    if (!client) {
+      return { success: false, message: 'No se encontró la ficha del cliente.' };
+    }
+
+    const requested = Array.isArray(args.services) && args.services.length
+      ? new Set(args.services.map((s) => String(s).toUpperCase()))
+      : new Set<string>(['SRI']);
+
+    const credentials = (client.taxpayers || []).map((t) => ({
+      razonSocial: t.razonSocial,
+      ruc: t.ruc || null,
+      sri: t.claveSri || null,
+      firma: t.claveFirma || null,
+      iess: t.claveIess || null,
+      sut: t.claveSut || null,
+    }));
+
+    const blocks: string[] = [];
+    for (const c of credentials) {
+      const lines: string[] = [];
+      const title = c.ruc ? `*${c.razonSocial}* (RUC ${c.ruc})` : `*${c.razonSocial}*`;
+
+      if (requested.has('SRI')) {
+        if (c.ruc && c.sri) {
+          lines.push(`🌐 *SRI*\n👤 Usuario/RUC: ${c.ruc}\n🔑 Contraseña: ${c.sri}`);
+        } else if (c.sri) {
+          lines.push(`🌐 *SRI*\n🔑 Contraseña: ${c.sri}`);
+        }
+      }
+      if (requested.has('FIRMA') && c.firma) {
+        lines.push(`✍️ *Firma Electrónica*\n🔑 Contraseña: ${c.firma}`);
+      }
+      if (requested.has('IESS') && c.iess) {
+        lines.push(`🏥 *IESS*\n🔑 Contraseña: ${c.iess}`);
+      }
+      if (requested.has('SUT') && c.sut) {
+        lines.push(`📋 *SUT / Ministerio de Trabajo*\n🔑 Contraseña: ${c.sut}`);
+      }
+
+      if (lines.length) blocks.push(`${title}\n\n${lines.join('\n\n')}`);
+    }
+
+    if (!blocks.length) {
+      return {
+        success: false,
+        message:
+          'No constan claves registradas para este servicio. La Ing. Mayra Castillo puede ayudarle a gestionarlas.',
+      };
+    }
+
+    return {
+      success: true,
+      credentials,
+      message:
+        `✅ *Identidad verificada correctamente.*\n\n` +
+        `Estos son sus accesos:\n\n${blocks.join('\n\n──────────\n\n')}\n\n` +
+        `_Mantenga estas claves en estricta confidencialidad._`,
+    };
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
   // 2. lookup_client_identity: reconoce clientes que escriben desde otro número
   // ────────────────────────────────────────────────────────────────────────
   public static async lookupClientIdentity(
@@ -370,17 +487,13 @@ export class BotToolsRegistry {
     const requested = normalizedArgs.requested;
     const category = normalizedArgs.category;
 
-    // El bot moderno no entrega claves/contraseñas por chat (ni aunque pida PIN).
-    // Se derivan a Mayra para validación segura.
+    // Las claves no son documentos: se entregan con get_client_credentials
+    // únicamente después de validar el PIN de seguridad.
     if (/CLAVE|PASSWORD|CONTRASE/i.test(requested)) {
-      await prisma.chatTicket.update({
-        where: { id: ctx.ticketId },
-        data: { queueType: 'GERENCIAL_MAYRA', needsHumanAttention: true, botPaused: true },
-      });
       return {
         success: false,
         message:
-          'Por seguridad, las claves y contraseñas no se envían por este canal. La Ing. Mayra validará su identidad y se las entregará por un medio seguro.',
+          'Esto no es un documento. Use la herramienta get_client_credentials después de validar el PIN para entregar el usuario (RUC) y la contraseña.',
       };
     }
 

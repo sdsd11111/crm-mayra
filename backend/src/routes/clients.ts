@@ -98,8 +98,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
         id: c.id,
         fullName: c.fullName,
         whatsappPhone: c.whatsappPhone,
-        // El PIN es un secreto de autenticaciÃ³n del cliente: no se expone a asistentes.
-        ...(isAssistant ? {} : { securityPin: c.securityPin }),
+        securityPin: c.securityPin,
         isVip: c.isVip,
         dataConsentSigned: c.dataConsentSigned,
         notes: c.notes,
@@ -360,7 +359,6 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
       success: true,
       data: {
         ...client,
-        ...(isAssistant ? { securityPin: undefined } : {}),
         taxpayers: cleanTaxpayers,
         ...(isAssistant
           ? {}

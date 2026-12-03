@@ -1611,9 +1611,7 @@ function ClientDetailView() {
                 </div>
                 <div className="flex items-center gap-3 mt-1 text-sm text-slate-600">
                   <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {client.whatsappPhone}</span>
-                  {!isAssistant && (
-                    <span className="flex items-center gap-1"><Key className="w-3.5 h-3.5" /> PIN: <span className="font-mono font-bold text-slate-800">{client.securityPin}</span></span>
-                  )}
+                  <span className="flex items-center gap-1"><Key className="w-3.5 h-3.5" /> PIN: <span className="font-mono font-bold text-slate-800">{client.securityPin}</span></span>
                   <span className="text-slate-400">• {client.taxpayers.length} empresa(s)</span>
                 </div>
               </div>

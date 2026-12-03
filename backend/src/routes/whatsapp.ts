@@ -578,15 +578,13 @@ router.get('/chats', async (req: Request, res: Response): Promise<void> => {
       orderBy: { updatedAt: 'desc' },
     });
 
-    // El PIN de seguridad nunca se envía a asistentes, aunque el include lo traiga.
-    // Los montos de servicios también se ocultan en Modo Ciego.
+    // Los montos de servicios se ocultan en Modo Ciego.
     const safeTickets = tickets.map((t: any) =>
       t.clientOwner
         ? {
             ...t,
             clientOwner: {
               ...t.clientOwner,
-              ...(userRole === 'ASISTENTE' ? { securityPin: undefined } : {}),
               taxpayers: (t.clientOwner.taxpayers || []).map((tp: any) =>
                 sanitizeTaxpayerForRole(tp, userRole === 'ASISTENTE')
               ),

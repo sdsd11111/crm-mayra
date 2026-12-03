@@ -1,10 +1,10 @@
 // backend/src/services/bot/botOrchestrator.ts
-import { DebounceQueueSkill } from './skills/debounceQueueSkill';
 import { ClientLookupSkill } from './skills/clientLookupSkill';
 import { SlidingMemorySkill } from './skills/slidingMemorySkill';
 import { ReasonerLlmSkill } from './skills/reasonerLlmSkill';
 import { HumanBubbleSkill } from './skills/humanBubbleSkill';
 import { CallCenterDispatcherSkill } from './skills/callCenterDispatcherSkill';
+import { BotToolsRegistry } from './tools/botToolsRegistry';
 import { EvolutionApiService } from '../EvolutionApiService';
 import { prisma } from '../../lib/prisma';
 
@@ -54,14 +54,15 @@ export class BotOrchestrator {
       timer: null as unknown as NodeJS.Timeout,
     };
 
-    // Si el texto acumulado hasta ahora es solo un saludo corto, esperar 6s por si el cliente está escribiendo su pedido
+    // Si el texto acumulado hasta ahora es solo un saludo corto, esperar más
+    // tiempo por si el cliente está escribiendo su pedido (evita responder solo "Hola").
     const combinedSoFar = entry.texts.join('\n').trim();
     const isOnlyGreetingSoFar =
       !entry.mediaInfo &&
       /^(hola|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|buenas|saludos|hey|hi|hello|qu[eé]\s+tal)[!.,¡¿?\s]*$/i.test(
         combinedSoFar
       );
-    const effectiveDelay = isOnlyGreetingSoFar ? Math.max(delayMs, 6000) : delayMs;
+    const effectiveDelay = isOnlyGreetingSoFar ? Math.max(delayMs, 12000) : delayMs;
 
     entry.timer = setTimeout(async () => {
       if (this.processingPhones.has(key)) {
@@ -90,7 +91,7 @@ export class BotOrchestrator {
   }
 
   /**
-   * Orquesta la llegada de un mensaje con arquitectura de skills y buffer de 10s
+   * Orquesta la llegada de un mensaje ya consolidado por el debounce de ráfaga.
    */
   public static async processMessage(
     msg: IncomingBotMessage,
@@ -102,11 +103,10 @@ export class BotOrchestrator {
   }> {
     const rawPhone = msg.fromPhone.replace(/\D/g, '');
 
-    // 1. Buffer de coalescencia humana: 10 segundos para acumular líneas seguidas.
-    //    En el simulador se omite para responder de inmediato.
-    const consolidatedText = options?.skipDebounce
-      ? msg.messageText.trim()
-      : await DebounceQueueSkill.enqueueMessage(rawPhone, msg.messageText);
+    // 1. El mensaje ya viene consolidado por enqueueMessage (debounce por ráfaga).
+    //    No se aplica un segundo debounce aquí: duplicaba la espera y separaba
+    //    mensajes de una misma ráfaga en dos respuestas distintas.
+    const consolidatedText = String(msg.messageText || '').trim();
 
     // 2. Skill de Búsqueda y Registro Automático de Clientes
     const { client, isNewClient } = await ClientLookupSkill.identifyClient(rawPhone, msg.senderName);
@@ -137,6 +137,38 @@ export class BotOrchestrator {
       currentTicketId = createdT.id;
     }
 
+    // 4.5 Entrega determinista de claves del SRI (usuario/RUC + contraseña).
+    //     Se resuelve aquí, sin depender del LLM, para que el bot nunca diga
+    //     "no se comparten por chat" cuando el teléfono y el PIN coinciden.
+    if (client) {
+      const credentialReply = await this.handleCredentialRequest({
+        phone: rawPhone,
+        text: consolidatedText,
+        clientOwnerId: client.id,
+        ticketId: currentTicketId,
+      });
+
+      if (credentialReply) {
+        await CallCenterDispatcherSkill.dispatchTicket({
+          clientPhone: rawPhone,
+          clientName: client.fullName || msg.senderName || 'Cliente WhatsApp',
+          clientOwnerId: client.id,
+          queue: 'OPERATIVA_CHICAS',
+          incomingText: consolidatedText,
+          responseText: credentialReply,
+          mediaInfo: msg.mediaInfo,
+        });
+
+        await this.sendReplyBubbles(rawPhone, credentialReply);
+
+        return {
+          handled: true,
+          replyText: credentialReply,
+          queue: 'OPERATIVA_CHICAS',
+        };
+      }
+    }
+
     // 5. Respuesta determinista si es SOLO un saludo simple (sin consulta ni trámite)
     const isSimpleGreeting = /^(hola|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|buenas|saludos|hey|hi|hello|qu[eé]\s+tal)[!.,¡¿?\s]*$/i.test(
       consolidatedText.trim()
@@ -157,13 +189,6 @@ export class BotOrchestrator {
         : '';
       const greetingReply =
         `¡Hola${greetingName}! Muy ${saludoHora}. Le saluda el *Estudio Contable y Tributario Mayra Castillo*. 😊\n\n` +
-        `Será un gusto atenderle. Podemos ayudarle con:\n` +
-        `• *Asesoría Contable y Tributaria* integral\n` +
-        `• *Declaraciones de Impuestos ante el SRI* (IVA, Renta, Retenciones, ATS)\n` +
-        `• *Devolución de IVA* (Tercera Edad y Personas con Discapacidad)\n` +
-        `• *Facturación Electrónica* y *Firmas Electrónicas* (emisión y renovación)\n` +
-        `• *Asesoría Societaria y Laboral* (Supercias, Ministerio de Trabajo, IESS)\n` +
-        `• *Regularización Tributaria* (clausuras, impugnaciones, multas)\n\n` +
         `¿En qué servicio o trámite le podemos ayudar el día de hoy?`;
 
       turnResult = {
@@ -235,19 +260,32 @@ export class BotOrchestrator {
     );
 
     // 9. Skill de Burbujas Humanas: dividir respuesta en mensajes naturales espaciados
-    const bubbles = HumanBubbleSkill.splitBubbles(turnResult.replyText);
+    await this.sendReplyBubbles(rawPhone, turnResult.replyText);
+
+    return {
+      handled: true,
+      replyText: turnResult.replyText,
+      queue: turnResult.targetQueue,
+    };
+  }
+
+  /**
+   * Envía una respuesta partida en burbujas humanas y registra los IDs de salida
+   * para evitar que el eco del webhook (fromMe) dispare el bot de nuevo.
+   */
+  private static async sendReplyBubbles(rawPhone: string, replyText: string): Promise<void> {
+    const bubbles = HumanBubbleSkill.splitBubbles(replyText);
 
     for (let i = 0; i < bubbles.length; i++) {
       if (i > 0 && process.env.BOT_DEBOUNCE_MS === undefined) {
-        // Pausa de 1.2s entre burbujas para simular escritura humana (solo en producción)
         await new Promise((r) => setTimeout(r, 1200));
       }
+
       const sendRes = await EvolutionApiService.sendTextMessage({
         number: rawPhone,
         text: bubbles[i],
       });
 
-      // Registrar messageId de salida del bot para evitar auto-sabotaje por eco de fromMe
       const sentMsgId = (sendRes?.data as any)?.key?.id;
       if (sentMsgId) {
         await prisma.processedWebhookEvent.create({
@@ -255,11 +293,180 @@ export class BotOrchestrator {
         }).catch(() => {});
       }
     }
+  }
 
-    return {
-      handled: true,
-      replyText: turnResult.replyText,
-      queue: turnResult.targetQueue,
-    };
+  /**
+   * Flujo determinista de claves (SRI usuario/RUC + contraseña) con PIN.
+   * Devuelve null si el mensaje no es una solicitud de claves ni un PIN pendiente.
+   */
+  private static async handleCredentialRequest(params: {
+    phone: string;
+    text: string;
+    clientOwnerId: number;
+    ticketId: number;
+  }): Promise<string | null> {
+    const { phone, text, clientOwnerId, ticketId } = params;
+    const trimmed = text.trim();
+    const asksCredentials = /(clave|contrase[nñ]a|password|credencial)/i.test(trimmed);
+    const isPinOnly = /^\D*\d{4}\D*$/.test(trimmed);
+
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: phone },
+    });
+    const flowData =
+      session?.flowData && typeof session.flowData === 'object' && !Array.isArray(session.flowData)
+        ? { ...(session.flowData as any) }
+        : {};
+    const awaitingPin = Boolean(flowData.awaitingCredentialPin);
+
+    const pinCandidate = this.extractStandalonePin(trimmed);
+    const hasPinContext = /pin|clave|contrase/i.test(trimmed);
+    const isPinReply = isPinOnly || (hasPinContext && Boolean(pinCandidate));
+
+    if (!asksCredentials && !(awaitingPin && isPinReply)) return null;
+
+    const requestedServices: Array<'SRI' | 'FIRMA' | 'IESS' | 'SUT'> = asksCredentials
+      ? this.detectCredentialServices(trimmed)
+      : (Array.isArray(flowData.credentialServices) && flowData.credentialServices.length
+          ? flowData.credentialServices
+          : ['SRI']);
+
+    const pin = pinCandidate;
+    const pinLooksLikeYear = pin ? /^(19|20)\d{2}$/.test(pin) : false;
+    const shouldVerifyPin =
+      Boolean(pin) &&
+      (isPinOnly || isPinReply || (!pinLooksLikeYear && /pin|clave|contrase/i.test(trimmed)));
+    const sessionValid = Boolean(
+      session?.pinVerifiedUntil && session.pinVerifiedUntil.getTime() > Date.now()
+    );
+
+    if (!sessionValid && shouldVerifyPin && pin) {
+      const verification = await BotToolsRegistry.verifySecurityPin(
+        { phone, clientOwnerId, ticketId },
+        { pin }
+      );
+      if (!verification.success) return verification.message;
+    }
+
+    const refreshed = await prisma.botSession.findUnique({
+      where: { whatsappPhone: phone },
+      select: { pinVerifiedUntil: true, flowData: true },
+    });
+    const verified = Boolean(
+      refreshed?.pinVerifiedUntil && refreshed.pinVerifiedUntil.getTime() > Date.now()
+    );
+
+    if (!verified) {
+      const currentFlow =
+        refreshed?.flowData && typeof refreshed.flowData === 'object' && !Array.isArray(refreshed.flowData)
+          ? { ...(refreshed.flowData as any) }
+          : {};
+
+      await prisma.botSession.upsert({
+        where: { whatsappPhone: phone },
+        update: {
+          flowData: {
+            ...currentFlow,
+            awaitingCredentialPin: true,
+            credentialServices: requestedServices,
+            credentialPendingDoc:
+              this.detectPendingDocument(trimmed) || currentFlow.credentialPendingDoc || null,
+          } as any,
+          lastInteractionAt: new Date(),
+        },
+        create: {
+          whatsappPhone: phone,
+          flowData: {
+            awaitingCredentialPin: true,
+            credentialServices: requestedServices,
+            credentialPendingDoc: this.detectPendingDocument(trimmed) || null,
+          } as any,
+        },
+      });
+
+      const label = requestedServices.includes('SRI')
+        ? 'SRI'
+        : requestedServices.includes('FIRMA')
+          ? 'Firma Electrónica'
+          : requestedServices.includes('IESS')
+            ? 'IESS'
+            : 'SUT';
+      return (
+        `🔒 Para entregarle sus accesos de *${label}* necesito validar su identidad.\n\n` +
+        `Por favor escriba su *PIN de seguridad de 4 dígitos*.`
+      );
+    }
+
+    const result = await BotToolsRegistry.getClientCredentials(
+      { phone, clientOwnerId, ticketId },
+      { services: requestedServices }
+    );
+
+    // Si en el mismo pedido también solicitó un documento (ej. certificado RUC),
+    // se envía ahora que la identidad ya está validada.
+    const flowDataAfter = refreshed?.flowData && typeof refreshed.flowData === 'object'
+      ? (refreshed.flowData as any)
+      : {};
+    const pendingDoc = this.detectPendingDocument(trimmed) || flowDataAfter.credentialPendingDoc || null;
+    let docNote = '';
+    if (pendingDoc) {
+      const docRes = await BotToolsRegistry
+        .sendClientDocument({ phone, clientOwnerId, ticketId }, { category: pendingDoc })
+        .catch(() => null);
+      if (docRes?.success) {
+        docNote = '\n\n📄 También le acabo de enviar el documento solicitado.';
+      }
+    }
+
+    // Limpiar la espera de PIN para no reutilizar el flag en mensajes futuros.
+    if (refreshed?.flowData && typeof refreshed.flowData === 'object') {
+      await prisma.botSession
+        .update({
+          where: { whatsappPhone: phone },
+          data: {
+            flowData: {
+              ...(refreshed.flowData as any),
+              awaitingCredentialPin: false,
+              credentialServices: [],
+              credentialPendingDoc: null,
+            } as any,
+          },
+        })
+        .catch(() => {});
+    }
+
+    return `${result.message}${docNote}`;
+  }
+
+  private static extractStandalonePin(text: string): string | null {
+    const matches = [...text.matchAll(/(?:^|\D)(\d{4})(?!\d)/g)];
+    if (!matches.length) return null;
+    return matches[matches.length - 1][1];
+  }
+
+  private static detectCredentialServices(
+    text: string
+  ): Array<'SRI' | 'FIRMA' | 'IESS' | 'SUT'> {
+    const t = text.toLowerCase();
+    const services: Array<'SRI' | 'FIRMA' | 'IESS' | 'SUT'> = [];
+
+    if (/firma|p12/.test(t)) services.push('FIRMA');
+    if (/iess/.test(t)) services.push('IESS');
+    if (/\bsut\b|ministerio de trabajo/.test(t)) services.push('SUT');
+    if (/\bsri\b|ruc|renta|iva|tributari|impuesto/.test(t)) services.push('SRI');
+    if (!services.length) services.push('SRI');
+
+    return services;
+  }
+
+  /** Detecta si el mensaje también pide un documento concreto de la bóveda. */
+  private static detectPendingDocument(text: string): string | null {
+    const t = text.toLowerCase();
+    if (/certificado.*ruc|ruc.*certificado|documento.*ruc/.test(t)) return 'RUC_CERTIFICADO';
+    if (/renta/.test(t)) return 'DECLARACION_RENTA';
+    if (/\biva\b/.test(t)) return 'DECLARACION_IVA';
+    if (/\bats\b|anexo/.test(t)) return 'ANEXO_ATS';
+    if (/planilla|iess|sut/.test(t)) return 'PLANILLA_IESS_SUT';
+    return null;
   }
 }
