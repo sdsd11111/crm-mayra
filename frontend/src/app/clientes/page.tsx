@@ -106,6 +106,45 @@ function ClientesView() {
   const [newClientPhone, setNewClientPhone] = useState('');
   const [newClientPin, setNewClientPin] = useState('0000');
   const [newClientIsVip, setNewClientIsVip] = useState(false);
+  const [prospectPreview, setProspectPreview] = useState<any>(null);
+  const [prospectLoading, setProspectLoading] = useState(false);
+
+  const loadProspectData = async (phone: string) => {
+    const clean = String(phone || '').replace(/\D/g, '');
+    if (!token || clean.length < 7) {
+      setProspectPreview(null);
+      return;
+    }
+    setProspectLoading(true);
+    try {
+      const res = await fetch(`/api/clients/prospect/${clean}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data) {
+        setProspectPreview(data.data);
+        if (!newClientName.trim() && data.data.fullName) {
+          setNewClientName(data.data.fullName);
+        }
+        // Completar la ficha del Paso 2 con lo que capturó el bot.
+        if (!newRazonSocial.trim() && data.data.business) {
+          setNewRazonSocial(data.data.business);
+        }
+        if (!newRuc.trim() && data.data.ruc) {
+          setNewRuc(String(data.data.ruc).replace(/\D/g, ''));
+        }
+        if (!newEmail.trim() && data.data.email) {
+          setNewEmail(data.data.email);
+        }
+      } else {
+        setProspectPreview(null);
+      }
+    } catch {
+      setProspectPreview(null);
+    } finally {
+      setProspectLoading(false);
+    }
+  };
 
   // Formulario Unificado en 3 Pasos (Excel Mayra)
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
@@ -1131,6 +1170,7 @@ function ClientesView() {
                               setNewClientPin(digits.slice(-4));
                             }
                           }}
+                          onBlur={() => loadProspectData(newClientPhone)}
                           placeholder="Ej. 0991234567 / 593991234567"
                           className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:ring-2 focus:ring-[#166BA3]/40 focus:outline-none bg-white font-mono"
                         />
@@ -1178,6 +1218,17 @@ function ClientesView() {
                   <span className="text-xs font-bold text-blue-900 uppercase tracking-wide block">
                     🔵 PASO 2: La Ficha del Excel (Datos, RUC, Claves y Checks)
                   </span>
+
+                  {prospectPreview && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 space-y-1">
+                      <p className="font-bold">Datos capturados por WhatsApp (ya cargados abajo):</p>
+                      {prospectPreview.fullName && <p>Nombre: {prospectPreview.fullName}</p>}
+                      {prospectPreview.reason && <p>Motivo: {prospectPreview.reason}</p>}
+                      {prospectPreview.business && <p>Negocio: {prospectPreview.business}</p>}
+                      {prospectPreview.ruc && <p>RUC: {prospectPreview.ruc}</p>}
+                      {prospectPreview.email && <p>Email: {prospectPreview.email}</p>}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="sm:col-span-2">
@@ -1904,9 +1955,21 @@ function ClientesView() {
                     required
                     value={newClientPhone}
                     onChange={(e) => setNewClientPhone(e.target.value)}
+                    onBlur={() => loadProspectData(newClientPhone)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:ring-2 focus:ring-[#166BA3]/40 focus:outline-none font-mono"
                   />
                 </div>
+
+                {prospectPreview && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 space-y-1">
+                    <p className="font-bold">Datos capturados por WhatsApp:</p>
+                    {prospectPreview.fullName && <p>{prospectPreview.fullName}</p>}
+                    {prospectPreview.reason && <p>Motivo: {prospectPreview.reason}</p>}
+                    {prospectPreview.business && <p>Negocio: {prospectPreview.business}</p>}
+                    {prospectPreview.ruc && <p>RUC: {prospectPreview.ruc}</p>}
+                    {prospectPreview.email && <p>Email: {prospectPreview.email}</p>}
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">

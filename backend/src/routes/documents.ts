@@ -446,5 +446,48 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response): Promise<v
   }
 });
 
+/**
+ * GET /api/documents/:id/download
+ * Descarga el archivo directamente (sin abrir el link de Bunny).
+ */
+router.get('/:id/download', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = parseInt(req.params.id as string, 10);
+    if (isNaN(id)) {
+      res.status(400).json({ success: false, message: 'ID inválido.' });
+      return;
+    }
+
+    const doc = await prisma.document.findUnique({ where: { id } });
+    if (!doc || !doc.bunnyUrl) {
+      res.status(404).json({ success: false, message: 'Documento no encontrado.' });
+      return;
+    }
+
+    const upstream = await fetch(doc.bunnyUrl);
+    if (!upstream.ok) {
+      res.status(502).json({ success: false, message: 'No se pudo obtener el archivo.' });
+      return;
+    }
+
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    const rawName = (doc.title || `documento-${id}`).toString().trim();
+    const safeName = rawName.replace(/["\r\n]/g, '').slice(0, 150) || `documento-${id}`;
+    const contentType =
+      doc.fileType || upstream.headers.get('content-type') || 'application/octet-stream';
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
+    );
+    res.setHeader('Content-Length', String(buffer.length));
+    res.send(buffer);
+  } catch (error: any) {
+    console.error('Error descargando documento:', error);
+    res.status(500).json({ success: false, message: 'Error interno al descargar el documento.' });
+  }
+});
+
 export default router;
 

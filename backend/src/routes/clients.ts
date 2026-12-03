@@ -276,6 +276,41 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
 });
 
 /**
+ * GET /api/clients/prospect/:phone
+ * Devuelve los datos que el bot capturó de un prospecto por su teléfono.
+ * Se usa para prellenar el formulario de "Nuevo Cliente".
+ */
+router.get('/prospect/:phone', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const phone = String(req.params.phone || '').replace(/\D/g, '');
+    if (phone.length < 7) {
+      res.json({ success: true, data: null });
+      return;
+    }
+    const last9 = phone.slice(-9);
+    const ticket = await prisma.chatTicket.findFirst({
+      where: {
+        OR: [
+          { whatsappPhone: phone },
+          { whatsappPhone: { endsWith: last9 } },
+        ],
+      },
+      orderBy: { updatedAt: 'desc' },
+      select: { subject: true, whatsappPhone: true },
+    });
+
+    const prospect = parseProspectSubject(ticket?.subject);
+    res.json({
+      success: true,
+      data: prospect ? { ...prospect, phone: ticket?.whatsappPhone || phone } : null,
+    });
+  } catch (error) {
+    console.error('Error en prospect-by-phone:', error);
+    res.status(500).json({ success: false, message: 'No se pudo consultar el prospecto.' });
+  }
+});
+
+/**
  * GET /api/clients/:id
  * Detalle completo de un DueÃ±o Pagador y sus empresas asociadas
  */
