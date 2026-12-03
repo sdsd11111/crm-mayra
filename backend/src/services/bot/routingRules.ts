@@ -51,7 +51,7 @@ export function buildProspectSubject(
 ): string {
   const name = String(fullName || '').trim() || 'Prospecto WhatsApp';
   const parts = [`Prospecto: ${name}`];
-  const motive = String(reason || '').trim();
+  const motive = String(reason || '').trim() || 'Consulta por WhatsApp';
   const biz = String(business || '').trim();
   const doc = String(ruc || '').trim();
   const mail = String(email || '').trim();

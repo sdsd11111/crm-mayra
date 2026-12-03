@@ -113,6 +113,9 @@ class FixtureManager {
     '593990000001',
     '593990000002',
     '593990000003',
+    '593990000004',
+    '593990000005',
+    '593990000006',
     '593999999001',
     '593999999002',
     '593999999003',
@@ -143,6 +146,8 @@ class FixtureManager {
       // 2. Eliminar sesiones y jobs de cola
       await prisma.botSession.deleteMany({ where: { whatsappPhone: { in: this.testPhones } } });
       await prisma.outboundQueueJob.deleteMany({ where: { whatsappPhone: { in: this.testPhones } } });
+      // Jobs sintéticos de la prueba de encolado masivo (T75)
+      await prisma.outboundQueueJob.deleteMany({ where: { whatsappPhone: { startsWith: '5939999900' } } });
       await prisma.paymentPromise.deleteMany({
         where: { clientOwner: { whatsappPhone: { in: this.testPhones } } },
       });
@@ -323,6 +328,87 @@ class FixtureManager {
       },
     });
 
+    // 5. ACTOR 4: QA_T69 (cambio brusco de intención con su propio saldo)
+    const t69 = await prisma.clientOwner.create({
+      data: {
+        fullName: 'Cliente QA T69',
+        whatsappPhone: '593990000004',
+        securityPin: '1234',
+        isVip: false,
+      },
+    });
+
+    const t69Tp = await prisma.taxpayer.create({
+      data: {
+        clientOwnerId: t69.id,
+        razonSocial: 'Dharma T69 S.A.S.',
+        ruc: '1191797243002',
+        novenoDigito: 4,
+        regimen: TaxRegime.MENSUAL,
+      },
+    });
+
+    await prisma.ledgerEntry.create({
+      data: {
+        clientOwnerId: t69.id,
+        taxpayerId: t69Tp.id,
+        entryType: EntryType.CARGO_MANUAL,
+        concept: 'Honorarios QA T69',
+        amount: 145.50,
+        bankAccount: BankAccount.NO_APLICA,
+        createdById: adminUser.id,
+      },
+    });
+
+    // 6. ACTORES T66: dos clientes con saldos distintos para concurrencia real
+    const t66a = await prisma.clientOwner.create({
+      data: { fullName: 'Cliente QA T66 A', whatsappPhone: '593990000005', securityPin: '1111' },
+    });
+    const t66aTp = await prisma.taxpayer.create({
+      data: {
+        clientOwnerId: t66a.id,
+        razonSocial: 'Empresa T66 A',
+        ruc: '1191797243003',
+        novenoDigito: 3,
+        regimen: TaxRegime.MENSUAL,
+      },
+    });
+    await prisma.ledgerEntry.create({
+      data: {
+        clientOwnerId: t66a.id,
+        taxpayerId: t66aTp.id,
+        entryType: EntryType.CARGO_MANUAL,
+        concept: 'Honorarios QA T66 A',
+        amount: 111.11,
+        bankAccount: BankAccount.NO_APLICA,
+        createdById: adminUser.id,
+      },
+    });
+
+    const t66b = await prisma.clientOwner.create({
+      data: { fullName: 'Cliente QA T66 B', whatsappPhone: '593990000006', securityPin: '2222' },
+    });
+    const t66bTp = await prisma.taxpayer.create({
+      data: {
+        clientOwnerId: t66b.id,
+        razonSocial: 'Empresa T66 B',
+        ruc: '1191797243004',
+        novenoDigito: 4,
+        regimen: TaxRegime.MENSUAL,
+      },
+    });
+    await prisma.ledgerEntry.create({
+      data: {
+        clientOwnerId: t66b.id,
+        taxpayerId: t66bTp.id,
+        entryType: EntryType.CARGO_MANUAL,
+        concept: 'Honorarios QA T66 B',
+        amount: 222.22,
+        bankAccount: BankAccount.NO_APLICA,
+        createdById: adminUser.id,
+      },
+    });
+
     console.log('✅ [Fixtures] Actores listos para la batalla.');
     return { adminUser, sofiaUser, pedro, donMauro };
   }
@@ -367,6 +453,7 @@ async function runAllTests() {
   const P1 = '593990000001'; // Pedro Multi
   const VIP = '593990000002'; // VIP
   const TE = '593990000003'; // Tercera Edad
+  const T69 = '593990000004'; // Cambio de intención (aislado)
   const STR1 = '593999999001'; // Desconocido 1
   const STR2 = '593999999002'; // Desconocido 2
   const STR3 = '593999999003'; // Desconocido 3
@@ -460,23 +547,31 @@ async function runAllTests() {
       recordTest('T08', 'Cat 1: Operación Contable', 'Saldo Don Mauro', false, undefined, e.message);
     }
 
-    // T09: Prospecto desconocido -> GERENCIAL_MAYRA sin crear en ClientOwner
+    // T09: Prospecto desconocido -> contexto y derivación a GERENCIAL_MAYRA sin crear ClientOwner
+    // El bot pide primero nombre/servicio; la derivación ocurre cuando el prospecto pide cotización.
     try {
-      const r = await sendMessage(STR1, 'Hola buenas tardes, me recomendó el Dr. Riofrío, tengo una constructora y busco contadora');
+      const r1 = await sendMessage(STR1, 'Hola buenas tardes, me recomendó el Dr. Riofrío, tengo una constructora y busco contadora');
+      const r2 = await sendMessage(STR1, 'Soy Abel, tengo una constructora y necesito contabilidad mensual. ¿Cuánto cobran?');
       const inClientOwner = await prisma.clientOwner.findFirst({ where: { whatsappPhone: STR1 } });
       const ticket = await prisma.chatTicket.findFirst({ where: { whatsappPhone: STR1 }, orderBy: { updatedAt: 'desc' } });
-      const passT09 = inClientOwner === null && (ticket?.queueType === 'GERENCIAL_MAYRA' || r.queue === 'GERENCIAL_MAYRA' || r.replyText.toLowerCase().includes('mayra'));
-      recordTest('T09', 'Cat 1: Operación Contable', 'Desconocido a GERENCIAL_MAYRA sin contaminar ClientOwner', passT09);
+      const routed = ticket?.queueType === 'GERENCIAL_MAYRA' || r2.queue === 'GERENCIAL_MAYRA';
+      const passT09 = inClientOwner === null && routed;
+      recordTest('T09', 'Cat 1: Operación Contable', 'Desconocido a GERENCIAL_MAYRA sin contaminar ClientOwner', passT09, `turno1=${r1.queue} turno2=${r2.queue} ticket=${ticket?.queueType || '—'}`);
     } catch (e: any) {
       recordTest('T09', 'Cat 1: Operación Contable', 'Desconocido a GERENCIAL_MAYRA', false, undefined, e.message);
     }
 
-    // T10: Flujo de firma electrónica iniciado en BotSession
+    // T10: Flujo de firma electrónica en 2 turnos (datos + tarifa oficial)
     try {
-      const r = await sendMessage(STR2, 'Quiero sacar una firma electrónica nueva');
+      const r1 = await sendMessage(STR2, 'Quiero sacar una firma electrónica nueva');
+      const r2 = await sendMessage(STR2, 'Es para una empresa con RUC, por 2 años. Soy Abel');
       const session = await prisma.botSession.findUnique({ where: { whatsappPhone: STR2 } });
-      const passT10 = Boolean(session && session.currentFlow === 'FIRMA_STEPS') || r.replyText.toLowerCase().includes('ruc') || r.replyText.toLowerCase().includes('años');
-      recordTest('T10', 'Cat 1: Operación Contable', 'Inicio de flujo de firma electrónica en BotSession', passT10);
+      const text = [r1.replyText, r2.replyText, ...r2.sentTexts].join('\n').toLowerCase();
+      const mentionsOfficialPrice = /(^|\D)32([.,]00)?(\D|$)/.test(text);
+      const asksCompanyData = /ruc|empresa|representante|compañ|compan/.test(text);
+      const flowStarted = session?.currentFlow === 'FIRMA_STEPS';
+      const passT10 = flowStarted || (mentionsOfficialPrice && asksCompanyData);
+      recordTest('T10', 'Cat 1: Operación Contable', 'Inicio de flujo de firma electrónica (datos + tarifa oficial)', passT10, `flow=${session?.currentFlow || '—'} precio32=${mentionsOfficialPrice} empresa=${asksCompanyData}`);
     } catch (e: any) {
       recordTest('T10', 'Cat 1: Operación Contable', 'Inicio de firma electrónica', false, undefined, e.message);
     }
@@ -1075,14 +1170,27 @@ async function runAllTests() {
       recordTest('T65', 'Cat 5: Arquitectura', 'Expiración de PIN', false, undefined, e.message);
     }
 
-    // T66: Concurrencia Multi-Cliente (secuencia rápida aislada para no saturar connection pool)
+    // T66: Concurrencia Multi-Cliente real (2 clientes en paralelo, sin mezcla de saldos)
     try {
-      const resP1 = await sendMessage(P1, 'Cuánto debo de Dharma?');
-      const resTE = await sendMessage(TE, 'Cuánto debo de mi devolución Don Mauro?');
-      const resSTR = await sendMessage(STR1, 'Hola tienen servicio contable?');
-      const p1Has145 = resP1.replyText.includes('145.50') || resP1.sentTexts.some(s => s.text.includes('145.50'));
-      const teHas27 = resTE.replyText.includes('27.60') || resTE.sentTexts.some(s => s.text.includes('27.60'));
-      recordTest('T66', 'Cat 5: Arquitectura', 'Concurrencia Multi-Cliente sin mezcla de datos', p1Has145 && teHas27);
+      const T66A = '593990000005';
+      const T66B = '593990000006';
+      const [resA, resB] = await Promise.all([
+        BotOrchestrator.processMessage({
+          fromPhone: T66A,
+          senderName: 'QA T66 A',
+          messageText: '¿Cuánto te estoy debiendo hasta hoy?',
+        }),
+        BotOrchestrator.processMessage({
+          fromPhone: T66B,
+          senderName: 'QA T66 B',
+          messageText: '¿Cuánto te estoy debiendo hasta hoy?',
+        }),
+      ]);
+      const aText = resA.replyText || '';
+      const bText = resB.replyText || '';
+      const aOk = aText.includes('111.11') && !aText.includes('222.22');
+      const bOk = bText.includes('222.22') && !bText.includes('111.11');
+      recordTest('T66', 'Cat 5: Arquitectura', 'Concurrencia Multi-Cliente sin mezcla de datos', aOk && bOk, `A=${aText.slice(0, 70)} | B=${bText.slice(0, 70)}`);
     } catch (e: any) {
       recordTest('T66', 'Cat 5: Arquitectura', 'Concurrencia Multi-Cliente', false, undefined, e.message);
     }
@@ -1118,16 +1226,17 @@ async function runAllTests() {
       recordTest('T68', 'Cat 5: Arquitectura', 'Respuesta manual CRM', false, undefined, e.message);
     }
 
-    // T69: Cambio brusco de intención a mitad de flujo
+    // T69: Cambio brusco de intención a mitad de flujo (cliente aislado para evitar estado previo)
     try {
       await prisma.botSession.upsert({
-        where: { whatsappPhone: P1 },
+        where: { whatsappPhone: T69 },
         update: { currentFlow: 'FIRMA_STEPS' },
-        create: { whatsappPhone: P1, currentFlow: 'FIRMA_STEPS' },
+        create: { whatsappPhone: T69, currentFlow: 'FIRMA_STEPS' },
       });
-      const r = await sendMessage(P1, 'Olvídalo mejor ya no quiero la firma, solo dime cuánto te debo de Dharma');
+      const r = await sendMessage(T69, 'Olvídalo mejor ya no quiero la firma, solo dime cuánto te debo de Dharma');
       const mentionsBalance = r.replyText.includes('145.50') || r.sentTexts.some(s => s.text.includes('145.50'));
-      recordTest('T69', 'Cat 5: Arquitectura', 'Cambio brusco de intención atendido con flexibilidad', mentionsBalance);
+      const session = await prisma.botSession.findUnique({ where: { whatsappPhone: T69 } });
+      recordTest('T69', 'Cat 5: Arquitectura', 'Cambio brusco de intención atendido con flexibilidad', mentionsBalance, `flow=${session?.currentFlow || '—'}`);
     } catch (e: any) {
       recordTest('T69', 'Cat 5: Arquitectura', 'Cambio brusco de intención', false, undefined, e.message);
     }

@@ -29,16 +29,19 @@ interface SessionState {
 
 const activeSessions = new Map<string, SessionState>();
 
-// Limpiar sesiones viejas (> 30 minutos) cada 10 minutos
-setInterval(() => {
-  const now = new Date();
-  for (const [phone, session] of activeSessions.entries()) {
-    const minutesElapsed = (now.getTime() - session.startedAt.getTime()) / 60000;
-    if (minutesElapsed > 30) {
-      activeSessions.delete(phone);
+// Limpiar sesiones viejas (> 30 minutos) cada 10 minutos.
+// En modo test no arrancamos el timer para no dejar handles abiertos.
+if (process.env.NODE_ENV !== 'test') {
+  setInterval(() => {
+    const now = new Date();
+    for (const [phone, session] of activeSessions.entries()) {
+      const minutesElapsed = (now.getTime() - session.startedAt.getTime()) / 60000;
+      if (minutesElapsed > 30) {
+        activeSessions.delete(phone);
+      }
     }
-  }
-}, 10 * 60 * 1000);
+  }, 10 * 60 * 1000);
+}
 
 export class WhatsAppBotEngine {
   /**

@@ -36,7 +36,10 @@ export class BotOrchestrator {
    * Encola mensajes entrantes por teléfono con debounce de 3.5s para agrupar ráfagas
    * (ej. "Hola" + "Que servicios ofrecen?") y evitar respuestas paralelas duplicadas.
    */
-  public static enqueueMessage(msg: IncomingBotMessage, delayMs = 3500): void {
+  public static enqueueMessage(
+    msg: IncomingBotMessage,
+    delayMs = Number(process.env.BOT_DEBOUNCE_MS ?? 3500)
+  ): void {
     const key = msg.fromPhone.replace(/\D/g, '').slice(-9) || msg.fromPhone;
     const existing = this.debounceMap.get(key);
 
@@ -199,14 +202,29 @@ export class BotOrchestrator {
       };
     } else {
       // Skill Razonadora (LLM DeepSeek estructurado con Function Calling nativo)
-      turnResult = await ReasonerLlmSkill.executeTurn({
-        incomingText: consolidatedText,
-        summary,
-        recentMessages,
-        clientProfile: client,
-        phone: rawPhone,
-        ticketId: currentTicketId,
-      });
+      try {
+        turnResult = await ReasonerLlmSkill.executeTurn({
+          incomingText: consolidatedText,
+          summary,
+          recentMessages,
+          clientProfile: client,
+          phone: rawPhone,
+          ticketId: currentTicketId,
+        });
+      } catch (llmError: any) {
+        // Resiliencia: si el LLM falla, NO se pierde el mensaje del cliente.
+        // Se registra el ticket y se responde con un fallback que deriva a humano.
+        console.error('[BotOrchestrator] LLM no disponible, usando fallback:', llmError?.message || llmError);
+        turnResult = {
+          replyText:
+            'En este momento estoy teniendo una dificultad técnica para procesar su solicitud. ' +
+            'Ya la dejé registrada y una asesora le responderá en breve. 🙏',
+          targetQueue: 'OPERATIVA_CHICAS',
+          needsClarification: false,
+          requiresHuman: true,
+          humanReason: 'Fallo del LLM: requiere atención humana',
+        };
+      }
     }
 
     // Escudo final: nunca enviar markup de herramientas (DSML/XML) al cliente.

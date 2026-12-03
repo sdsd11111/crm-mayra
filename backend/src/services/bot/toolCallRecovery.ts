@@ -68,11 +68,12 @@ export function sanitizeAssistantText(text?: string | null): string {
   clean = clean.replace(/<[^>]*DSML[^>]*>[\s\S]*$/i, '').trim();
   clean = clean.replace(/<\|?\s*tool_call[\s\S]*$/i, '').trim();
   clean = clean.replace(/<｜｜[\s\S]*$/i, '').trim();
+  clean = clean.replace(/<function\s*=?[\s\S]*$/i, '').trim();
 
   if (hasToolMarkup(clean)) {
     clean = clean
       .split('\n')
-      .filter((line) => !/DSML|<\|?\s*tool_call|<｜｜/i.test(line))
+      .filter((line) => !/DSML|<\|?\s*tool_call|<｜｜|<function\s*=/i.test(line))
       .join('\n')
       .trim();
   }

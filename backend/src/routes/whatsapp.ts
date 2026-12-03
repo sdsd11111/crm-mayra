@@ -49,6 +49,42 @@ async function clearTicketsForPhone(cleanPhone: string): Promise<number> {
 }
 
 /**
+ * Modo Ciego: un ASISTENTE solo puede operar la bandeja OPERATIVA_CHICAS.
+ * Devuelve true si la petición ya fue rechazada (y no debe continuar).
+ */
+async function blockAssistantOutsideOperativa(
+  req: Request,
+  res: Response,
+  ticketId?: number | string | null
+): Promise<boolean> {
+  if (req.user?.role !== 'ASISTENTE') return false;
+
+  const id = typeof ticketId === 'string' ? parseInt(ticketId, 10) : ticketId;
+  if (!id || Number.isNaN(id)) {
+    res.status(403).json({
+      success: false,
+      message: 'Acceso denegado: debe responder desde un ticket de la bandeja Operativa.',
+    });
+    return true;
+  }
+
+  const ticket = await prisma.chatTicket.findUnique({
+    where: { id },
+    select: { queueType: true },
+  });
+
+  if (!ticket || ticket.queueType !== 'OPERATIVA_CHICAS') {
+    res.status(403).json({
+      success: false,
+      message: 'Acceso denegado: este chat no pertenece a su bandeja (Modo Ciego).',
+    });
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * POST /api/whatsapp/webhook
  * Receptor oficial de Webhooks de Evolution API (messages.upsert).
  * Esta ruta no requiere JWT porque es invocada directamente por el servidor Evolution.
@@ -554,8 +590,10 @@ router.get('/chats', async (req: Request, res: Response): Promise<void> => {
 
     const where: any = {};
 
-    // Todos los roles ven todas las colas. El filtro es opcional por ?queue=.
-    if (queue && queue !== 'ALL') {
+    // Modo Ciego: ASISTENTE solo ve OPERATIVA_CHICAS, sin importar el ?queue=.
+    if (userRole === 'ASISTENTE') {
+      where.queueType = 'OPERATIVA_CHICAS';
+    } else if (queue && queue !== 'ALL') {
       where.queueType = queue;
     }
 
@@ -620,6 +658,9 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    // Modo Ciego: ASISTENTE solo responde tickets de OPERATIVA_CHICAS.
+    if (await blockAssistantOutsideOperativa(req, res, ticketId)) return;
+
     const result = await EvolutionApiService.sendTextMessage({
       number: phone,
       text: message,
@@ -682,6 +723,9 @@ router.post('/send-media', upload.single('file'), async (req: Request, res: Resp
       res.status(400).json({ success: false, message: 'Faltan parámetros requeridos (phone o archivo).' });
       return;
     }
+
+    // Modo Ciego: ASISTENTE solo envía archivos en tickets de OPERATIVA_CHICAS.
+    if (await blockAssistantOutsideOperativa(req, res, ticketId)) return;
 
     const cleanPhone = phone.replace(/\D/g, '');
 
@@ -804,6 +848,9 @@ router.post('/send-media-url', async (req: Request, res: Response): Promise<void
       return;
     }
 
+    // Modo Ciego: ASISTENTE solo envía documentos en tickets de OPERATIVA_CHICAS.
+    if (await blockAssistantOutsideOperativa(req, res, ticketId)) return;
+
     const cleanPhone = phone.replace(/\D/g, '');
 
     // Determinar tipo de medio por extensión del nombre de archivo
@@ -888,6 +935,14 @@ router.patch('/tickets/:id/toggle-bot', async (req: Request, res: Response): Pro
   try {
     const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
     const { botPaused, closeTicket } = req.body;
+
+    if (Number.isNaN(id)) {
+      res.status(400).json({ success: false, message: 'Ticket inválido.' });
+      return;
+    }
+
+    // Modo Ciego: ASISTENTE no puede pausar/cerrar tickets de otras bandejas.
+    if (await blockAssistantOutsideOperativa(req, res, id)) return;
 
     const dataToUpdate: any = {};
     if (botPaused !== undefined) {
@@ -1141,6 +1196,10 @@ router.get('/messages/:ticketId', authenticateToken, async (req: Request, res: R
       res.status(400).json({ success: false, message: 'ticketId inválido' });
       return;
     }
+
+    // Modo Ciego: ASISTENTE no puede leer mensajes de GERENCIAL_MAYRA ni COBRANZA.
+    if (await blockAssistantOutsideOperativa(req, res, ticketId)) return;
+
     const messages = await prisma.chatMessage.findMany({
       where: { ticketId },
       orderBy: { createdAt: 'asc' },
@@ -1166,7 +1225,10 @@ router.get('/client/:clientOwnerId/tickets', authenticateToken, async (req: Requ
       return;
     }
     const tickets = await prisma.chatTicket.findMany({
-      where: { clientOwnerId },
+      where:
+        req.user!.role === 'ASISTENTE'
+          ? { clientOwnerId, queueType: 'OPERATIVA_CHICAS' }
+          : { clientOwnerId },
       include: {
         messages: { orderBy: { createdAt: 'asc' } },
         assignedTo: { select: { id: true, fullName: true } },

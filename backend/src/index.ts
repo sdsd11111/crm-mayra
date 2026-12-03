@@ -78,15 +78,25 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/settings', settingsRoutes);
 
-// Conectar Socket.io a servicios de tareas y crons
-SriTaskCronService.setSocketIo(io);
-MayraVoiceTaskService.setSocketIo(io);
+// En pruebas E2E no levantamos puerto ni crons: supertest monta la app en memoria.
+const runtimeDisabled =
+  process.env.NODE_ENV === 'test' || process.env.SKIP_RUNTIME_INIT === '1';
 
-// Iniciar Cronjob de facturación mensual
-BillingCron.init();
+if (runtimeDisabled) {
+  console.log('🧪 Runtime desactivado (modo test): sin listen ni crons.');
+} else {
+  // Conectar Socket.io a servicios de tareas y crons
+  SriTaskCronService.setSocketIo(io);
+  MayraVoiceTaskService.setSocketIo(io);
 
-server.listen(PORT, () => {
-  console.log(`🚀 Backend corriendo en http://localhost:${PORT}`);
-  console.log(`📡 WebSocket listo en el puerto ${PORT}`);
-});
+  // Iniciar Cronjob de facturación mensual
+  BillingCron.init();
+
+  server.listen(PORT, () => {
+    console.log(`🚀 Backend corriendo en http://localhost:${PORT}`);
+    console.log(`📡 WebSocket listo en el puerto ${PORT}`);
+  });
+}
+
+export { app, server };
 

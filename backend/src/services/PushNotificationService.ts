@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import webpush = require('web-push');
 import { prisma } from '../lib/prisma';
 import { buildPushSubscriptionWhere } from './pushRouting';
 
