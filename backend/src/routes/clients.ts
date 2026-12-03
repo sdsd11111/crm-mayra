@@ -6,6 +6,7 @@ import { extractNovenoDigito, calculateFechaDecla, getObligationsForMonth } from
 import { syncServicesFromChecks, parsePriceMap } from '../utils/serviceSync';
 import { calculateClientBalance } from '../utils/balanceUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
+import { parseProspectSubject, buildProspectNotes } from '../utils/prospectUtils';
 import { sanitizeAsistenteResponse } from '../middleware/asistenteSanitizer';
 import { TaxRegime, BillingFrequency, EntryType, BankAccount } from '@prisma/client';
 
@@ -481,21 +482,35 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    // Traer los datos que el bot capturó en la conversación de WhatsApp (si existe).
+    const last9 = cleanPhone.slice(-9);
+    const prospectTicket = await prisma.chatTicket.findFirst({
+      where: {
+        OR: [
+          { whatsappPhone: cleanPhone },
+          { whatsappPhone: { endsWith: last9 } },
+        ],
+      },
+      orderBy: { updatedAt: 'desc' },
+      select: { subject: true },
+    });
+    const prospect = parseProspectSubject(prospectTicket?.subject);
+    const finalNotes = notes?.trim() || (prospect ? buildProspectNotes(prospect) : null);
+    const finalEmail = email?.trim() || prospect?.email || null;
+
     const created = await prisma.clientOwner.create({
       data: {
         fullName: fullName.trim(),
         whatsappPhone: cleanPhone,
-        email: email ? email.trim() : null,
+        email: finalEmail,
         securityPin: securityPin || generateRandomPin(),
         isVip: Boolean(isVip),
         dataConsentSigned: Boolean(dataConsentSigned),
-        notes: notes || null,
+        notes: finalNotes,
       },
     });
 
-    // Vincular retroactivamente tickets previos de este nÃºmero a la nueva ficha creada
-    // Soporta tanto 593967491847 como 0967491847 usando los Ãºltimos 9 dÃ­gitos
-    const last9 = cleanPhone.slice(-9);
+    // Vincular retroactivamente tickets previos de este número a la nueva ficha creada
     await prisma.chatTicket.updateMany({
       where: {
         OR: [
