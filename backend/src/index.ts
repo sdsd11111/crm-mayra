@@ -22,7 +22,15 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 4000;
-const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:3000';
+const rawCorsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
+const parsedCorsOrigins = rawCorsOrigin
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const CORS_ORIGIN: string | string[] =
+  parsedCorsOrigins.length <= 1
+    ? (parsedCorsOrigins[0] || 'http://localhost:3000')
+    : parsedCorsOrigins;
 
 // Socket.io para tiempo real (WhatsApp y notificaciones)
 export const io = new SocketIOServer(server, {

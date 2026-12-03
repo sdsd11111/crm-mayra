@@ -23,8 +23,8 @@ $key = Join-Path $PSScriptRoot 'vps-entrada\agenda_vps_nueva'
 $vpsHost = 'root@178.238.238.158'
 $appFolder = '/root/crm-mayra'
 $container = 'crm-mayra-app'
-$webUrl = 'https://crmmayra.178.238.238.158.sslip.io'
-$apiUrl = 'https://api-crmmayra.178.238.238.158.sslip.io'
+$webUrl = 'https://crm.ingmayracastillo.com'
+$apiUrl = 'https://api-crm.ingmayracastillo.com'
 
 if (-not (Test-Path -LiteralPath $key)) {
     throw "No se encontró la llave SSH: $key"
