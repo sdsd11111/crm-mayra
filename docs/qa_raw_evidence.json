@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-13T16:36:23.981Z",
-  "totalMs": 1900,
+  "generatedAt": "2026-12-02T22:52:42.703Z",
+  "totalMs": 1625,
   "summary": {
     "total": 5,
     "passed": 5,
@@ -16,25 +16,25 @@
     {
       "name": "INV-1 ConservaciónContable",
       "passed": true,
-      "durationMs": 66,
+      "durationMs": 112,
       "details": "100 runs fast-check: Cargos - (Abonos + Cruces) = Saldo con desviación ≤ $0.01"
     },
     {
       "name": "INV-2 NormalizaciónRUC",
       "passed": true,
-      "durationMs": 12,
+      "durationMs": 9,
       "details": "8 casos Excel corruptos + 200 runs fast-check idempotencia — todos correctos"
     },
     {
       "name": "INV-3 NoInterferenciaHTTP",
       "passed": true,
-      "durationMs": 1,
+      "durationMs": 0,
       "details": "20 payloads contaminados → 0 fugas financieras en JSON de salida"
     },
     {
       "name": "INV-4 IdempotenciaConcurrente",
       "passed": true,
-      "durationMs": 1608,
+      "durationMs": 1290,
       "details": "10 inserts concurrentes → 1 success + 9 P2002 (MySQL @unique garantiza idempotencia)",
       "rawSamples": [
         {

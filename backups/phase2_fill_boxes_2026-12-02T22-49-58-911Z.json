@@ -1,0 +1,207 @@
+{
+  "fecha": "2026-12-02T22:49:59.928Z",
+  "modo": "EXECUTE",
+  "excelPath": "D:\\Abel paginas\\Ing Mayra\\CRM Mayra\\docs\\CLIENTES OFICINA NUEVO.xlsx",
+  "excelUnicos": 181,
+  "coincidencias": 180,
+  "clientesConCambios": 22,
+  "cambiosPorCampo": {
+    "expSupercias": 22
+  },
+  "cajasManuales": {
+    "ICE": 180,
+    "IESS": 180,
+    "SUT": 180,
+    "SALAR": 180,
+    "PATENTE": 180,
+    "tipoRenta": 0,
+    "region": 0
+  },
+  "sinCoincidencia": [
+    {
+      "ruc": "1708860513001",
+      "razonSocial": "Oswaldo kenton Hurtado Mendez",
+      "rows": [
+        150
+      ]
+    }
+  ],
+  "detalleCambios": [
+    {
+      "id": 21,
+      "ruc": "1191797716001",
+      "razonSocial": "PADFIT SAS",
+      "changes": {
+        "expSupercias": "372048"
+      }
+    },
+    {
+      "id": 22,
+      "ruc": "1191796812001",
+      "razonSocial": "PASCAL-TECH S.A.S.",
+      "changes": {
+        "expSupercias": "348479"
+      }
+    },
+    {
+      "id": 40,
+      "ruc": "1793090737001",
+      "razonSocial": "AGRICULTURAL & LIVESTOK RISK ANALYSIS COMPANY EC BY WNETCOOP ALRACEC S.A.S.",
+      "changes": {
+        "expSupercias": "319146"
+      }
+    },
+    {
+      "id": 41,
+      "ruc": "1191772330001",
+      "razonSocial": "OFERTAS EN CAMINO OFERCAMIN CIA. LTDA",
+      "changes": {
+        "expSupercias": "719511"
+      }
+    },
+    {
+      "id": 57,
+      "ruc": "1792702445001",
+      "razonSocial": "DEL VALLE SEG",
+      "changes": {
+        "expSupercias": "709342"
+      }
+    },
+    {
+      "id": 59,
+      "ruc": "1191745848001",
+      "razonSocial": "ASOCIACION DE OBREROS MALACATOS",
+      "changes": {
+        "expSupercias": "709342"
+      }
+    },
+    {
+      "id": 61,
+      "ruc": "2293536751001",
+      "razonSocial": "GLOBAL-ENGINEERING SOLUTION AMBIENTALES",
+      "changes": {
+        "expSupercias": "371592"
+      }
+    },
+    {
+      "id": 62,
+      "ruc": "2191774850001",
+      "razonSocial": "CONSTRUCCION-DISEÑO E INGENIERIA AMAZONAS",
+      "changes": {
+        "expSupercias": "371578"
+      }
+    },
+    {
+      "id": 63,
+      "ruc": "1793196556001",
+      "razonSocial": "NAT - LAB ANALITICA AMBIENTAL S.A.S.",
+      "changes": {
+        "expSupercias": "744293"
+      }
+    },
+    {
+      "id": 64,
+      "ruc": "1793203754001",
+      "razonSocial": "ALRAC ECUADOR BY WNETCOOP CIA.LTDA.",
+      "changes": {
+        "expSupercias": "748801"
+      }
+    },
+    {
+      "id": 72,
+      "ruc": "0993368966001",
+      "razonSocial": "GEREMCOMASIS SAS",
+      "changes": {
+        "expSupercias": "330553"
+      }
+    },
+    {
+      "id": 73,
+      "ruc": "0993393568001",
+      "razonSocial": "YULEISISFARM S.A.S",
+      "changes": {
+        "expSupercias": "756611"
+      }
+    },
+    {
+      "id": 74,
+      "ruc": "1191773361001",
+      "razonSocial": "ELO CONSTRUCTORA ELECTRO ORIENTE S.A",
+      "changes": {
+        "expSupercias": "720330"
+      }
+    },
+    {
+      "id": 76,
+      "ruc": "1191795360001",
+      "razonSocial": "ANDEANBOTANICS S.A.S",
+      "changes": {
+        "expSupercias": "742033"
+      }
+    },
+    {
+      "id": 88,
+      "ruc": "1191750175001",
+      "razonSocial": "COMPAÑÍA DE TRANSPORTES RIO CHAMBA",
+      "changes": {
+        "expSupercias": "173918"
+      }
+    },
+    {
+      "id": 96,
+      "ruc": "1104541378001",
+      "razonSocial": "ROA CHEJIN MARIA SUSANA",
+      "changes": {
+        "expSupercias": "80"
+      }
+    },
+    {
+      "id": 104,
+      "ruc": "1191797193001",
+      "razonSocial": "ALIMENTOS DEL SUR GRANYUR AARLINE CIA. LTDA",
+      "changes": {
+        "expSupercias": "754229"
+      }
+    },
+    {
+      "id": 114,
+      "ruc": "1191795406001",
+      "razonSocial": "SODA CM S.A.S.",
+      "changes": {
+        "expSupercias": "741831"
+      }
+    },
+    {
+      "id": 115,
+      "ruc": "1793207405001",
+      "razonSocial": "LYNXSEG",
+      "changes": {
+        "expSupercias": "751295"
+      }
+    },
+    {
+      "id": 183,
+      "ruc": "1999313120001",
+      "razonSocial": "PINDALITO ENCANTADO MINERO TRANS.COMER CIA LTDA",
+      "changes": {
+        "expSupercias": "758456"
+      }
+    },
+    {
+      "id": 184,
+      "ruc": "0291526801001",
+      "razonSocial": "SUPERMARKETSAS S.A.S.",
+      "changes": {
+        "expSupercias": "362223"
+      }
+    },
+    {
+      "id": 185,
+      "ruc": "0291526787001",
+      "razonSocial": "POLLOS EL REY S.A.S.",
+      "changes": {
+        "expSupercias": "361106"
+      }
+    }
+  ]
+}

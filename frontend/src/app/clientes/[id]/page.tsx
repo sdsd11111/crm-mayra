@@ -65,10 +65,40 @@ const OBLIGACIONES = [
   { key: 'checkSalar', detalleKey: 'salarDetalle', label: 'SALAR' },
   { key: 'checkSupercias', detalleKey: 'superciasDetalle', label: 'SUPERCIAS' },
   { key: 'checkPatente', detalleKey: 'patenteDetalle', label: 'PATENTE' },
+  { key: 'checkRetenciones', detalleKey: 'retencionesDetalle', label: 'RETENCIONES' },
+  { key: 'checkGastosPersonales', detalleKey: 'gastosPersonalesDetalle', label: 'GASTOS PERS.' },
+  { key: 'checkAnexoSocietario', detalleKey: 'anexosSocietariosDetalle', label: 'REBEFICS / ADI' },
+  { key: 'checkPatrimonial', detalleKey: 'patrimonialDetalle', label: 'PATRIMONIAL' },
 ] as const;
 
 type ObligacionCheckKey = typeof OBLIGACIONES[number]['key'];
 type ObligacionDetalleKey = typeof OBLIGACIONES[number]['detalleKey'];
+
+// Obligaciones facturables: su código debe coincidir con el motor (sriUtils).
+const PRICE_CODES: Array<{ code: string; label: string }> = [
+  { code: 'IVA_MENSUAL', label: 'IVA mensual' },
+  { code: 'IVA_SEMESTRAL', label: 'IVA semestral' },
+  { code: 'RETENCIONES_MENSUAL', label: 'Retenciones F103' },
+  { code: 'ATS_MENSUAL', label: 'ATS mensual' },
+  { code: 'ATS_SEMESTRAL', label: 'ATS semestral' },
+  { code: 'ICE_MENSUAL', label: 'ICE' },
+  { code: 'IESS_MENSUAL', label: 'IESS' },
+  { code: 'DEV_IVA_MENSUAL', label: 'Dev. IVA 3ra edad' },
+  { code: 'ANEXO_RDEP', label: 'RDEP' },
+  { code: 'ANEXO_GASTOS_PERSONALES', label: 'Gastos personales' },
+  { code: 'RENTA_PN', label: 'Renta PN' },
+  { code: 'RENTA_SOCIEDADES', label: 'Renta sociedades' },
+  { code: 'RENTA_RIMPE_POPULAR', label: 'Renta RIMPE popular' },
+  { code: 'SUPERCIAS_ANUAL', label: 'Supercias' },
+  { code: 'UTILIDADES_SUT', label: 'Utilidades' },
+  { code: 'ANEXOS_SOCIETARIOS_MAYO', label: 'REBEFICS / ADI' },
+  { code: 'ANEXO_PATRIMONIAL', label: 'Patrimonial' },
+  { code: 'PATENTE_MUNICIPAL', label: 'Patente' },
+  { code: 'PROYECCION_RENTA_S1', label: 'Proyección S1' },
+  { code: 'PROYECCION_RENTA_S2', label: 'Proyección S2' },
+  { code: 'DECIMO_CUARTO', label: 'Décimo cuarto' },
+  { code: 'DECIMO_TERCERO', label: 'Décimo tercero' },
+];
 
 // ─── Tipos para el Chat ───────────────────────────────────────────────────────
 
@@ -103,6 +133,13 @@ function formatMoney(val: number | undefined | null): string {
   return val.toLocaleString('es-EC', { style: 'currency', currency: 'USD' });
 }
 
+function serializePrices(prices: Record<string, string>): string | null {
+  const entries = Object.entries(prices)
+    .map(([k, v]) => [k, Number(v)] as const)
+    .filter(([, v]) => Number.isFinite(v) && v > 0);
+  return entries.length ? JSON.stringify(Object.fromEntries(entries)) : null;
+}
+
 // ─── Tipos de estado del modal ────────────────────────────────────────────────
 
 type EditModalTab = 'OWNER' | 'TAXPAYER' | 'NEW_TAXPAYER' | 'COBROS';
@@ -117,6 +154,10 @@ interface ChecksState {
   checkSalar: boolean;
   checkSupercias: boolean;
   checkPatente: boolean;
+  checkRetenciones: boolean;
+  checkGastosPersonales: boolean;
+  checkAnexoSocietario: boolean;
+  checkPatrimonial: boolean;
 }
 
 interface DetallesState {
@@ -129,6 +170,10 @@ interface DetallesState {
   salarDetalle: string;
   superciasDetalle: string;
   patenteDetalle: string;
+  retencionesDetalle: string;
+  gastosPersonalesDetalle: string;
+  anexosSocietariosDetalle: string;
+  patrimonialDetalle: string;
 }
 
 // ─── Componentes estables fuera de ClientDetailView (evita perder foco al escribir) ───
@@ -171,8 +216,16 @@ interface TaxpayerFormFieldsProps {
   setChecks: React.Dispatch<React.SetStateAction<ChecksState>>;
   details: DetallesState;
   setDetails: React.Dispatch<React.SetStateAction<DetallesState>>;
-  billServices?: Array<{ id: string; concepto: string; monto: string; freq?: string }>;
-  setBillServices?: React.Dispatch<React.SetStateAction<Array<{ id: string; concepto: string; monto: string; freq?: string }>>>;
+  billServices?: Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>;
+  setBillServices?: React.Dispatch<React.SetStateAction<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>>;
+  tipoRenta: string;
+  setTipoRenta: (v: string) => void;
+  anexoFrecuencia: string;
+  setAnexoFrecuencia: (v: string) => void;
+  region: string;
+  setRegion: (v: string) => void;
+  prices: Record<string, string>;
+  setPrices: React.Dispatch<React.SetStateAction<Record<string, string>>>;
 }
 
 const ObligacionesForm = React.memo(function ObligacionesForm({
@@ -180,33 +233,124 @@ const ObligacionesForm = React.memo(function ObligacionesForm({
   setChecks,
   details,
   setDetails,
+  tipoRenta,
+  setTipoRenta,
+  anexoFrecuencia,
+  setAnexoFrecuencia,
+  region,
+  setRegion,
+  prices,
+  setPrices,
+  showPrices,
 }: {
   checks: ChecksState;
   setChecks: React.Dispatch<React.SetStateAction<ChecksState>>;
   details: DetallesState;
   setDetails: React.Dispatch<React.SetStateAction<DetallesState>>;
+  tipoRenta: string;
+  setTipoRenta: (v: string) => void;
+  anexoFrecuencia: string;
+  setAnexoFrecuencia: (v: string) => void;
+  region: string;
+  setRegion: (v: string) => void;
+  prices: Record<string, string>;
+  setPrices: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  showPrices: boolean;
 }) {
+  const selectClass =
+    'flex-1 text-xs border border-slate-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-[#166BA3] bg-white';
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-      {OBLIGACIONES.map(({ key, detalleKey, label }) => (
-        <div key={key} className="flex items-center gap-2 bg-slate-50 rounded-lg p-2.5 border border-slate-200">
-          <input
-            type="checkbox"
-            id={`oblig-${key}`}
-            checked={checks[key]}
-            onChange={e => setChecks(prev => ({ ...prev, [key]: e.target.checked }))}
-            className="w-4 h-4 rounded text-[#166BA3] accent-[#166BA3]"
-          />
-          <label htmlFor={`oblig-${key}`} className="text-xs font-bold text-slate-700 w-16 shrink-0">{label}</label>
-          <input
-            type="text"
-            value={details[detalleKey]}
-            onChange={e => setDetails(prev => ({ ...prev, [detalleKey]: e.target.value }))}
-            placeholder="Valor / nota"
-            className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-[#166BA3] bg-white"
-          />
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-blue-50/50 rounded-lg p-3 border border-blue-100">
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            Tipo de Renta
+          </label>
+          <select value={tipoRenta} onChange={e => setTipoRenta(e.target.value)} className={selectClass}>
+            <option value="">Sin definir</option>
+            <option value="PERSONA_NATURAL">Persona Natural</option>
+            <option value="SOCIEDAD">Sociedad / Compañía</option>
+            <option value="RIMPE_EMPRENDEDOR">RIMPE Emprendedor</option>
+            <option value="RIMPE_POPULAR">RIMPE Negocio Popular</option>
+          </select>
         </div>
-      ))}
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            Frecuencia ATS
+          </label>
+          <select value={anexoFrecuencia} onChange={e => setAnexoFrecuencia(e.target.value)} className={selectClass}>
+            <option value="">Automática (según régimen)</option>
+            <option value="MENSUAL">Mensual</option>
+            <option value="SEMESTRAL">Semestral</option>
+            <option value="NO_APLICA">No aplica</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+            Región (14to sueldo)
+          </label>
+          <select value={region} onChange={e => setRegion(e.target.value)} className={selectClass}>
+            <option value="">Sierra / Amazonía (agosto)</option>
+            <option value="SIERRA">Sierra / Amazonía</option>
+            <option value="COSTA">Costa / Galápagos (marzo)</option>
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {OBLIGACIONES.map(({ key, detalleKey, label }) => (
+          <div key={key} className="flex items-center gap-2 bg-slate-50 rounded-lg p-2.5 border border-slate-200">
+            <input
+              type="checkbox"
+              id={`oblig-${key}`}
+              checked={checks[key]}
+              onChange={e => setChecks(prev => ({ ...prev, [key]: e.target.checked }))}
+              className="w-4 h-4 rounded text-[#166BA3] accent-[#166BA3]"
+            />
+            <label htmlFor={`oblig-${key}`} className="text-xs font-bold text-slate-700 w-20 shrink-0">{label}</label>
+            <input
+              type="text"
+              value={details[detalleKey]}
+              onChange={e => setDetails(prev => ({ ...prev, [detalleKey]: e.target.value }))}
+              placeholder="Valor / nota"
+              className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-[#166BA3] bg-white"
+            />
+          </div>
+        ))}
+      </div>
+      {showPrices && (
+        <details open className="bg-emerald-50/40 rounded-lg border border-emerald-100 p-3">
+          <summary className="text-xs font-bold text-emerald-800 cursor-pointer select-none">
+            Monto por obligación (se cobra en cartera al completar la tarea o subir el archivo)
+          </summary>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-3">
+            {PRICE_CODES.map(({ code, label }) => (
+              <div key={code} className="flex items-center gap-2">
+                <label className="text-[11px] text-slate-600 w-32 shrink-0 truncate" title={label}>{label}</label>
+                <div className="relative flex-1">
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">$</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={prices[code] ?? ''}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setPrices(prev => {
+                        const next = { ...prev };
+                        if (v === '') delete next[code];
+                        else next[code] = v;
+                        return next;
+                      });
+                    }}
+                    placeholder="0.00"
+                    className="w-full text-xs border border-slate-200 rounded pl-5 pr-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 });
@@ -232,6 +376,10 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
   checks, setChecks,
   details, setDetails,
   billServices, setBillServices,
+  tipoRenta, setTipoRenta,
+  anexoFrecuencia, setAnexoFrecuencia,
+  region, setRegion,
+  prices, setPrices,
 }: TaxpayerFormFieldsProps) {
   return (
     <div className="space-y-6">
@@ -326,7 +474,21 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
         <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2">
           <FileText className="w-3.5 h-3.5" /> Obligaciones Tributarias y Laborales
         </h3>
-        <ObligacionesForm checks={checks} setChecks={setChecks} details={details} setDetails={setDetails} />
+        <ObligacionesForm
+          checks={checks}
+          setChecks={setChecks}
+          details={details}
+          setDetails={setDetails}
+          tipoRenta={tipoRenta}
+          setTipoRenta={setTipoRenta}
+          anexoFrecuencia={anexoFrecuencia}
+          setAnexoFrecuencia={setAnexoFrecuencia}
+          region={region}
+          setRegion={setRegion}
+          prices={prices}
+          setPrices={setPrices}
+          showPrices={!isAssistant}
+        />
       </div>
 
       {/* Cobro — Solo ADMIN/COBRADOR */}
@@ -374,6 +536,9 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                   Servicios y Honorarios Divididos:
+                  <span className="block normal-case font-normal text-[10px] text-slate-400">
+                    Referencia del tarifario. El cobro automático usa «Monto por obligación».
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -573,17 +738,23 @@ function ClientDetailView() {
   const [editClaveSercop, setEditClaveSercop] = useState('');
   const [editAutoBillFreq, setEditAutoBillFreq] = useState<BillingFrequency>('MENSUAL');
   const [editAutoBillAmount, setEditAutoBillAmount] = useState('0.00');
-  const [editBillServices, setEditBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string }>>([
+  const [editBillServices, setEditBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([
     { id: '1', concepto: 'Honorarios Contables Mensuales', monto: '0.00', freq: 'MENSUAL' },
   ]);
   const [editAppliesVat, setEditAppliesVat] = useState(false);
+  const [editTipoRenta, setEditTipoRenta] = useState('');
+  const [editAnexoFrecuencia, setEditAnexoFrecuencia] = useState('');
+  const [editRegion, setEditRegion] = useState('');
+  const [editPrices, setEditPrices] = useState<Record<string, string>>({});
   const [editChecks, setEditChecks] = useState<ChecksState>({
     checkDecla: false, checkIva: false, checkIce: false, checkAnexo: false,
     checkIess: false, checkSut: false, checkSalar: false, checkSupercias: false, checkPatente: false,
+    checkRetenciones: false, checkGastosPersonales: false, checkAnexoSocietario: false, checkPatrimonial: false,
   });
   const [editDetails, setEditDetails] = useState<DetallesState>({
     declaDetalle: '', ivaDetalle: '', iceDetalle: '', anexoDetalle: '',
     iessDetalle: '', sutDetalle: '', salarDetalle: '', superciasDetalle: '', patenteDetalle: '',
+    retencionesDetalle: '', gastosPersonalesDetalle: '', anexosSocietariosDetalle: '', patrimonialDetalle: '',
   });
 
   // ── Formulario Tab 3: Nueva Razón Social ─────────────────────────────────
@@ -602,17 +773,23 @@ function ClientDetailView() {
   const [newClaveSercop, setNewClaveSercop] = useState('');
   const [newAutoBillFreq, setNewAutoBillFreq] = useState<BillingFrequency>('MENSUAL');
   const [newAutoBillAmount, setNewAutoBillAmount] = useState('0.00');
-  const [newBillServices, setNewBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string }>>([
+  const [newBillServices, setNewBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([
     { id: '1', concepto: 'Honorarios Contables Mensuales', monto: '0.00', freq: 'MENSUAL' },
   ]);
   const [newAppliesVat, setNewAppliesVat] = useState(false);
+  const [newTipoRenta, setNewTipoRenta] = useState('');
+  const [newAnexoFrecuencia, setNewAnexoFrecuencia] = useState('');
+  const [newRegion, setNewRegion] = useState('');
+  const [newPrices, setNewPrices] = useState<Record<string, string>>({});
   const [newChecks, setNewChecks] = useState<ChecksState>({
     checkDecla: true, checkIva: true, checkIce: false, checkAnexo: false,
     checkIess: false, checkSut: false, checkSalar: false, checkSupercias: false, checkPatente: false,
+    checkRetenciones: false, checkGastosPersonales: false, checkAnexoSocietario: false, checkPatrimonial: false,
   });
   const [newDetails, setNewDetails] = useState<DetallesState>({
     declaDetalle: '', ivaDetalle: '', iceDetalle: '', anexoDetalle: '',
     iessDetalle: '', sutDetalle: '', salarDetalle: '', superciasDetalle: '', patenteDetalle: '',
+    retencionesDetalle: '', gastosPersonalesDetalle: '', anexosSocietariosDetalle: '', patrimonialDetalle: '',
   });
 
   // ─── Semáforo tributario ──────────────────────────────────────────────────
@@ -674,7 +851,7 @@ function ClientDetailView() {
   const [quickServicesModalOpen, setQuickServicesModalOpen] = useState(false);
   const [quickTp, setQuickTp] = useState<TaxpayerItem | null>(null);
   const [quickBillFreq, setQuickBillFreq] = useState<BillingFrequency>('MENSUAL');
-  const [quickBillServices, setQuickBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string }>>([]);
+  const [quickBillServices, setQuickBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([]);
   const [savingQuickServices, setSavingQuickServices] = useState(false);
   const [quickServicesError, setQuickServicesError] = useState<string | null>(null);
 
@@ -856,6 +1033,10 @@ function ClientDetailView() {
       checkDecla: tp.checkDecla, checkIva: tp.checkIva, checkIce: tp.checkIce,
       checkAnexo: tp.checkAnexo, checkIess: tp.checkIess, checkSut: tp.checkSut,
       checkSalar: tp.checkSalar, checkSupercias: tp.checkSupercias, checkPatente: tp.checkPatente,
+      checkRetenciones: tp.checkRetenciones ?? false,
+      checkGastosPersonales: tp.checkGastosPersonales ?? false,
+      checkAnexoSocietario: tp.checkAnexoSocietario ?? false,
+      checkPatrimonial: tp.checkPatrimonial ?? false,
     });
     setEditDetails({
       declaDetalle: tp.declaDetalle || '', ivaDetalle: tp.ivaDetalle || '',
@@ -863,10 +1044,30 @@ function ClientDetailView() {
       iessDetalle: tp.iessDetalle || '', sutDetalle: tp.sutDetalle || '',
       salarDetalle: tp.salarDetalle || '', superciasDetalle: tp.superciasDetalle || '',
       patenteDetalle: tp.patenteDetalle || '',
+      retencionesDetalle: tp.retencionesDetalle || '',
+      gastosPersonalesDetalle: tp.gastosPersonalesDetalle || '',
+      anexosSocietariosDetalle: tp.anexosSocietariosDetalle || '',
+      patrimonialDetalle: tp.patrimonialDetalle || '',
     });
+    setEditTipoRenta(tp.tipoRenta || '');
+    setEditAnexoFrecuencia(tp.anexoFrecuencia || '');
+    setEditRegion(tp.region || '');
+    const parsedPrices: Record<string, string> = {};
+    if (tp.servicePrices && tp.servicePrices.trim().startsWith('{')) {
+      try {
+        const obj = JSON.parse(tp.servicePrices);
+        if (obj && typeof obj === 'object') {
+          for (const [k, v] of Object.entries(obj)) {
+            const n = Number(v);
+            if (Number.isFinite(n) && n > 0) parsedPrices[k] = String(n);
+          }
+        }
+      } catch {}
+    }
+    setEditPrices(parsedPrices);
 
     // Parsear servicesBreakdown si existe
-    let parsedSv: Array<{ id: string; concepto: string; monto: string; freq?: string }> = [];
+    let parsedSv: Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }> = [];
     const rawBreakdown = tp.servicesBreakdown || tp.declaDetalle;
     if (rawBreakdown && rawBreakdown.trim().startsWith('[')) {
       try {
@@ -877,6 +1078,7 @@ function ClientDetailView() {
             concepto: item.concepto || '',
             monto: String(item.monto ?? '0.00'),
             freq: item.freq || 'MENSUAL',
+            code: item.code || undefined,
           }));
         }
       } catch { }
@@ -921,8 +1123,9 @@ function ClientDetailView() {
     setNewClaveSercop('');
     setNewAutoBillFreq('MENSUAL'); setNewAutoBillAmount('0.00'); setNewAppliesVat(false);
     setNewBillServices([{ id: '1', concepto: 'Honorarios Contables Mensuales', monto: '0.00' }]);
-    setNewChecks({ checkDecla: true, checkIva: true, checkIce: false, checkAnexo: false, checkIess: false, checkSut: false, checkSalar: false, checkSupercias: false, checkPatente: false });
-    setNewDetails({ declaDetalle: '', ivaDetalle: '', iceDetalle: '', anexoDetalle: '', iessDetalle: '', sutDetalle: '', salarDetalle: '', superciasDetalle: '', patenteDetalle: '' });
+    setNewChecks({ checkDecla: true, checkIva: true, checkIce: false, checkAnexo: false, checkIess: false, checkSut: false, checkSalar: false, checkSupercias: false, checkPatente: false, checkRetenciones: false, checkGastosPersonales: false, checkAnexoSocietario: false, checkPatrimonial: false });
+    setNewDetails({ declaDetalle: '', ivaDetalle: '', iceDetalle: '', anexoDetalle: '', iessDetalle: '', sutDetalle: '', salarDetalle: '', superciasDetalle: '', patenteDetalle: '', retencionesDetalle: '', gastosPersonalesDetalle: '', anexosSocietariosDetalle: '', patrimonialDetalle: '' });
+    setNewTipoRenta(''); setNewAnexoFrecuencia(''); setNewRegion(''); setNewPrices({});
 
     setEditModalTab(initialTab);
     setIsEditModalOpen(true);
@@ -965,6 +1168,7 @@ function ClientDetailView() {
             concepto: s.concepto.trim() || 'Servicio Contable',
             monto: Number(s.monto) || 0,
             freq: s.freq || 'MENSUAL',
+            code: s.code || undefined,
           }))
         );
 
@@ -988,6 +1192,10 @@ function ClientDetailView() {
             claveSercop: editClaveSercop || null,
             ...editChecks,
             ...editDetails,
+            tipoRenta: editTipoRenta || null,
+            anexoFrecuencia: editAnexoFrecuencia || null,
+            region: editRegion || null,
+            ...(isAssistant ? {} : { servicePrices: serializePrices(editPrices) }),
             servicesBreakdown: serializedServices,
             autoBillFreq: editAutoBillFreq,
             autoBillAmount: totalCalc,
@@ -1024,6 +1232,7 @@ function ClientDetailView() {
           concepto: s.concepto.trim() || 'Servicio Contable',
           monto: Number(s.monto) || 0,
           freq: s.freq || 'MENSUAL',
+          code: s.code || undefined,
         }))
       );
 
@@ -1046,6 +1255,10 @@ function ClientDetailView() {
           claveSercop: newClaveSercop || null,
           ...newChecks,
           ...newDetails,
+          tipoRenta: newTipoRenta || null,
+          anexoFrecuencia: newAnexoFrecuencia || null,
+          region: newRegion || null,
+          ...(isAssistant ? {} : { servicePrices: serializePrices(newPrices) }),
           servicesBreakdown: serializedServices,
           autoBillFreq: newAutoBillFreq,
           autoBillAmount: totalCalc,
@@ -1208,7 +1421,7 @@ function ClientDetailView() {
     setQuickBillFreq((tp.autoBillFreq as BillingFrequency) || 'MENSUAL');
     setQuickServicesError(null);
 
-    let parsedSv: Array<{ id: string; concepto: string; monto: string; freq?: string }> = [];
+    let parsedSv: Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }> = [];
     const rawBreakdown = tp.servicesBreakdown || tp.declaDetalle;
     if (rawBreakdown && rawBreakdown.trim().startsWith('[')) {
       try {
@@ -1219,6 +1432,7 @@ function ClientDetailView() {
             concepto: item.concepto || '',
             monto: String(item.monto ?? '0.00'),
             freq: item.freq || 'MENSUAL',
+            code: item.code || undefined,
           }));
         }
       } catch { }
@@ -1251,6 +1465,7 @@ function ClientDetailView() {
           concepto: s.concepto.trim() || 'Servicio Contable',
           monto: Number(s.monto) || 0,
           freq: s.freq || 'MENSUAL',
+          code: s.code || undefined,
         }))
       );
 
@@ -2733,6 +2948,10 @@ function ClientDetailView() {
                       checks={editChecks} setChecks={setEditChecks}
                       details={editDetails} setDetails={setEditDetails}
                       billServices={editBillServices} setBillServices={setEditBillServices}
+                      tipoRenta={editTipoRenta} setTipoRenta={setEditTipoRenta}
+                      anexoFrecuencia={editAnexoFrecuencia} setAnexoFrecuencia={setEditAnexoFrecuencia}
+                      region={editRegion} setRegion={setEditRegion}
+                      prices={editPrices} setPrices={setEditPrices}
                     />
                   </form>
                 )}
@@ -2766,6 +2985,10 @@ function ClientDetailView() {
                       checks={newChecks} setChecks={setNewChecks}
                       details={newDetails} setDetails={setNewDetails}
                       billServices={newBillServices} setBillServices={setNewBillServices}
+                      tipoRenta={newTipoRenta} setTipoRenta={setNewTipoRenta}
+                      anexoFrecuencia={newAnexoFrecuencia} setAnexoFrecuencia={setNewAnexoFrecuencia}
+                      region={newRegion} setRegion={setNewRegion}
+                      prices={newPrices} setPrices={setNewPrices}
                     />
                   </form>
                 )}
@@ -2855,7 +3078,7 @@ function ClientDetailView() {
 
                         <div className="space-y-3">
                           {client.taxpayers.map((tp: any) => {
-                            let services: Array<{ concepto: string; monto: number; freq?: string }> = [];
+                            let services: Array<{ concepto: string; monto: number; freq?: string; code?: string }> = [];
                             const raw = tp.servicesBreakdown || tp.declaDetalle;
                             if (raw && raw.trim().startsWith('[')) {
                               try {
@@ -2867,6 +3090,7 @@ function ClientDetailView() {
                                       concepto: s.concepto,
                                       monto: Number(s.monto),
                                       freq: s.freq || tp.autoBillFreq || 'MENSUAL',
+                                      code: s.code,
                                     }));
                                 }
                               } catch { /* ignore */ }
@@ -2907,7 +3131,7 @@ function ClientDetailView() {
                                             ? (freqRaw || '').toUpperCase()
                                             : 'MENSUAL';
                                           const updated = [
-                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL', code: s.code })),
                                             { concepto: concepto.trim(), monto: 0, freq },
                                           ];
                                           try {
@@ -3004,7 +3228,7 @@ function ClientDetailView() {
                                                   if (!window.confirm(`¿Eliminar el servicio "${sv.concepto}"?`)) return;
                                                   const updated = services
                                                     .filter((_, idx) => idx !== i)
-                                                    .map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' }));
+                                                    .map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL', code: s.code }));
                                                   try {
                                                     const res = await fetch(`/api/clients/taxpayers/${tp.id}`, {
                                                       method: 'PUT',
@@ -3034,7 +3258,7 @@ function ClientDetailView() {
                                             ? (freqRaw || '').toUpperCase()
                                             : 'MENSUAL';
                                           const updated = [
-                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL', code: s.code })),
                                             { concepto: concepto.trim(), monto: 0, freq },
                                           ];
                                           try {
@@ -3078,7 +3302,7 @@ function ClientDetailView() {
                                             ? (freqRaw || '').toUpperCase()
                                             : 'MENSUAL';
                                           const updated = [
-                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL', code: s.code })),
                                             { concepto: concepto.trim(), monto: 0, freq },
                                           ];
                                           try {
@@ -3132,7 +3356,7 @@ function ClientDetailView() {
                                             ? (freqRaw || '').toUpperCase()
                                             : 'MENSUAL';
                                           const updated = [
-                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL' })),
+                                            ...services.map(s => ({ concepto: s.concepto, monto: s.monto, freq: s.freq || 'MENSUAL', code: s.code })),
                                             { concepto: concepto.trim(), monto: 0, freq },
                                           ];
                                           try {

@@ -6,6 +6,7 @@ import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { EmailService } from '../services/EmailService';
 import { EvolutionApiService } from '../services/EvolutionApiService';
+import { chargeCompletedTask } from '../services/ServiceBillingService';
 import { DocCategory } from '@prisma/client';
 
 const router = Router();
@@ -180,69 +181,17 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       });
 
       if (parsedTaskId && shouldCompleteTask) {
-        await tx.task.update({
+        const completedTask = await tx.task.update({
           where: { id: parsedTaskId },
           data: { status: 'COMPLETADA', completedAt: new Date() },
+          include: {
+            taxpayer: { select: { id: true, clientOwnerId: true, razonSocial: true } },
+          },
         });
 
-        // Solo cobrar si la tarea corresponde a un servicio automático configurado en servicesBreakdown
-        const tp = await tx.taxpayer.findUnique({
-          where: { id: parsedTaxpayerId },
-          select: { id: true, clientOwnerId: true, razonSocial: true, servicesBreakdown: true },
-        });
-        const tagToMatch = (serviceTag || category || '').toUpperCase();
-        const isAutoServiceTag =
-          tagToMatch === 'DECLARACION_IVA' ||
-          tagToMatch === 'DECLARACION_RENTA' ||
-          tagToMatch === 'ANEXO_ATS' ||
-          tagToMatch === 'FIRMA_ELECTRONICA_P12';
-
-        if (tp && isAutoServiceTag && tp.servicesBreakdown) {
-          let matchedAmount = 0;
-          let matchedConcept = '';
-          try {
-            const list: Array<{ concepto?: string; monto?: number }> = JSON.parse(tp.servicesBreakdown);
-            if (Array.isArray(list)) {
-              const found = list.find((s) => {
-                const c = (s.concepto || '').toUpperCase();
-                if (tagToMatch === 'FIRMA_ELECTRONICA_P12') return c.includes('FIRMA');
-                return c.includes('HONORARIO') || c.includes('DECLARACI') || c.includes('MENSUAL') || c.includes('SEMESTRAL') || c.includes('ANUAL') || c.includes('IVA');
-              });
-              if (found && Number(found.monto) > 0) {
-                matchedAmount = Number(found.monto);
-                matchedConcept = found.concepto || title.trim();
-              }
-            }
-          } catch {
-            // Si servicesBreakdown no es JSON válido, no inventar monto
-          }
-
-          if (matchedAmount > 0) {
-            const now = new Date();
-            const periodText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            const concept = `${matchedConcept} (${tp.razonSocial})`;
-            const existing = await tx.ledgerEntry.findFirst({
-              where: {
-                clientOwnerId: tp.clientOwnerId,
-                periodText,
-                concept,
-                entryType: 'CARGO_AUTOMATICO',
-              },
-            });
-            if (!existing) {
-              await tx.ledgerEntry.create({
-                data: {
-                  clientOwnerId: tp.clientOwnerId,
-                  entryType: 'CARGO_AUTOMATICO',
-                  concept,
-                  amount: matchedAmount,
-                  periodText,
-                  entryDate: now,
-                },
-              });
-            }
-          }
-        }
+        // Cobro único e idempotente: manda el monto configurado en la tarea,
+        // no una adivinanza por texto del desglose.
+        await chargeCompletedTask(tx, completedTask, req.user?.id ?? null);
       }
 
       return createdDoc;

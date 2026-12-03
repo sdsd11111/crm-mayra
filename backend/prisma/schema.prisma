@@ -109,6 +109,12 @@ model Taxpayer {
   checkSupercias Boolean @default(false)
   checkPatente   Boolean @default(false)
 
+  // Cajas adicionales para obligaciones que no venían como columna en el Excel
+  checkRetenciones      Boolean @default(false)
+  checkGastosPersonales Boolean @default(false)
+  checkAnexoSocietario  Boolean @default(false)
+  checkPatrimonial      Boolean @default(false)
+
   // Obligaciones Tributarias y Laborales (Valores de texto, número, año o nota, ej: 'SI', '2022', '30', '?', etc.)
   declaDetalle   String?
   iceDetalle     String?
@@ -119,8 +125,18 @@ model Taxpayer {
   iessDetalle    String?
   superciasDetalle String?
   patenteDetalle String?
+  retencionesDetalle      String?
+  gastosPersonalesDetalle String?
+  anexosSocietariosDetalle String?
+  patrimonialDetalle      String?
+
+  // Clasificación explícita (reemplaza la adivinación por texto libre)
+  tipoRenta       String? // PERSONA_NATURAL | SOCIEDAD | RIMPE_EMPRENDEDOR | RIMPE_POPULAR
+  anexoFrecuencia String? // MENSUAL | SEMESTRAL | NO_APLICA
+  region          String? // SIERRA | COSTA
 
   servicesBreakdown String? @db.Text // JSON con el desglose de múltiples servicios y honorarios
+  servicePrices     String? @db.Text // JSON { "IVA_MENSUAL": 5, "IESS_MENSUAL": 10, ... } por obligación
 
   autoBillFreq   BillingFrequency @default(NONE)
   autoBillAmount Decimal          @default(0.00) @db.Decimal(10, 2)
@@ -363,4 +379,13 @@ model Task {
   completedAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+}
+
+// ==========================================
+// CONFIGURACIÓN DEL SISTEMA
+// ==========================================
+model AppSetting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
 }

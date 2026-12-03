@@ -1,20 +1,23 @@
-// backend/src/routes/clients.ts
+﻿// backend/src/routes/clients.ts
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
-import { authenticateToken } from '../middleware/auth';
-import { extractNovenoDigito, calculateFechaDecla, getSriLegalDueDate } from '../utils/sriUtils';
+import { authenticateToken, requireRole } from '../middleware/auth';
+import { extractNovenoDigito, calculateFechaDecla, getObligationsForMonth } from '../utils/sriUtils';
+import { syncServicesFromChecks, parsePriceMap } from '../utils/serviceSync';
 import { calculateClientBalance } from '../utils/balanceUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
+import { sanitizeAsistenteResponse } from '../middleware/asistenteSanitizer';
 import { TaxRegime, BillingFrequency, EntryType, BankAccount } from '@prisma/client';
 
 const router = Router();
 
-// Todas las rutas requieren token de sesión
+// Todas las rutas requieren token de sesiÃ³n
 router.use(authenticateToken);
+router.use(sanitizeAsistenteResponse);
 
 /**
  * GET /api/clients
- * Lista todos los clientes dueños con sus empresas asociadas.
+ * Lista todos los clientes dueÃ±os con sus empresas asociadas.
  * Acepta filtros: ?search=xxx&regimen=xxx&novenoDigito=X
  * Si el usuario es ASISTENTE, aplica "MODO CIEGO":
  * - Omite saldos pendientes
@@ -80,7 +83,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
       orderBy: { fullName: 'asc' },
     });
 
-    // Mapear respuesta según rol (Modo Ciego estricto)
+    // Mapear respuesta segÃºn rol (Modo Ciego estricto)
     const sanitized = clients.map((c: any) => {
       const saldoTotal = !isAssistant && c.ledgerEntries
         ? calculateClientBalance(c.ledgerEntries)
@@ -94,7 +97,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
         id: c.id,
         fullName: c.fullName,
         whatsappPhone: c.whatsappPhone,
-        // El PIN es un secreto de autenticación del cliente: no se expone a asistentes.
+        // El PIN es un secreto de autenticaciÃ³n del cliente: no se expone a asistentes.
         ...(isAssistant ? {} : { securityPin: c.securityPin }),
         isVip: c.isVip,
         dataConsentSigned: c.dataConsentSigned,
@@ -127,19 +130,15 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
 
 /**
  * GET /api/clients/tax-alerts
- * Redirige u ofrece el semáforo tributario y alertas de firma electrónica.
+ * Redirige u ofrece el semÃ¡foro tributario y alertas de firma electrÃ³nica.
  */
 router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => {
   try {
     const today = new Date();
-    const currentMonth = today.getMonth() + 1;
-    const currentYear = today.getFullYear();
-    const currentDay = today.getDate();
-
-    const SRI_DUE_DAYS: Record<number, number> = {
-      1: 10, 2: 12, 3: 14, 4: 16, 5: 18,
-      6: 20, 7: 22, 8: 24, 9: 26, 0: 28,
-    };
+    const ecNow = new Date(today.toLocaleString('en-US', { timeZone: 'America/Guayaquil' }));
+    const currentMonth = ecNow.getMonth() + 1;
+    const currentYear = ecNow.getFullYear();
+    const currentDay = ecNow.getDate();
 
     const taxpayers = await prisma.taxpayer.findMany({
       where: {
@@ -149,44 +148,31 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
         clientOwner: true,
         documents: {
           where: {
-            category: { in: ['DECLARACION_IVA', 'DECLARACION_RENTA', 'ANEXO_ATS'] },
+            periodYear: currentYear,
+            periodMonth: currentMonth,
           },
           orderBy: { createdAt: 'desc' },
-          take: 5,
         },
       },
     });
 
     const semaforo = taxpayers.map((t) => {
-      const digit = t.novenoDigito ?? 0;
-      const legalDueDate = t.ruc ? getSriLegalDueDate(currentYear, currentMonth, t.ruc) : null;
-      const rawDueDate = legalDueDate || (() => {
-        const d = new Date(currentYear, currentMonth - 1, SRI_DUE_DAYS[digit] ?? 28);
-        if (d.getDay() === 6) d.setDate(d.getDate() + 2);
-        else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-        return d;
-      })();
-      const dueDay = rawDueDate.getDate();
+      const digit = t.novenoDigito ?? extractNovenoDigito(t.ruc) ?? 0;
+      const monthObligations = getObligationsForMonth(t, currentYear, currentMonth);
+      const isDeclarationMonth = monthObligations.length > 0;
 
-      const currentMonthDocs = t.documents.filter(
-        (d) => d.periodYear === currentYear && d.periodMonth === currentMonth
+      // Verificar si todas las obligaciones del mes tienen documento subido en su categorÃ­a
+      const pendingObligations = monthObligations.filter(
+        (ob) => !t.documents.some((d) => d.category === ob.docCategory)
       );
-      const hasDeclaration = currentMonthDocs.length > 0;
+      const hasDeclaration = isDeclarationMonth && pendingObligations.length === 0;
+
+      const nextPending = pendingObligations
+        .slice()
+        .sort((a, b) => a.dueDay - b.dueDay)[0];
+      const dueDay = nextPending?.dueDay ?? monthObligations[0]?.dueDay ?? 28;
       const lastDoc = t.documents[0] || null;
       const lastDeclarationDate = lastDoc ? lastDoc.createdAt : (t.ultimaDeclaracion || null);
-
-      // Determinar si le toca declarar en el mes actual según su régimen
-      let isDeclarationMonth = true;
-      if (t.regimen === 'SEMESTRAL') {
-        isDeclarationMonth = currentMonth === 1 || currentMonth === 7;
-      } else if (t.regimen === 'ANUAL') {
-        isDeclarationMonth = currentMonth === 3;
-      } else if (t.regimen === 'COMPANIA_SUPERCIAS') {
-        // Supercias tiene mensual/anual; si es anual en abril o mensual todos los meses
-        isDeclarationMonth = true;
-      } else if (t.regimen === 'DEVOLUCION_IVA_3RA_EDAD') {
-        isDeclarationMonth = false;
-      }
 
       const daysUntilDue = dueDay - currentDay;
 
@@ -194,13 +180,13 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
       if (!isDeclarationMonth || hasDeclaration) {
         estado = 'VERDE';
       } else if (daysUntilDue >= 0 && daysUntilDue <= 1) {
-        // Vence HOY o MAÑANA (estrictamente de hoy en adelante)
+        // Vence HOY o MAÃ‘ANA (estrictamente de hoy en adelante)
         estado = 'ROJO';
       } else if (daysUntilDue > 1) {
-        // Vence en días posteriores del mes en curso
+        // Vence en dÃ­as posteriores del mes en curso
         estado = 'AMARILLO';
       } else {
-        // Fechas de días pasados: por regla de negocio "de hoy en adelante", no generan alarma
+        // Fechas de dÃ­as pasados: por regla de negocio "de hoy en adelante", no generan alarma
         estado = 'VERDE';
       }
 
@@ -217,6 +203,12 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
         daysUntilDue,
         hasDeclaration,
         isDeclarationMonth,
+        obligationsCount: monthObligations.length,
+        pendingObligations: pendingObligations.map((ob) => ({
+          code: ob.code,
+          label: ob.label,
+          dueDay: ob.dueDay,
+        })),
         lastDeclarationDate,
         estado,
       };
@@ -284,14 +276,14 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
 
 /**
  * GET /api/clients/:id
- * Detalle completo de un Dueño Pagador y sus empresas asociadas
+ * Detalle completo de un DueÃ±o Pagador y sus empresas asociadas
  */
 router.get('/:id', async (req: Request, res: Response): Promise<void> => {
   try {
     const isAssistant = req.user?.role === 'ASISTENTE';
     const id = parseInt(req.params.id as string, 10);
     if (isNaN(id)) {
-      res.status(400).json({ success: false, message: 'ID de cliente inválido.' });
+      res.status(400).json({ success: false, message: 'ID de cliente invÃ¡lido.' });
       return;
     }
 
@@ -353,13 +345,13 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
 
 /**
  * POST /api/clients
- * Crea un nuevo Dueño Pagador
+ * Crea un nuevo DueÃ±o Pagador
  */
 const generateRandomPin = (): string => String(Math.floor(1000 + Math.random() * 9000));
 
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Utilidades de Modo Ciego para servicios y montos
-// ────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function normalizeServiceConcept(value: any): string {
   return String(value || '')
@@ -401,7 +393,7 @@ function zeroServiceAmounts(raw: any): string | null {
 
 /**
  * Para asistentes: permite agregar/renombrar servicios, pero conserva los
- * montos que Mayra ya configuró y asigna 0 a los servicios nuevos.
+ * montos que Mayra ya configurÃ³ y asigna 0 a los servicios nuevos.
  */
 function mergeServiceLists(existingRaw: any, incomingRaw: any): string | null {
   const existingList = parseServiceList(existingRaw);
@@ -454,7 +446,7 @@ async function mergeAssistantDetailAmounts(taxpayerId: number, incoming: any): P
   return mergeServiceLists(existing?.declaDetalle, incoming);
 }
 
-/** Para creación: si el detalle es un JSON de servicios, lo guarda con montos en 0. */
+/** Para creaciÃ³n: si el detalle es un JSON de servicios, lo guarda con montos en 0. */
 function blindDetailForWrite(raw: any): string | null {
   if (raw === undefined || raw === null || raw === '') return null;
   const text = String(raw).trim();
@@ -471,11 +463,11 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       return;
     }
     if (!whatsappPhone || !whatsappPhone.trim()) {
-      res.status(400).json({ success: false, message: 'El teléfono de WhatsApp es obligatorio.' });
+      res.status(400).json({ success: false, message: 'El telÃ©fono de WhatsApp es obligatorio.' });
       return;
     }
 
-    // Limpiar teléfono
+    // Limpiar telÃ©fono
     const cleanPhone = whatsappPhone.trim().replace(/\D/g, '');
 
     const existing = await prisma.clientOwner.findUnique({
@@ -484,7 +476,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     if (existing) {
       res.status(400).json({
         success: false,
-        message: `Ya existe un cliente registrado con el teléfono ${cleanPhone}.`,
+        message: `Ya existe un cliente registrado con el telÃ©fono ${cleanPhone}.`,
       });
       return;
     }
@@ -501,8 +493,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       },
     });
 
-    // Vincular retroactivamente tickets previos de este número a la nueva ficha creada
-    // Soporta tanto 593967491847 como 0967491847 usando los últimos 9 dígitos
+    // Vincular retroactivamente tickets previos de este nÃºmero a la nueva ficha creada
+    // Soporta tanto 593967491847 como 0967491847 usando los Ãºltimos 9 dÃ­gitos
     const last9 = cleanPhone.slice(-9);
     await prisma.chatTicket.updateMany({
       where: {
@@ -519,7 +511,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
 
     res.status(201).json({
       success: true,
-      message: 'Cliente creado con éxito.',
+      message: 'Cliente creado con Ã©xito.',
       data: created,
     });
   } catch (error) {
@@ -530,13 +522,13 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
 
 /**
  * PUT /api/clients/:id
- * Actualiza los datos de un Dueño Pagador
+ * Actualiza los datos de un DueÃ±o Pagador
  */
 router.put('/:id', async (req: Request, res: Response): Promise<void> => {
   try {
     const id = parseInt(req.params.id as string, 10);
     if (isNaN(id)) {
-      res.status(400).json({ success: false, message: 'ID inválido.' });
+      res.status(400).json({ success: false, message: 'ID invÃ¡lido.' });
       return;
     }
 
@@ -581,7 +573,7 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
 
     res.json({
       success: true,
-      message: 'Cliente actualizado con éxito.',
+      message: 'Cliente actualizado con Ã©xito.',
       data: isAssistant ? { ...updated, securityPin: undefined } : updated,
     });
   } catch (error) {
@@ -592,13 +584,13 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
 
 /**
  * POST /api/clients/:id/taxpayers
- * Agrega una Empresa / RUC a un Dueño Pagador
+ * Agrega una Empresa / RUC a un DueÃ±o Pagador
  */
 router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void> => {
   try {
     const clientOwnerId = parseInt(req.params.id as string, 10);
     if (isNaN(clientOwnerId)) {
-      res.status(400).json({ success: false, message: 'ID de cliente inválido.' });
+      res.status(400).json({ success: false, message: 'ID de cliente invÃ¡lido.' });
       return;
     }
 
@@ -627,6 +619,13 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       checkIess,
       checkSupercias,
       checkPatente,
+      checkRetenciones,
+      checkGastosPersonales,
+      checkAnexoSocietario,
+      checkPatrimonial,
+      tipoRenta,
+      anexoFrecuencia,
+      region,
       autoBillFreq,
       autoBillAmount,
       appliesVat,
@@ -634,7 +633,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
     } = req.body;
 
     if (!razonSocial || !razonSocial.trim()) {
-      res.status(400).json({ success: false, message: 'La razón social es obligatoria.' });
+      res.status(400).json({ success: false, message: 'La razÃ³n social es obligatoria.' });
       return;
     }
 
@@ -668,6 +667,13 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       checkIess: Boolean(checkIess),
       checkSupercias: Boolean(checkSupercias),
       checkPatente: Boolean(checkPatente),
+      checkRetenciones: Boolean(checkRetenciones),
+      checkGastosPersonales: Boolean(checkGastosPersonales),
+      checkAnexoSocietario: Boolean(checkAnexoSocietario),
+      checkPatrimonial: Boolean(checkPatrimonial),
+      tipoRenta: tipoRenta ? String(tipoRenta).trim() : null,
+      anexoFrecuencia: anexoFrecuencia ? String(anexoFrecuencia).trim() : null,
+      region: region ? String(region).trim() : null,
       declaDetalle: isAssistant ? blindDetailForWrite(req.body.declaDetalle) : req.body.declaDetalle !== undefined ? (req.body.declaDetalle ? String(req.body.declaDetalle).trim() : null) : null,
       iceDetalle: req.body.iceDetalle !== undefined ? (req.body.iceDetalle ? String(req.body.iceDetalle).trim() : null) : null,
       anexoDetalle: req.body.anexoDetalle !== undefined ? (req.body.anexoDetalle ? String(req.body.anexoDetalle).trim() : null) : null,
@@ -677,11 +683,18 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       iessDetalle: req.body.iessDetalle !== undefined ? (req.body.iessDetalle ? String(req.body.iessDetalle).trim() : null) : null,
       superciasDetalle: req.body.superciasDetalle !== undefined ? (req.body.superciasDetalle ? String(req.body.superciasDetalle).trim() : null) : null,
       patenteDetalle: req.body.patenteDetalle !== undefined ? (req.body.patenteDetalle ? String(req.body.patenteDetalle).trim() : null) : null,
+      retencionesDetalle: req.body.retencionesDetalle !== undefined ? (req.body.retencionesDetalle ? String(req.body.retencionesDetalle).trim() : null) : null,
+      gastosPersonalesDetalle: req.body.gastosPersonalesDetalle !== undefined ? (req.body.gastosPersonalesDetalle ? String(req.body.gastosPersonalesDetalle).trim() : null) : null,
+      anexosSocietariosDetalle: req.body.anexosSocietariosDetalle !== undefined ? (req.body.anexosSocietariosDetalle ? String(req.body.anexosSocietariosDetalle).trim() : null) : null,
+      patrimonialDetalle: req.body.patrimonialDetalle !== undefined ? (req.body.patrimonialDetalle ? String(req.body.patrimonialDetalle).trim() : null) : null,
       servicesBreakdown: isAssistant
         ? zeroServiceAmounts(req.body.servicesBreakdown)
         : req.body.servicesBreakdown !== undefined
           ? (req.body.servicesBreakdown ? String(req.body.servicesBreakdown).trim() : null)
           : null,
+      servicePrices: !isAssistant && req.body.servicePrices !== undefined
+        ? (req.body.servicePrices ? String(req.body.servicePrices).trim() : null)
+        : null,
     };
 
     // Solo ADMIN_MAYRA puede configurar precios de cobro
@@ -696,13 +709,20 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       data,
     });
 
-    // Los cargos de servicios mensuales/periódicos NO se generan al crear el cliente;
-    // se generan al completar la tarea correspondiente o manualmente con el botón +1.
+    // Generar automÃ¡ticamente la lista de servicios desde las obligaciones.
+    const synced = syncServicesFromChecks(created);
+    const finalCreated = await prisma.taxpayer.update({
+      where: { id: created.id },
+      data: synced,
+    });
+
+    // Los cargos de servicios mensuales/periÃ³dicos NO se generan al crear el cliente;
+    // se generan al completar la tarea correspondiente o manualmente con el botÃ³n +1.
 
     res.status(201).json({
       success: true,
-      message: 'Empresa / RUC registrado con éxito.',
-      data: isAssistant ? sanitizeTaxpayerForRole(created, true) : created,
+      message: 'Empresa / RUC registrado con Ã©xito.',
+      data: isAssistant ? sanitizeTaxpayerForRole(finalCreated, true) : finalCreated,
     });
   } catch (error) {
     console.error('Error al agregar taxpayer:', error);
@@ -718,7 +738,7 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
   try {
     const taxpayerId = parseInt(req.params.taxpayerId as string, 10);
     if (isNaN(taxpayerId)) {
-      res.status(400).json({ success: false, message: 'ID inválido.' });
+      res.status(400).json({ success: false, message: 'ID invÃ¡lido.' });
       return;
     }
 
@@ -759,6 +779,13 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     if (body.checkIess !== undefined) dataToUpdate.checkIess = Boolean(body.checkIess);
     if (body.checkSupercias !== undefined) dataToUpdate.checkSupercias = Boolean(body.checkSupercias);
     if (body.checkPatente !== undefined) dataToUpdate.checkPatente = Boolean(body.checkPatente);
+    if (body.checkRetenciones !== undefined) dataToUpdate.checkRetenciones = Boolean(body.checkRetenciones);
+    if (body.checkGastosPersonales !== undefined) dataToUpdate.checkGastosPersonales = Boolean(body.checkGastosPersonales);
+    if (body.checkAnexoSocietario !== undefined) dataToUpdate.checkAnexoSocietario = Boolean(body.checkAnexoSocietario);
+    if (body.checkPatrimonial !== undefined) dataToUpdate.checkPatrimonial = Boolean(body.checkPatrimonial);
+    if (body.tipoRenta !== undefined) dataToUpdate.tipoRenta = body.tipoRenta ? String(body.tipoRenta).trim() : null;
+    if (body.anexoFrecuencia !== undefined) dataToUpdate.anexoFrecuencia = body.anexoFrecuencia ? String(body.anexoFrecuencia).trim() : null;
+    if (body.region !== undefined) dataToUpdate.region = body.region ? String(body.region).trim() : null;
 
     if (body.declaDetalle !== undefined) {
       if (!isAssistant) {
@@ -782,12 +809,21 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     if (body.iessDetalle !== undefined) dataToUpdate.iessDetalle = body.iessDetalle ? String(body.iessDetalle).trim() : null;
     if (body.superciasDetalle !== undefined) dataToUpdate.superciasDetalle = body.superciasDetalle ? String(body.superciasDetalle).trim() : null;
     if (body.patenteDetalle !== undefined) dataToUpdate.patenteDetalle = body.patenteDetalle ? String(body.patenteDetalle).trim() : null;
+    if (body.retencionesDetalle !== undefined) dataToUpdate.retencionesDetalle = body.retencionesDetalle ? String(body.retencionesDetalle).trim() : null;
+    if (body.gastosPersonalesDetalle !== undefined) dataToUpdate.gastosPersonalesDetalle = body.gastosPersonalesDetalle ? String(body.gastosPersonalesDetalle).trim() : null;
+    if (body.anexosSocietariosDetalle !== undefined) dataToUpdate.anexosSocietariosDetalle = body.anexosSocietariosDetalle ? String(body.anexosSocietariosDetalle).trim() : null;
+    if (body.patrimonialDetalle !== undefined) dataToUpdate.patrimonialDetalle = body.patrimonialDetalle ? String(body.patrimonialDetalle).trim() : null;
     if (body.servicesBreakdown !== undefined) {
       dataToUpdate.servicesBreakdown = isAssistant
         ? await mergeAssistantServiceAmounts(taxpayerId, body.servicesBreakdown)
         : body.servicesBreakdown
           ? String(body.servicesBreakdown).trim()
           : null;
+    }
+    if (!isAssistant && body.servicePrices !== undefined) {
+      dataToUpdate.servicePrices = body.servicePrices
+        ? String(body.servicePrices).trim()
+        : null;
     }
 
     // Campos financieros bloqueados para Asistente
@@ -798,13 +834,21 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
       if (body.devIvaPercent !== undefined) dataToUpdate.devIvaPercent = Number(body.devIvaPercent);
     }
 
-    const updated = await prisma.taxpayer.update({
+    let updated = await prisma.taxpayer.update({
       where: { id: taxpayerId },
       data: dataToUpdate,
     });
 
-    // Sincronizar/crear cargos de cuenta corriente si se configuraron servicios
-    if (!isAssistant && updated.autoBillFreq !== BillingFrequency.NONE) {
+    // Reflejar automÃ¡ticamente las obligaciones como servicios en la ficha.
+    updated = await prisma.taxpayer.update({
+      where: { id: taxpayerId },
+      data: syncServicesFromChecks(updated),
+    });
+
+    // Sincronizar/crear cargos de cuenta corriente SOLO si se pide explÃ­citamente.
+    // El flujo normal cobra al completar la tarea o subir el documento, no al guardar
+    // la ficha (evita el doble cobro).
+    if (!isAssistant && body.syncLedger === true && updated.autoBillFreq !== BillingFrequency.NONE) {
       const now = new Date();
       const currentMonth = now.getMonth() + 1;
       const currentYear = now.getFullYear();
@@ -833,7 +877,7 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
           : `${service.concepto} (${periodText}) - ${updated.razonSocial}`;
 
         try {
-          // Si ya existe el cargo automático para este periodo, actualizamos el monto si cambió
+          // Si ya existe el cargo automÃ¡tico para este periodo, actualizamos el monto si cambiÃ³
           const existing = await prisma.ledgerEntry.findFirst({
             where: {
               taxpayerId: updated.id,
@@ -871,7 +915,7 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
 
     res.json({
       success: true,
-      message: 'Empresa / RUC actualizado con éxito.',
+      message: 'Empresa / RUC actualizado con Ã©xito.',
       data: isAssistant ? sanitizeTaxpayerForRole(updated, true) : updated,
     });
   } catch (error) {
@@ -882,13 +926,13 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
 
 /**
  * DELETE /api/clients/:id
- * Elimina un Cliente Dueño y toda su información en cascada (Empresas, RUCs, Documentos, Contabilidad, etc.)
+ * Elimina un Cliente DueÃ±o y toda su informaciÃ³n en cascada (Empresas, RUCs, Documentos, Contabilidad, etc.)
  */
 router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
   try {
     const id = parseInt(req.params.id as string, 10);
     if (isNaN(id)) {
-      res.status(400).json({ success: false, message: 'ID inválido.' });
+      res.status(400).json({ success: false, message: 'ID invÃ¡lido.' });
       return;
     }
 
@@ -910,17 +954,17 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
       data: { clientOwnerId: null },
     });
 
-    // Eliminar el cliente dueño (Prisma y la BD eliminarán en cascada taxpayers, ledger, documentos, etc.)
+    // Eliminar el cliente dueÃ±o (Prisma y la BD eliminarÃ¡n en cascada taxpayers, ledger, documentos, etc.)
     await prisma.clientOwner.delete({
       where: { id },
     });
 
     res.json({
       success: true,
-      message: `Cliente ${client.fullName} y toda su información asociada han sido eliminados con éxito.`,
+      message: `Cliente ${client.fullName} y toda su informaciÃ³n asociada han sido eliminados con Ã©xito.`,
     });
   } catch (error) {
-    console.error('Error al eliminar cliente dueño:', error);
+    console.error('Error al eliminar cliente dueÃ±o:', error);
     res.status(500).json({ success: false, message: 'Error interno al eliminar el cliente.' });
   }
 });
@@ -932,7 +976,7 @@ router.delete('/taxpayers/:taxpayerId', async (req: Request, res: Response): Pro
   try {
     const taxpayerId = parseInt(req.params.taxpayerId as string, 10);
     if (isNaN(taxpayerId)) {
-      res.status(400).json({ success: false, message: 'ID inválido.' });
+      res.status(400).json({ success: false, message: 'ID invÃ¡lido.' });
       return;
     }
 
@@ -942,12 +986,165 @@ router.delete('/taxpayers/:taxpayerId', async (req: Request, res: Response): Pro
 
     res.json({
       success: true,
-      message: 'Empresa / RUC eliminado con éxito.',
+      message: 'Empresa / RUC eliminado con Ã©xito.',
     });
   } catch (error) {
     console.error('Error al eliminar taxpayer:', error);
     res.status(500).json({ success: false, message: 'Error interno al eliminar.' });
   }
 });
+
+// ==========================================
+// SERVICIOS PENDIENTES Y TARIFARIO POR DEFECTO
+// ==========================================
+
+const TARIFF_SETTING_KEY = 'defaultTariff';
+
+const SERVICE_CHECK_DEFS = [
+  { key: 'checkIess', label: 'IESS' },
+  { key: 'checkSut', label: 'SUT' },
+  { key: 'checkSalar', label: 'SALAR' },
+  { key: 'checkIce', label: 'ICE' },
+  { key: 'checkPatente', label: 'PATENTE' },
+] as const;
+
+/**
+ * GET /api/clients/calendar/pending-services
+ * Lista los clientes con cajas de servicio incompletas.
+ * (Ruta con prefijo para no chocar con GET /:id)
+ */
+router.get('/calendar/pending-services', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const [taxpayers, tariffRow] = await Promise.all([
+      prisma.taxpayer.findMany({
+        where: { regimen: { not: 'INACTIVO_CERRADO' } },
+        include: { clientOwner: { select: { id: true, fullName: true, whatsappPhone: true } } },
+        orderBy: { razonSocial: 'asc' },
+      }),
+      prisma.appSetting.findUnique({ where: { key: TARIFF_SETTING_KEY } }),
+    ]);
+
+    const tariff = parsePriceMap(tariffRow?.value);
+    const tariffCodes = Object.keys(tariff);
+
+    const items = taxpayers.map((t: any) => {
+      const prices = parsePriceMap(t.servicePrices);
+      const missingChecks = SERVICE_CHECK_DEFS.filter((d) => !t[d.key]).map((d) => d.label);
+      const missingMeta: string[] = [];
+      if (!t.tipoRenta) missingMeta.push('TIPO_RENTA');
+      if (!t.region) missingMeta.push('REGION');
+
+      const priceCodes = Object.keys(prices);
+      const missingTariff = tariffCodes.filter((c) => !prices[c]);
+      const ready = Boolean(t.tipoRenta) && priceCodes.length > 0;
+
+      return {
+        id: t.id,
+        razonSocial: t.razonSocial,
+        ruc: t.ruc,
+        regimen: t.regimen,
+        clientName: t.clientOwner?.fullName || '',
+        whatsappPhone: t.clientOwner?.whatsappPhone || '',
+        checks: {
+          checkIess: t.checkIess,
+          checkSut: t.checkSut,
+          checkSalar: t.checkSalar,
+          checkIce: t.checkIce,
+          checkPatente: t.checkPatente,
+        },
+        tipoRenta: t.tipoRenta || '',
+        region: t.region || '',
+        anexoFrecuencia: t.anexoFrecuencia || '',
+        priceCount: priceCodes.length,
+        missingChecks,
+        missingMeta,
+        missingTariff,
+        ready,
+      };
+    });
+
+    const summary = {
+      total: items.length,
+      ready: items.filter((i) => i.ready).length,
+      pending: items.filter((i) => !i.ready).length,
+      withoutPrices: items.filter((i) => i.priceCount === 0).length,
+      withoutTipoRenta: items.filter((i) => !i.tipoRenta).length,
+      missingByCheck: SERVICE_CHECK_DEFS.reduce((acc, d) => {
+        acc[d.label] = items.filter((i) =>
+          (i.checks as any)[d.key] === false
+        ).length;
+        return acc;
+      }, {} as Record<string, number>),
+      tariffCodes: tariffCodes.length,
+    };
+
+    res.json({ success: true, data: { summary, items } });
+  } catch (error) {
+    console.error('Error en pending-services:', error);
+    res.status(500).json({ success: false, message: 'No se pudo calcular los servicios pendientes.' });
+  }
+});
+
+/**
+ * POST /api/clients/apply-default-tariff
+ * Aplica el tarifario por defecto SOLO a los cÃ³digos que el cliente aÃºn no tiene.
+ * No activa casillas ni cambia rÃ©gimen.
+ */
+router.post(
+  '/apply-default-tariff',
+  requireRole(['ADMIN_MAYRA']),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const row = await prisma.appSetting.findUnique({ where: { key: TARIFF_SETTING_KEY } });
+      const tariff = parsePriceMap(row?.value);
+      if (Object.keys(tariff).length === 0) {
+        res.status(400).json({
+          success: false,
+          message: 'Primero configura el tarifario por defecto.',
+        });
+        return;
+      }
+
+      const ids: number[] | null = Array.isArray(req.body?.taxpayerIds)
+        ? req.body.taxpayerIds.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n))
+        : null;
+
+      const taxpayers = await prisma.taxpayer.findMany({
+        where: {
+          regimen: { not: 'INACTIVO_CERRADO' },
+          ...(ids && ids.length > 0 ? { id: { in: ids } } : {}),
+        },
+        select: { id: true, servicePrices: true },
+      });
+
+      let updated = 0;
+      let skipped = 0;
+
+      for (const t of taxpayers) {
+        const current = parsePriceMap(t.servicePrices);
+        const needsAny = Object.keys(tariff).some((code) => current[code] === undefined);
+        if (!needsAny) {
+          skipped++;
+          continue;
+        }
+        const merged: Record<string, number> = { ...tariff, ...current };
+        await prisma.taxpayer.update({
+          where: { id: t.id },
+          data: { servicePrices: JSON.stringify(merged) },
+        });
+        updated++;
+      }
+
+      res.json({
+        success: true,
+        message: `Tarifario aplicado a ${updated} cliente(s).`,
+        data: { updated, skipped, codes: Object.keys(tariff).length },
+      });
+    } catch (error) {
+      console.error('Error al aplicar tarifario:', error);
+      res.status(500).json({ success: false, message: 'No se pudo aplicar el tarifario.' });
+    }
+  }
+);
 
 export default router;

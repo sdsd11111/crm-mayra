@@ -1,0 +1,541 @@
+{
+  "fecha": "2026-12-02T23:18:10.433Z",
+  "modo": "DRY_RUN",
+  "counts": {
+    "checkIess": 46,
+    "checkSut": 7,
+    "checkSalar": 7
+  },
+  "patente": [],
+  "iceTextCandidates": [],
+  "updates": [
+    {
+      "id": 21,
+      "razonSocial": "PADFIT SAS",
+      "changes": {
+        "checkIess": true,
+        "checkSalar": true
+      },
+      "evidence": [
+        "IESS: POSOCAAD / POSOCAAD",
+        "SALAR: Padfit2026.."
+      ]
+    },
+    {
+      "id": 31,
+      "razonSocial": "RIOFRIO JARAMILLO BAIRON MARCELO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: ORACTFIT"
+      ]
+    },
+    {
+      "id": 36,
+      "razonSocial": "COMPAÑÍA DE TRANSPORTES PRORITY OPERADOR LOGISTICO",
+      "changes": {
+        "checkIess": true,
+        "checkSut": true,
+        "checkSalar": true
+      },
+      "evidence": [
+        "IESS: priori2025",
+        "SUT: priori2025",
+        "SALAR: priori2025"
+      ]
+    },
+    {
+      "id": 43,
+      "razonSocial": "JARAMILLO GARCIA MARIA BEATRIZ",
+      "changes": {
+        "checkSut": true
+      },
+      "evidence": [
+        "SUT: ECAB2022C"
+      ]
+    },
+    {
+      "id": 47,
+      "razonSocial": "CAMPOVERDE RAMIREZ FREDI ENRIQUE",
+      "changes": {
+        "checkSut": true
+      },
+      "evidence": [
+        "SUT: Y"
+      ]
+    },
+    {
+      "id": 49,
+      "razonSocial": "OGOÑO SINCHE CLAUDIO SANTIAGO",
+      "changes": {
+        "checkSalar": true
+      },
+      "evidence": [
+        "SALAR: SUPERCIAS"
+      ]
+    },
+    {
+      "id": 56,
+      "razonSocial": "DHARMA COSMETIC LABDHARMA S.A.S",
+      "changes": {
+        "checkIess": true,
+        "checkSalar": true
+      },
+      "evidence": [
+        "IESS: ECONOTAT / ECONOTAT",
+        "SALAR: 1104320419"
+      ]
+    },
+    {
+      "id": 73,
+      "razonSocial": "YULEISISFARM S.A.S",
+      "changes": {
+        "checkSut": true,
+        "checkSalar": true
+      },
+      "evidence": [
+        "SUT: supercias",
+        "SALAR: Yuleisi26"
+      ]
+    },
+    {
+      "id": 76,
+      "razonSocial": "ANDEANBOTANICS S.A.S",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: SOLICITADO"
+      ]
+    },
+    {
+      "id": 92,
+      "razonSocial": "CHAMBA BUSTAN PABLO ADRIAN",
+      "changes": {
+        "checkSut": true,
+        "checkSalar": true
+      },
+      "evidence": [
+        "SUT: CHAMBAPABLO1983",
+        "SALAR: PabloChamba1983"
+      ]
+    },
+    {
+      "id": 96,
+      "razonSocial": "ROA CHEJIN MARIA SUSANA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: Schejin2025"
+      ]
+    },
+    {
+      "id": 124,
+      "razonSocial": "QUIZHPE QUIZHPE KARINA DEL CISNE",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 128,
+      "razonSocial": "ENCALADA OROZCO MANUEL DE JESUS",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 60"
+      ]
+    },
+    {
+      "id": 130,
+      "razonSocial": "CASTILLO JARAMILLO MARIA DANIELA",
+      "changes": {
+        "checkIess": true,
+        "checkSut": true,
+        "checkSalar": true
+      },
+      "evidence": [
+        "IESS: 160",
+        "SUT: Daniela1984c",
+        "SALAR: SodaBar2026@"
+      ]
+    },
+    {
+      "id": 131,
+      "razonSocial": "GONZALEZ GRANDA ENITH GRACIELA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 132,
+      "razonSocial": "SANCHEZ NEIRA VICTOR",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 135,
+      "razonSocial": "CUENCA MAZA KATTY JOHANNA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 20"
+      ]
+    },
+    {
+      "id": 136,
+      "razonSocial": "VASQUEZ VELASCO MARIA CRISTINA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 140"
+      ]
+    },
+    {
+      "id": 139,
+      "razonSocial": "SANCHEZ ULLOA YAHAIRA DALILA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 140,
+      "razonSocial": "CARRION SARMIENTO MARCO VINICIO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 146,
+      "razonSocial": "SEBASTIAN RIOFRIO LOJAN (DR)",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 180"
+      ]
+    },
+    {
+      "id": 148,
+      "razonSocial": "PALACIOS MALDONADO LUCIA ISABEL",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 70"
+      ]
+    },
+    {
+      "id": 149,
+      "razonSocial": "ARMIJOS VELASCO NATALIA GABRIELA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 80"
+      ]
+    },
+    {
+      "id": 151,
+      "razonSocial": "JARAMILLO FIGUEROA ELSA PIEDAD",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 152,
+      "razonSocial": "CARRION GRANDA VICTOR MANUEL",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 60"
+      ]
+    },
+    {
+      "id": 154,
+      "razonSocial": "MARTINEZ ALVAREZ WINSTON ALEXANDER",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 156,
+      "razonSocial": "CAPA YUNGA JUAN CARLOS",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 157,
+      "razonSocial": "SALAZAR MUÑOZ DIANA ESTEFANIA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 158,
+      "razonSocial": "MEDINA SUESCUN CHRISTIAN JHONATTAN",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 159,
+      "razonSocial": "CHUICO MEDINA EDWIN ESTALIN",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 160,
+      "razonSocial": "JIMENEZ CORDERO LUDY JURELIS",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 161,
+      "razonSocial": "HILBIG JOSHUA ALBERT",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 50"
+      ]
+    },
+    {
+      "id": 162,
+      "razonSocial": "MANANGON BENITEZ JHONATAN FABIAN",
+      "changes": {
+        "checkIess": true,
+        "checkSut": true
+      },
+      "evidence": [
+        "IESS: 40",
+        "SUT: Gabriel1103c"
+      ]
+    },
+    {
+      "id": 163,
+      "razonSocial": "MEDINA MAZA FLAVIO SOLANO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 164,
+      "razonSocial": "ALCOCER CEVALLOS DIANA ALEXANDRA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 20"
+      ]
+    },
+    {
+      "id": 165,
+      "razonSocial": "CISNEROS JARAMILLO ELENA VIANEY",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 166,
+      "razonSocial": "CUENCA CUENCA ALBA DEL CARMEN",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 60"
+      ]
+    },
+    {
+      "id": 167,
+      "razonSocial": "SUQUILANDA ALVARADO MELVA MARIA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 25"
+      ]
+    },
+    {
+      "id": 168,
+      "razonSocial": "MEJIA LEIVA EDWIN STALIN",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 169,
+      "razonSocial": "SISALIMA VALLE MILENA PATRICIA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 170,
+      "razonSocial": "ENCALADA OROZCO JUAN ROMAN",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 171,
+      "razonSocial": "SISALIMA CUENCA GALO SECUNDINO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 25"
+      ]
+    },
+    {
+      "id": 172,
+      "razonSocial": "CASTILLO QUIZHPE ANA BELEN",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 25"
+      ]
+    },
+    {
+      "id": 173,
+      "razonSocial": "GARCES ORTEGA ANGEL ANIBAL",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 175,
+      "razonSocial": "CUENCA CUENCA WILMER ROLANDO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 177,
+      "razonSocial": "MARCHEMA OCHOA GILBER BENITO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 30"
+      ]
+    },
+    {
+      "id": 178,
+      "razonSocial": "MEJIA MOLINA JOSE HERMINIO",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 179,
+      "razonSocial": "ENCALADA OROZCO ELVIA MARIA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 20"
+      ]
+    },
+    {
+      "id": 180,
+      "razonSocial": "CABRERA SUQUILANDA CRISTIAN MOISES",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 25"
+      ]
+    },
+    {
+      "id": 181,
+      "razonSocial": "QUIZHPE ORDOÑEZ CLAUDIA REBECA",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    },
+    {
+      "id": 182,
+      "razonSocial": "ALARCON ESPINOSA SANTIAGO DAVID",
+      "changes": {
+        "checkIess": true
+      },
+      "evidence": [
+        "IESS: 40"
+      ]
+    }
+  ]
+}

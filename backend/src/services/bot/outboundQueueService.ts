@@ -33,7 +33,7 @@ export class OutboundQueueService {
         mediaUrl,
         fileName,
         scheduledFor: scheduledFor || new Date(),
-        status: 'PENDIENTE',
+        status: 'PENDING',
       },
     });
 
@@ -241,7 +241,7 @@ export class OutboundQueueService {
         mediaUrl: j.mediaUrl,
         fileName: j.fileName,
         scheduledFor: j.scheduledFor || now,
-        status: 'PENDIENTE',
+        status: 'PENDING',
       })),
       skipDuplicates: false,
     });

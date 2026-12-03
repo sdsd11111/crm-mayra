@@ -13,6 +13,7 @@ import { MayraVoiceTaskService } from '../services/MayraVoiceTaskService';
 import { PushNotificationService } from '../services/PushNotificationService';
 import { phoneMatchKey } from '../utils/phoneUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
+import { extractNovenoDigito, getObligationsForMonth } from '../utils/sriUtils';
 import multer from 'multer';
 import { io } from '../index';
 
@@ -1047,15 +1048,10 @@ router.post('/test-message', async (req: Request, res: Response): Promise<void> 
 router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => {
   try {
     const today = new Date();
-    const currentMonth = today.getMonth() + 1;
-    const currentYear = today.getFullYear();
-    const currentDay = today.getDate();
-
-    // SRI due day por dígito 9
-    const SRI_DUE_DAYS: Record<number, number> = {
-      1: 10, 2: 12, 3: 14, 4: 16, 5: 18,
-      6: 20, 7: 22, 8: 24, 9: 26, 0: 28,
-    };
+    const ecNow = new Date(today.toLocaleString('en-US', { timeZone: 'America/Guayaquil' }));
+    const currentMonth = ecNow.getMonth() + 1;
+    const currentYear = ecNow.getFullYear();
+    const currentDay = ecNow.getDate();
 
     // Obtener todos los taxpayers activos con documentos del mes actual
     const taxpayers = await prisma.taxpayer.findMany({
@@ -1068,21 +1064,26 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
           where: {
             periodYear: currentYear,
             periodMonth: currentMonth,
-            category: { in: ['DECLARACION_IVA', 'DECLARACION_RENTA', 'ANEXO_ATS'] },
           },
         },
       },
     });
 
-    // Alertas de semáforo por declaración
+    // Alertas de semáforo por declaración usando reglas del calendario Ecuador
     const semaforo = taxpayers.map((t) => {
-      const digit = t.novenoDigito ?? 0;
-      const dueDay = SRI_DUE_DAYS[digit] ?? 28;
-      const hasDeclaration = t.documents.length > 0;
+      const digit = t.novenoDigito ?? extractNovenoDigito(t.ruc) ?? 0;
+      const monthObligations = getObligationsForMonth(t, currentYear, currentMonth);
+      const isDeclarationMonth = monthObligations.length > 0;
+      const pendingObligations = monthObligations.filter(
+        (ob) => !t.documents.some((d) => d.category === ob.docCategory)
+      );
+      const hasDeclaration = isDeclarationMonth && pendingObligations.length === 0;
+      const nextPending = pendingObligations.slice().sort((a, b) => a.dueDay - b.dueDay)[0];
+      const dueDay = nextPending?.dueDay ?? monthObligations[0]?.dueDay ?? 28;
       const daysUntilDue = dueDay - currentDay;
 
       let estado: 'VERDE' | 'AMARILLO' | 'ROJO';
-      if (hasDeclaration) {
+      if (!isDeclarationMonth || hasDeclaration) {
         estado = 'VERDE';
       } else if (daysUntilDue <= 1 && daysUntilDue >= 0) {
         estado = 'ROJO'; // Vence hoy o mañana y no hay archivo
@@ -1097,12 +1098,14 @@ router.get('/tax-alerts', async (req: Request, res: Response): Promise<void> => 
         clientId: t.clientOwner.id,
         razonSocial: t.razonSocial,
         ruc: t.ruc,
+        regimen: t.regimen,
         claveSri: t.claveSri || null,
         clientName: t.clientOwner.fullName,
         novenoDigito: digit,
         dueDay,
         daysUntilDue,
         hasDeclaration,
+        isDeclarationMonth,
         estado,
       };
     });

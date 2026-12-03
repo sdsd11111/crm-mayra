@@ -3,7 +3,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
 import { SuperciasService } from '../services/SuperciasService';
-import { EvolutionApiService } from '../services/EvolutionApiService';
+import { BillingCron } from '../services/BillingCron';
 
 const router = Router();
 router.use(authenticateToken);
@@ -54,40 +54,16 @@ router.post('/generate-pdf', async (req: Request, res: Response): Promise<void> 
 router.post('/send-renta-projections', async (req: Request, res: Response): Promise<void> => {
   try {
     const { periodSemester, year } = req.body; // 'I' (Mayo) | 'II' (Octubre)
-    const sem = periodSemester || 'II';
-    const yr = year || new Date().getFullYear();
+    const sem: 'I' | 'II' = periodSemester === 'I' ? 'I' : 'II';
+    const yr = Number(year) || new Date().getFullYear();
 
-    // Obtener clientes activos con WhatsApp
-    const clients = await prisma.clientOwner.findMany({
-      where: {
-        whatsappPhone: { not: '' },
-      },
-      include: {
-        taxpayers: true,
-      },
-    });
-
-    let sentCount = 0;
-    for (const c of clients) {
-      const empresas = c.taxpayers.map((t) => t.razonSocial).join(', ') || c.fullName;
-      const text =
-        `Estimado(a) ${c.fullName} (${empresas}):\n\n` +
-        `📊 Le saludamos del Estudio Contable Mayra Castillo. Le recordamos que estamos en temporada de *Proyección de Impuesto a la Renta (${yr} - Semestre ${sem})*.\n\n` +
-        `Es fundamental que revise con anticipación sus facturas de gastos y compras para proyectar oportunamente sus impuestos y evitar sorpresas al cierre de año.\n\n` +
-        `Por favor confírmenos si ya tiene listas sus facturas o si requiere que le preparemos su proyección preliminar. ¡Que tenga un excelente día!`;
-
-      await EvolutionApiService.sendTextMessage({
-        number: c.whatsappPhone,
-        text,
-      });
-
-      sentCount++;
-    }
+    const result = await BillingCron.executeRentaProjectionsCampaign(sem, yr);
 
     res.json({
       success: true,
-      message: `Proyecciones de Renta notificadas exitosamente a ${sentCount} clientes vía WhatsApp.`,
-      count: sentCount,
+      message: `Proyecciones de Renta encoladas: ${result.enqueued} por WhatsApp y ${result.emailed} por correo.`,
+      count: result.enqueued + result.emailed,
+      ...result,
     });
   } catch (error) {
     console.error('Error al enviar proyecciones:', error);

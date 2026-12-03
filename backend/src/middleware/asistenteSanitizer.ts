@@ -7,6 +7,7 @@ import { Request, Response, NextFunction } from 'express';
 const FINANCIAL_FIELDS = new Set([
   'autoBillAmount',
   'autoBillFreq',
+  'servicePrices',
   'appliesVat',
   'devIvaPercent',
   'commissionPct',

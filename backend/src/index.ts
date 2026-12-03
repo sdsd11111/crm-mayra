@@ -13,6 +13,7 @@ import whatsappRoutes from './routes/whatsapp';
 import superciasRoutes from './routes/supercias';
 import taskRoutes from './routes/tasks';
 import pushRoutes from './routes/push';
+import settingsRoutes from './routes/settings';
 import { BillingCron } from './services/BillingCron';
 import { SriTaskCronService } from './services/SriTaskCronService';
 import { MayraVoiceTaskService } from './services/MayraVoiceTaskService';
@@ -67,6 +68,7 @@ app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/supercias', superciasRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Conectar Socket.io a servicios de tareas y crons
 SriTaskCronService.setSocketIo(io);

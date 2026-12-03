@@ -1,0 +1,679 @@
+Puedes analizar, que pasa en las conversaciones, etc.
+Que hay nomas, en declaraciones, etc. cuales son mensuales, anuales cuando se dan marzo, diciembre, etc. todos todos porfavor
+
+Aquí tienes el análisis completo basado en las 5 transcripciones de reuniones (docs/Conversacion 1..5), los 2 Excels reales del estudio (CLIENTES OFICINA NUEVO.xlsx y CARTERA CLIENTES.xlsx) y lo que está implementado actualmente en el código del CRM.
+
+1. Qué pasa en las conversaciones (Reuniones y flujo del CRM)
+A. Resumen de las 5 conversaciones en docs/
+
+  
+Conversacion 1.txt (Levantamiento general y negocio paralelo):
+  
+  
+
+  
+Mayra explica que se satura contestando WhatsApp 24/7 y haciendo de intermediaria entre clientes y "las chicas" (facturas, planillas IESS, descarga de declaraciones del SRI para préstamos, nombramientos de Supercias).
+
+  
+Se define que las declaraciones se hacen en el SRI y luego se suben a la carpeta digital del cliente; cuando el cliente pida históricos (ej. 12 últimas declaraciones), el bot los entrega desde la bóveda sin distraer al equipo.
+
+  
+Se acuerda PIN de seguridad (por antecedente de hackeo/suplantación), alerta VIP fuera de horario, cobranza automática 1 vez al mes del 1 al 5 con negociación/promesas de pago, proyecciones de Impuesto a la Renta (mayo y oct-nov), cálculo de comisión 10% (o variable) en Devolución de IVA 3ra edad (llevado por su esposo como cobrador), y plantilla para Supercias (Acta, Informe de Gerente y Notas a los Estados Financieros).
+
+  
+
+  
+Conversacion 2.txt (Consulta técnica sobre el SRI):
+  
+  
+
+  
+Se confirma que el SRI no permite enviar declaraciones vía API externa (siempre requiere login con la clave del contribuyente en el portal del SRI); vía API/esquema solo existe facturación electrónica, por lo que el CRM automatiza alertas, resúmenes y archivo/envío de comprobantes.
+
+  
+
+  
+Conversacion 3.txt (Estructura de Excels, cartera y multi-RUC):
+  
+  
+
+  
+Mayra entrega sus dos archivos: el maestro de claves/fechas (CLIENTES OFICINA NUEVO.xlsx) y la cartera (CARTERA CLIENTES.xlsx).
+
+  
+Se define el modelo "Dueño Pagador → Múltiples Empresas/RUCs" (ej. un gerente paga su RUC personal + 2 empresas), con tarifas personalizadas por servicio/empresa y un estado de cuenta consolidado.
+
+  
+Se detalla el problema de los clientes mixtos ("el anexo se hace mensual, pero la declaración se hace semestral").
+
+  
+
+  
+Conversacion 4 reunion 2.txt (Análisis de reunión del 16 de noviembre):
+  
+  
+
+  
+Prioridades críticas de Mayra: no olvidar días pares del SRI (multa de $60 por obligación), obligar a las asistentes a marcar check o justificar por qué no se envió (falta de fondos o cambio de clave SRI), alertas de firmas electrónicas 30 días antes (Mayra es distribuidora), y cobranza sin vergüenza.
+
+  
+
+  
+Conversacion 5 reunion 3.txt (Revisión del prototipo / ajustes):
+  
+  
+
+  
+Se validan: servicios multi-frecuencia por RUC, bot call-center que enruta trámites operativos a las chicas y asesorías a Mayra, envío de tareas por nota de voz de Mayra, envío de documentos por email para clientes mayores que no usan WhatsApp, porcentaje variable en Devolución de IVA y plantillas de Supercias.
+
+  
+
+  
+B. Cómo funcionan hoy las conversaciones en el código (y hallazgos críticos)
+
+  
+Flujo entrante (whatsapp.ts, botOrchestrator.ts, reasonerLlmSkill.ts):
+  
+  
+
+  
+Si escribe Mayra desde su celular registrado → pasa a MayraVoiceTaskService.ts para crear tareas por texto o nota de voz.
+
+  
+Si escribe una asistente → se ignora para no activar el bot.
+
+  
+Si escribe un cliente → hace debounce (3.5s–6s + 10s en DebounceQueueSkill), identifica al cliente por teléfono (o por RUC/nombre + PIN si escribe desde otro número), consulta memoria deslizante (últimos 10 mensajes + resumen), y responde con DeepSeek + tools determinísticas (botToolsRegistry.ts): envía PDFs reales de Bunny.net, consulta saldo/bancos, registra promesas de pago, captura pasos de firma electrónica o transfiere a OPERATIVA_CHICAS / GERENCIAL_MAYRA.
+
+  
+Si un humano responde (desde el CRM o desde el celular con fromMe) → botPaused = true durante 1 hora (BillingCron.ts lo reactiva cada 15 min si lleva >60 min inactivo, o al cerrar el ticket).
+
+  
+
+  
+Inconsistencias / Bugs detectados en conversaciones y cola:
+  
+  
+
+  
+Bug crítico en cola de salida (outboundQueueService.ts): enqueue() (línea 36) y enqueueBatch() (línea 244) guardan status: 'PENDIENTE', pero el worker processNextJob() (línea 128) y getQueueStatus() (línea 53) consultan status: 'PENDING'. Por esto, los mensajes automáticos de cobranza (días 1–5), promesas de pago y alertas de firma a 30 días no serían recogidos por el worker.
+
+  
+Diferencia de criterio en Devolución de IVA: en Conversacion 5 reunion 3.txt Mayra dijo que Devolución de IVA iría a las chicas (y solo asesoría a ella), pero en botToolsRegistry.ts y reasonerLlmSkill.ts se forzó DEVOLUCION_IVA → GERENCIAL_MAYRA.
+
+  
+
+  
+2. Todas las declaraciones, anexos y trámites (Frecuencias y Meses)
+A. Regla base del calendario SRI (9no dígito del RUC)
+
+Implementada en sriUtils.ts (con traslado al lunes si cae sábado o domingo):
+
+
+  
+1 → día 10 | 2 → día 12 | 3 → día 14 | 4 → día 16 | 5 → día 18
+
+  
+6 → día 20 | 7 → día 22 | 8 → día 24 | 9 → día 26 | 0 → día 28
+(Nota: En CLIENTES OFICINA NUEVO.xlsx también aparecen días impares históricos como 9C/MES, 11C/MES, 13C/MES, 15C/MES, 17C/MES, 19C/MES, 21C/MES, 23C/MES, 25C/MES, 27C/MES que Mayra ponía 1 día antes para no olvidarse).
+
+  
+B. Catálogo completo encontrado en Excels, Conversaciones y CRM
+Frecuencia	Obligación / Declaración / Trámite	Cuándo se da (Mes / Fecha)	¿Dónde consta?	¿Automatizado hoy en el CRM?
+MENSUAL (todos los meses)	Declaración de IVA Mensual	Todos los meses (ene–dic), según 9no dígito (días 10–28)	Excels, Conv 1/3/5, schema.prisma	✅ Sí (SriTaskCronService para régimen MENSUAL)
+MENSUAL	Retenciones en la Fuente / Agente de Retención	Todos los meses, según 9no dígito	Excels (RETENCIONES ...), Conv 3	⚠️ Parcial: entra dentro de la tarea genérica Declaración SRI, no como tarea separada
+MENSUAL	ATS (Anexo Transaccional Simplificado)	Todos los meses (o semestral si aplica)	Excels (ANEXO, ENVIO ATS ...), Conv 1/3	⚠️ Gap: si el cliente es SEMESTRAL pero hace ATS mensual, SriTaskCronService lo omite fuera de ene/jul
+MENSUAL	Declaración de ICE (Consumos Especiales: licor, tabaco, etc.)	Todos los meses (para contribuyentes con checkIce)	Excel (ICE), Conv 3, schema.prisma	⚠️ Solo aparece como texto en la descripción de la tarea mensual SRI
+MENSUAL	Planillas IESS / Salarios (SALAR) / SUT	Mensual (avisos entrada/salida, planillas IESS)	Excel (SALAR, SUT, IESS), Conv 1/3	❌ No genera tareas automáticas mensuales; solo check/clave y categoría en Bóveda
+MENSUAL	Devolución de IVA 3ra Edad / Discapacidad	Primeros días de cada mes (ej. DEV ENERO..DICIEMBRE)	Excel (IVA, DEVOLUCION), Conv 1/3/5	❌ Excluido de SriTaskCronService; se registra manual en DevIvaRecord (10% o % custom)
+MENSUAL (días 1–5)	Cobranza de cartera y estados de cuenta	Días 1 al 5 de cada mes (09:00 AM)	Conv 1/3/5, BillingCron.ts	⚠️ Programado en BillingCron, pero afectado por el bug PENDIENTE vs PENDING
+SEMESTRAL	Declaración de IVA Semestral (RIMPE / médicos / etc.)	Enero (2do sem. anterior) y Julio (1er sem. actual), días 10–28 JU-EN	Excel (JU-EN, JL/EN), Conv 1/3/5, sriUtils.ts	✅ Sí (SriTaskCronService en meses 1 y 7)
+SEMESTRAL	ATS Semestral	Enero y Julio (ej. ATS SEMESTRAL en Cartera)	CARTERA CLIENTES.xlsx	⚠️ Cubierto solo si está en régimen SEMESTRAL
+SEMESTRAL (Preventivo)	Proyección de Impuesto a la Renta (1er y 2do semestre)	Mayo (Semestre I) y Octubre–Noviembre (Semestre II)	Conv 1 (mayo y octubre/noviembre), supercias.ts	⚠️ Manual: existe endpoint POST /api/supercias/send-renta-projections, sin cron automático
+ANUAL — FEBRERO	Anexo de Gastos Personales (y Proyección GP)	Febrero (según 9no dígito en normativa SRI; mencionado por Mayra para médico en febrero)	Conv 1 (línea 229), CARTERA CLIENTES.xlsx	❌ No está en SriTaskCronService ni en sriUtils
+ANUAL — ENERO / FEBRERO	Anexo RDEP (Relación de Dependencia)	Enero / Febrero (aparece repetido en Cartera: ANEXO REDEP 2020..2025)	CARTERA CLIENTES.xlsx, Conv 1 ("anexo de empleados")	❌ No tiene check ni cron en el CRM
+ANUAL — MARZO	Impuesto a la Renta Personas Naturales	Marzo (según 9no dígito: 10 MARZO..28 MARZO)	Excel (ANUAL / 10 AÑO..28 AÑO), Conv 1/5, sriUtils.ts	✅ Sí (SriTaskCronService en mes 3 para régimen ANUAL)
+ANUAL — MARZO / ABRIL	Formulario de 14to Sueldo (Décimo Cuarto) — Región Sierra/Amazonía vs Costa	Marzo (Costa/Galápagos) y Agosto/Septiembre (Sierra/Amazonía, Loja) — en CARTERA figura DECIMO CUARTO / FORMULARIO DECIMO CUARTO	CARTERA CLIENTES.xlsx	❌ No existe en el CRM
+ANUAL — ABRIL	Impuesto a la Renta Sociedades + Superintendencia de Compañías (Estados Financieros TXT, Acta de Junta, Informe de Gerente, Notas)	Abril (Renta sociedades / envío Supercias en abril según Conv 1 línea 286)	Conv 1/3/5, CARTERA, BillingCron.ts, supercias.ts	⚠️ Incompleto: BillingCron cobra COMPANIA_SUPERCIAS anual en Abril (4), pero SriTaskCronService no genera tarea especial en abril (les genera tarea mensual todo el año) y el generador PDF de Supercias es manual
+ANUAL — ABRIL	Formulario de Utilidades (SUT / Min. Trabajo)	Abril	CARTERA CLIENTES.xlsx (FORMULARIO UTILIDADES)	❌ No existe en el CRM
+ANUAL — MAYO	Anexo de Accionistas, Partícipes, Socios y Beneficiarios Finales (REBEFICS) y Anexo de Dividendos/Utilidades (ADI) + Anexo Patrimonial	Mayo (reportes societarios/tributarios anuales post-renta; en CARTERA figuran ANEXO PARTICIPES, REBEFICS, ANEXO DIVIDENDOS, ANEXO ADI, ANEXO PATRIMONIAL)	CARTERA CLIENTES.xlsx, Conv 1 ("anexo de socios, anexo de utilidades")	❌ No tienen cron ni fecha específica en el CRM
+ANUAL — MAYO / JUNIO / VARIABLE	Patente Municipal (y Activos Totales)	Mayo / Junio (o según municipio/inicio de actividad; en Excel hay hoja PATENTES y en CARTERA muchos TRAMITE PATENTE MUNICIPAL)	Excel (PATENTES), CARTERA, Conv 1/3, schema.prisma (checkPatente)	❌ Solo existe el checkbox checkPatente y texto patenteDetalle; sin cron ni alerta
+ANUAL — DICIEMBRE	Décimo Tercer Sueldo (SUT / Ministerio de Trabajo) + Cierre fiscal / 2da Proyección o revisión previa a cierre de año	Diciembre (registro/pago de DECIMO TERCERO en SUT; además cierre de comprobantes del ejercicio fiscal)	CARTERA CLIENTES.xlsx (DECIMO TERCERO, DECLARACION DECIMO)	❌ No existe tarea/cron automático para diciembre en el CRM
+POR VIGENCIA (1 mes a 4 años)	Renovación de Firma Electrónica (.p12)	30 días antes de firmaExpira	Conv 1/3/4/5, BillingCron.ts, clients.ts	⚠️ Cron diario 08:00 AM y alerta en Dashboard, pero encolado afectado por el bug PENDIENTE vs PENDING
+A DEMANDA / EVENTUAL	Facturación electrónica, Guías de remisión, Actas de finiquito SUT, Nombramientos Supercias, Liquidación de compañías SAS, Impugnaciones/Clausuras/Multas	Cuando lo pide el cliente o entra caso nuevo	Conv 1/3/5, CARTERA, BotOrchestrator	✅ Bot atiende/enruta y Mayra crea tareas por voz o panel
+C. Resumen de qué falta o está desalineado en el CRM actual respecto a las declaraciones
+
+  
+SriTaskCronService.ts (SriTaskCronService.ts) solo entiende 3 calendarios:
+  
+  
+
+  
+MENSUAL y COMPANIA_SUPERCIAS → todos los meses (por 9no dígito).
+
+  
+SEMESTRAL → solo enero (1) y julio (7).
+
+  
+ANUAL → solo marzo (3).
+
+  
+No distingue:
+  
+  
+
+  
+Febrero: Anexo de Gastos Personales / RDEP.
+
+  
+Abril: Renta de Sociedades y Estados Financieros Supercias (a pesar de que BillingCron sí cobra COMPANIA_SUPERCIAS anual en abril).
+
+  
+Mayo / Octubre: Proyecciones de Renta (solo hay botón/endpoint manual en supercias.ts) y Anexos anuales de mayo (REBEFICS / Partícipes / Dividendos ADI / Patrimonial).
+
+  
+Mayo–Junio: Patentes municipales (checkPatente no dispara tareas).
+
+  
+Diciembre / Agosto (Loja): Décimo Tercero (diciembre) y Décimo Cuarto (agosto/septiembre en Sierra, marzo en Costa) / Utilidades (abril) en el SUT (checkSut / checkSalar no disparan tareas).
+
+  
+Clientes mixtos (ej. IVA SEMESTRAL + checkAnexo mensual): hoy se quedan sin tarea mensual de ATS.
+
+  
+
+  
+
+  
+Doble endpoint de Semáforo Tributario con reglas distintas:
+  
+  
+
+  
+clients.ts (/api/clients/tax-alerts) filtra por régimen y solo marca ROJO hoy o mañana.
+
+  
+whatsapp.ts (/api/whatsapp/tax-alerts) no filtra por régimen y marca ROJO cualquier vencimiento pasado del mes.
+
+  
+
+  
+
+Si quieres, podemos pasar a corregir los bugs detectados (como el de OutboundQueueService 'PENDIENTE' → 'PENDING' y el de POST /api/tasks con ALL_ASSISTANTS) y/o ampliar el calendario tributario del CRM para cubrir febrero, abril, mayo, octubre, diciembre, patentes, SUT y clientes mixtos. ¿Por dónde te gustaría empezar?
+
+bro, segun lo que me diste eneste "| Frecuencia | Obligación / Declaración / Trámite | Cuándo se da (Mes / Fecha) | ¿Dónde consta? | ¿Automatizado hoy en el CRM? |
+| --- | --- | --- | --- | --- |
+| MENSUAL (todos los meses) | Declaración de IVA Mensual | Todos los meses (ene–dic), según 9no dígito (días 10–28) | Excels, Conv 1/3/5, `schema.prisma` | ✅ Sí (`SriTaskCronService` para régimen `MENSUAL`) |
+| MENSUAL | Retenciones en la Fuente / Agente de Retención | Todos los meses, según 9no dígito | Excels (`RETENCIONES ...`), Conv 3 | ⚠️ Parcial: entra dentro de la tarea genérica `Declaración SRI`, no como tarea separada |
+| MENSUAL | ATS (Anexo Transaccional Simplificado) | Todos los meses (o semestral si aplica) | Excels (`ANEXO`, `ENVIO ATS ...`), Conv 1/3 | ⚠️ Gap: si el cliente es `SEMESTRAL` pero hace ATS mensual, `SriTaskCronService` lo omite fuera de ene/jul |
+| MENSUAL | Declaración de ICE (Consumos Especiales: licor, tabaco, etc.) | Todos los meses (para contribuyentes con `checkIce`) | Excel (`ICE`), Conv 3, `schema.prisma` | ⚠️ Solo aparece como texto en la descripción de la tarea mensual SRI |
+| MENSUAL | Planillas IESS / Salarios (SALAR) / SUT | Mensual (avisos entrada/salida, planillas IESS) | Excel (`SALAR`, `SUT`, `IESS`), Conv 1/3 | ❌ No genera tareas automáticas mensuales; solo check/clave y categoría en Bóveda |
+| MENSUAL | Devolución de IVA 3ra Edad / Discapacidad | Primeros días de cada mes (ej. `DEV ENERO..DICIEMBRE`) | Excel (`IVA`, `DEVOLUCION`), Conv 1/3/5 | ❌ Excluido de `SriTaskCronService`; se registra manual en `DevIvaRecord` (10% o % custom) |
+| MENSUAL (días 1–5) | Cobranza de cartera y estados de cuenta | Días 1 al 5 de cada mes (09:00 AM) | Conv 1/3/5, `BillingCron.ts` | ⚠️ Programado en `BillingCron`, pero afectado por el bug `PENDIENTE` vs `PENDING` |
+| SEMESTRAL | Declaración de IVA Semestral (RIMPE / médicos / etc.) | Enero (2do sem. anterior) y Julio (1er sem. actual), días `10–28 JU-EN` | Excel (`JU-EN`, `JL/EN`), Conv 1/3/5, `sriUtils.ts` | ✅ Sí (`SriTaskCronService` en meses `1` y `7`) |
+| SEMESTRAL | ATS Semestral | Enero y Julio (ej. `ATS SEMESTRAL` en Cartera) | `CARTERA CLIENTES.xlsx` | ⚠️ Cubierto solo si está en régimen `SEMESTRAL` |
+| SEMESTRAL (Preventivo) | Proyección de Impuesto a la Renta (1er y 2do semestre) | Mayo (Semestre I) y Octubre–Noviembre (Semestre II) | Conv 1 (`mayo` y `octubre/noviembre`), `supercias.ts` | ⚠️ Manual: existe endpoint `POST /api/supercias/send-renta-projections`, sin cron automático |
+| ANUAL — FEBRERO | Anexo de Gastos Personales (y Proyección GP) | Febrero (según 9no dígito en normativa SRI; mencionado por Mayra para médico en febrero) | Conv 1 (línea 229), `CARTERA CLIENTES.xlsx` | ❌ No está en `SriTaskCronService` ni en `sriUtils` |
+| ANUAL — ENERO / FEBRERO | Anexo RDEP (Relación de Dependencia) | Enero / Febrero (aparece repetido en Cartera: `ANEXO REDEP 2020..2025`) | `CARTERA CLIENTES.xlsx`, Conv 1 ("anexo de empleados") | ❌ No tiene check ni cron en el CRM |
+| ANUAL — MARZO | Impuesto a la Renta Personas Naturales | Marzo (según 9no dígito: `10 MARZO`..`28 MARZO`) | Excel (`ANUAL` / `10 AÑO..28 AÑO`), Conv 1/5, `sriUtils.ts` | ✅ Sí (`SriTaskCronService` en mes `3` para régimen `ANUAL`) |
+| ANUAL — MARZO / ABRIL | Formulario de 14to Sueldo (Décimo Cuarto) — Región Sierra/Amazonía vs Costa | Marzo (Costa/Galápagos) y Agosto/Septiembre (Sierra/Amazonía, Loja) — en `CARTERA` figura `DECIMO CUARTO` / `FORMULARIO DECIMO CUARTO` | `CARTERA CLIENTES.xlsx` | ❌ No existe en el CRM |
+| ANUAL — ABRIL | Impuesto a la Renta Sociedades + Superintendencia de Compañías (Estados Financieros TXT, Acta de Junta, Informe de Gerente, Notas) | Abril (Renta sociedades / envío Supercias en abril según Conv 1 línea 286) | Conv 1/3/5, `CARTERA`, `BillingCron.ts`, `supercias.ts` | ⚠️ Incompleto: `BillingCron` cobra `COMPANIA_SUPERCIAS` anual en Abril (4), pero `SriTaskCronService` no genera tarea especial en abril (les genera tarea mensual todo el año) y el generador PDF de Supercias es manual |
+| ANUAL — ABRIL | Formulario de Utilidades (SUT / Min. Trabajo) | Abril | `CARTERA CLIENTES.xlsx` (`FORMULARIO UTILIDADES`) | ❌ No existe en el CRM |
+| ANUAL — MAYO | Anexo de Accionistas, Partícipes, Socios y Beneficiarios Finales (`REBEFICS`) y Anexo de Dividendos/Utilidades (`ADI`) + Anexo Patrimonial | Mayo (reportes societarios/tributarios anuales post-renta; en `CARTERA` figuran `ANEXO PARTICIPES`, `REBEFICS`, `ANEXO DIVIDENDOS`, `ANEXO ADI`, `ANEXO PATRIMONIAL`) | `CARTERA CLIENTES.xlsx`, Conv 1 ("anexo de socios, anexo de utilidades") | ❌ No tienen cron ni fecha específica en el CRM |
+| ANUAL — MAYO / JUNIO / VARIABLE | Patente Municipal (y Activos Totales) | Mayo / Junio (o según municipio/inicio de actividad; en Excel hay hoja `PATENTES` y en `CARTERA` muchos `TRAMITE PATENTE MUNICIPAL`) | Excel (`PATENTES`), `CARTERA`, Conv 1/3, `schema.prisma` (`checkPatente`) | ❌ Solo existe el checkbox `checkPatente` y texto `patenteDetalle`; sin cron ni alerta |
+| ANUAL — DICIEMBRE | Décimo Tercer Sueldo (SUT / Ministerio de Trabajo) + Cierre fiscal / 2da Proyección o revisión previa a cierre de año | Diciembre (registro/pago de `DECIMO TERCERO` en SUT; además cierre de comprobantes del ejercicio fiscal) | `CARTERA CLIENTES.xlsx` (`DECIMO TERCERO`, `DECLARACION DECIMO`) | ❌ No existe tarea/cron automático para diciembre en el CRM |
+| POR VIGENCIA (1 mes a 4 años) | Renovación de Firma Electrónica (.p12) | 30 días antes de `firmaExpira` | Conv 1/3/4/5, `BillingCron.ts`, `clients.ts` | ⚠️ Cron diario 08:00 AM y alerta en Dashboard, pero encolado afectado por el bug `PENDIENTE` vs `PENDING` |
+| A DEMANDA / EVENTUAL | Facturación electrónica, Guías de remisión, Actas de finiquito SUT, Nombramientos Supercias, Liquidación de compañías SAS, Impugnaciones/Clausuras/Multas | Cuando lo pide el cliente o entra caso nuevo | Conv 1/3/5, `CARTERA`, `BotOrchestrator` | ✅ Bot atiende/enruta y Mayra crea tareas por voz o panel |"
+Porfavor necesito saber algo muy importante e interesante, que sera?
+Segun loq ue sabemos de mayra, etc etc, convesaciones bla bla, cuanto de esto es automatizable, es decir:
+Cuales siempre siempre siempre toca hacerr, y si no hay data investigala a ver si podemos automatizar esto porfavor, es decir:
+porque? porque ahorita como ves en la tabla tenemos 1 automatizada, y que ocurre? en el directorio de clientes cada cliente tiene marcado que tiene que servicio se le va a dar, se entiende? es de loq ue se saco del excel, no? entendido?
+
+Sí, te entendí perfectamente. La pregunta clave aquí es: si ya tenemos el directorio de clientes y las reglas de Mayra, ¿cuánto de toda esa tabla se puede automatizar de verdad y qué datos faltan para lograrlo?
+
+La respuesta corta es: casi el 90% de las obligaciones recurrentes son 100% automatizables dentro del CRM (creación de tareas el día exacto, semáforo, recordatorios, cobros y avisos al cliente), pero hoy solo hay 1 automatizada (SriTaskCronService básico) por dos razones concretas:
+
+
+  
+El código actual del cron solo lee regimen (MENSUAL, SEMESTRAL, ANUAL) y ignora casi todos los demás checks (checkIce, checkAnexo, checkIess, checkSut, checkPatente, etc.) y no distingue los meses reales (febrero, abril, mayo, agosto, octubre, diciembre).
+
+  
+La data que se migró del Excel viene incompleta o mezclada (y faltan unos pocos campos en la ficha del cliente).
+
+  
+1. Primero: qué significa "automatizable" en el negocio de Mayra
+
+Hay 2 niveles distintos (confirmado en Conversacion 2.txt y Conversacion 3.txt):
+
+
+  
+Lo que NO se puede automatizar 100% solo con el CRM: Enviar la declaración directo al SRI/IESS/SUT/Supercias sin intervención humana. El SRI no tiene API para declarar por terceros; siempre hay que loguearse con la clave del contribuyente o usar el programa contable de Mayra.
+
+  
+Lo que SÍ es 100% automatizable en el CRM:
+  
+  
+
+  
+Generación automática de la tarea exacta el día que vence (por 9no dígito o fecha legal fija) y asignación a una asistente.
+
+  
+Semáforo y auditoría al final del día (que nadie cierre sin marcar hecha o justificar por qué no se envió).
+
+  
+Cobro automático en cartera al marcar completada la tarea + cobranza por WhatsApp (días 1–5).
+
+  
+Avisos preventivos al cliente (proyecciones de renta en mayo/octubre, firma por caducar a 30 días, solicitud de documentos previos).
+
+  
+Entrega automática de PDFs por WhatsApp/Email desde la Bóveda Digital cuando el cliente los pida.
+
+  
+
+  
+2. Qué pasa hoy con la data del Directorio de Clientes (lo que vino del Excel)
+
+Al revisar CLIENTES OFICINA NUEVO.xlsx y el script migrate_excel_clients.ts, se ve exactamente por qué hoy no alcanza solo con lo migrado:
+
+
+  
+Distribución real en el Excel:
+  
+  
+
+  
+MENSUAL: 105 clientes (105 con RUC, 95 con clave SRI, 24 con firma, 21 con dato en ANEXO, 36 en IVA, 7 en SALAR, 5 en SUT, 6 en IESS, 4 en SUPERCIAS).
+
+  
+SEMESTRAL: 37 clientes (36 con RUC, 7 con dato en ANEXO, 9 en IVA).
+
+  
+ANUAL: 29 clientes (29 con RUC, 14 con ANEXO, 26 con IVA).
+
+  
+COMPANIA_SUPERCIAS: 26 clientes (26 con RUC, 21 con N.º expediente Supercias).
+
+  
+DEVOLUCION_IVA: 21 clientes.
+
+  
+SACADOS (inactivos): 27 clientes (excluidos en la migración).
+
+  
+
+  
+Dos problemas en esa data:
+  
+  
+
+  
+El script de migración no llenó todos los checks: en migrate_excel_clients.ts solo guardó checkDecla, checkAnexo, checkIva y checkSupercias. Nunca activó checkIce, checkSalar, checkSut, checkIess ni checkPatente.
+
+  
+El Excel original estaba sucio/incompleto: Mayra misma dijo en Conversacion 1.txt y Conversacion 3.txt que muchas columnas no estaban llenas ("solo está en mi cabeza"), y además en el Excel mezclaba datos (ej. en la sección ANUAL puso el honorario $30/$40/$50 dentro de la columna IESS, y en MENSUAL puso honorarios dentro de la columna ICE).
+
+  
+
+  
+3. Cuáles SIEMPRE SÍ O SÍ toca hacer y qué tan automatizable es cada una
+
+Usando el calendario legal oficial de Ecuador (SRI, IESS, SUT, Supercias, Municipios) + lo que salió en las conversaciones y Excels:
+
+BLOQUE A — Las que SIEMPRE tienen fecha fija/legal (100% automatizables en el CRM)
+Obligación	Cuándo toca SIEMPRE (Regla legal Ecuador)	¿Qué dato necesita el CRM por cliente?	¿Se puede automatizar?
+IVA Mensual (F104) y Retenciones (F103)	Todos los meses, días 10 al 28 según 9no dígito del RUC	regimen = MENSUAL (o COMPANIA_SUPERCIAS) + ruc	✅ Ya automatizado (solo falta separar Retenciones como subtarea/check si aplica)
+ICE Mensual	Todos los meses, días 10 al 28 según 9no dígito	checkIce = true + ruc	✅ 100% (el dato ya existe en BD, falta crearle su propia tarea en SriTaskCronService)
+ATS (Anexo Transaccional)	Mensual o Semestral (ene/jul), según 9no dígito	checkAnexo = true + frecuencia del ATS (hoy falta distinguir si un cliente semestral tiene ATS mensual)	✅ 100% en cuanto el ATS tenga su propia frecuencia
+Planillas IESS	Todos los meses hasta el día 15 (si cae fin de semana, siguiente día hábil)	checkIess = true (o flag tieneEmpleados)	✅ 100% (hoy no tiene cron, pero la regla es fija: día 15 de cada mes)
+Devolución IVA 3ra Edad / Discapacidad	Todos los meses (ej. días 1 al 5 para recolectar facturas y tramitar)	regimen = DEVOLUCION_IVA_3RA_EDAD	✅ 100% (hoy está excluido del cron de tareas; se le puede generar tarea mensual a inicios de mes)
+Cobranza y Estados de Cuenta	Días 1 al 5 de cada mes (09:00 AM)	Saldo > $0 en LedgerEntry	✅ 100% (ya programado en BillingCron.ts, solo requiere corregir el bug PENDIENTE → PENDING en outboundQueueService.ts)
+IVA Semestral	Enero y Julio, días 10 al 28 según 9no dígito	regimen = SEMESTRAL + ruc	✅ Ya automatizado en SriTaskCronService.ts
+Anexo RDEP (Relación de Dependencia)	Enero / Febrero (cierre habitual fin de enero / inicios de febrero según calendario SRI)	Flag tieneEmpleados / checkRdep + ruc	✅ 100% (faltan el check y la regla de enero/febrero)
+Anexo de Gastos Personales	Febrero, días 10 al 28 según 9no dígito	Flag checkGastosPersonales + ruc	✅ 100% (faltan el check y la regla de febrero)
+Impuesto a la Renta — Personas Naturales (General)	Marzo, días 10 al 28 según 9no dígito	regimen = ANUAL (o PN con Renta) + ruc	✅ Ya automatizado para ANUAL en marzo, pero ojo: hoy excluye a quienes declaran IVA MENSUAL o SEMESTRAL y también hacen Renta en marzo
+Impuesto a la Renta — Sociedades y RIMPE Emprendedores	Abril, días 10 al 28 según 9no dígito	regimen = COMPANIA_SUPERCIAS o subtipo RIMPE_EMPRENDEDOR + ruc	✅ 100% (hoy en SriTaskCronService.ts no genera la tarea anual de abril)
+Estados Financieros Supercias	Abril (límite legal habitual 30 de abril)	regimen = COMPANIA_SUPERCIAS / checkSupercias = true	✅ 100% (aviso + tarea en abril + generador PDF que ya existe en /supercias)
+Utilidades (Liquidación y Pago SUT)	Liquidación 31 de marzo, pago hasta 15 de abril, registro posterior en SUT	Flag tieneEmpleados / checkSut + ruc	✅ 100% (solo requiere saber qué empresas tienen empleados)
+RIMPE Negocio Popular (Renta) + Declaración Patrimonial	Mayo, días 10 al 28 según 9no dígito	Subtipo RIMPE_NEGOCIO_POPULAR / flag declaraPatrimonio + ruc	✅ 100% (falta el subtipo en el cliente)
+Anexo Dividendos (ADI) y Partícipes / Beneficiarios Finales (REBEFICS)	Entre abril y mayo (cierre anual societario post-renta)	regimen = COMPANIA_SUPERCIAS o flag checkAnexoSocietario	✅ 100% (tienen que presentarlo prácticamente todas las compañías)
+Patente Municipal	Mayo / Junio (según ordenanza del GAD/Municipio y 9no dígito)	checkPatente = true (+ cantón si varía de Loja)	✅ 100% (el campo checkPatente ya existe en BD, solo no tiene cron)
+Proyección de Impuesto a la Renta (Preventiva)	Mayo (Sem. I) y Octubre (Sem. II)	Flag aplicaProyeccionRenta (clientes con Renta)	✅ 100% (ya existe el envío en supercias.ts, solo falta automatizarlo con cron + cola)
+Décimo Cuarto Sueldo (SUT)	15 de marzo (Costa/Galápagos) o 15 de agosto (Sierra/Amazonía — Loja)	Flag tieneEmpleados + region (SIERRA por defecto)	✅ 100%
+Décimo Tercer Sueldo (SUT)	Pago hasta 24 de diciembre (y registro en SUT enero–marzo siguiente)	Flag tieneEmpleados	✅ 100% (alerta/tarea en diciembre + seguimiento SUT)
+BLOQUE B — Fecha propia del cliente (100% automatizable si está la fecha)
+
+  
+Firma Electrónica (.p12): alerta 30 días antes de firmaExpira (ya programado en BillingCron.ts, bloqueado solo por el bug PENDIENTE/PENDING). Dato faltante: cargar firmaExpira en los clientes que compraron firma.
+
+  
+BLOQUE C — A demanda / Eventuales (NO son de calendario, automatizables solo vía Bot / Voz)
+
+  
+Emisión de facturas electrónicas, guías de remisión, actas de finiquito, avisos de entrada/salida IESS, nombramientos, liquidación de SAS, impugnaciones/clausuras.
+
+  
+Esto ya se atiende con el Bot de WhatsApp (OPERATIVA_CHICAS / GERENCIAL_MAYRA) y notas de voz de Mayra (MayraVoiceTaskService.ts).
+
+  
+4. Qué data falta exactamente para que todo el Bloque A funcione solo
+
+Si quieres que el sistema deje de automatizar solo "1 cosa" y pase a automatizar todo el año calendario completo, estos son los 5 datos concretos que hoy faltan en la ficha del cliente (Taxpayer) —y que se pueden completar fácil porque Mayra o las chicas los conocen al revisar cada cliente una sola vez:
+
+
+  
+Subtipo tributario claro (hoy TaxRegime mezcla frecuencia de IVA con tipo de persona):
+  
+  
+
+  
+Distinguir si es Persona Natural Régimen General, RIMPE Emprendedor, RIMPE Negocio Popular o Sociedad (COMPANIA_SUPERCIAS).
+
+  
+Por qué: hoy un cliente con IVA MENSUAL también hace Impuesto a la Renta en marzo (si es persona natural) o abril (si es empresa/emprendedor), pero SriTaskCronService hoy solo crea tarea de Renta en marzo si su régimen dice ANUAL.
+
+  
+
+  
+Frecuencia independiente para el ATS (MENSUAL vs SEMESTRAL vs NO):
+  
+  
+
+  
+Para resolver los clientes mixtos (ej. IVA semestral + ATS mensual que mencionó Mayra en Conversacion 3.txt).
+
+  
+
+  
+Un booleano tieneEmpleados (o depurar checkIess / checkSut) + region (SIERRA/COSTA):
+  
+  
+
+  
+Con ese único check sabes automáticamente que cada año/mes le toca: IESS día 15, RDEP (ene–feb), Utilidades (mar–abr), 14to (ago en Loja / mar en Costa) y 13ro (dic).
+
+  
+
+  
+Checks anuales que no están en Taxpayer todavía:
+  
+  
+
+  
+checkGastosPersonales (febrero), checkRetenciones (mensual), checkProyeccionRenta (mayo/octubre), y confirmar si checkPatente y checkIce están marcados en quienes sí corresponden (porque la migración del Excel no los marcó).
+
+  
+
+  
+Fecha firmaExpira y teléfono real de WhatsApp en los clientes migrados que aún tienen PENDING_<RUC>.
+
+  
+Resumen directo
+
+  
+¿Cuánto es automatizable en el CRM? Todo lo de Bloque A y B (mensuales, semestrales, febrero, marzo, abril, mayo, agosto, octubre, diciembre y firmas a 30 días) es 100% automatizable en generación de tareas, alertas, cobranza y avisos.
+
+  
+¿Por qué hoy solo funciona 1? Porque el cron (SriTaskCronService.ts) solo revisa MENSUAL / SEMESTRAL (ene-jul) / ANUAL (marzo), el script de Excel no migró varios checks, y además outboundQueueService.ts tiene el bug 'PENDIENTE' vs 'PENDING' que frena los envíos salientes.
+
+  
+
+Si quieres, el siguiente paso puede ser:
+
+
+  
+Corregir los bugs ya detectados (OutboundQueueService 'PENDIENTE' → 'PENDING' y POST /api/tasks con ALL_ASSISTANTS), y/o
+
+  
+Diseñar e implementar los campos faltantes + las reglas del calendario completo (ene/feb/mar/abr/may/jul/ago/oct/dic) en Taxpayer y SriTaskCronService.
+
+  
+
+¿Cómo prefieres que avancemos?
+
+Entonces dejemoslos automatizando, y dejame una tablita de cuando saldran todos, y todos los servicios incluidos en esto, porfavor, Y SI son todos los servicios que se dice que ofrece MAyra, listo?
+
+Listo. Todo el calendario tributario, laboral, societario y de recordatorios quedó automatizado en el backend sin alterar el esquema MySQL (100% compatible con producción). Compiló sin errores con npm run build (tsc) y las pruebas unitarias de test_full_calendar_rules.ts pasaron las 22 reglas de enero a diciembre.
+
+1. Qué quedó implementado y corregido en el código
+
+  
+Motor único de calendario Ecuador en sriUtils.ts: getObligationsForMonth() y AUTOMATED_CALENDAR_CATALOG calculan fechas por 9no dígito del RUC o día fijo (trasladando sábado/domingo al lunes).
+
+  
+Cron diario 08:00 AM en SriTaskCronService.ts: genera tareas idempotentes por [OBL:<CODIGO>:<YYYY-MM>], evita cobrar dos veces autoBillAmount si hay varias obligaciones en el mismo mes, crea supervisión para Mayra y envía el resumen matutino por WhatsApp.
+
+  
+Crons de Proyección de Renta y cola saliente en BillingCron.ts y supercias.ts: programadas las campañas de 15 de mayo (Semestre I) y 15 de octubre (Semestre II) vía cola anti-baneo (y correo si el teléfono es PENDING_).
+
+  
+Corrección de bugs críticos:
+  
+  
+
+  
+En outboundQueueService.ts: se corrigió status: 'PENDIENTE' → 'PENDING' en enqueue() y enqueueBatch() para que el worker sí procese cobranzas, promesas, firmas y proyecciones.
+
+  
+En tasks.ts: se corrigió el error de orden de variables en POST /api/tasks con ALL_ASSISTANTS y se añadió GET /api/tasks/sri-calendar para consultar el catálogo y la vista previa mensual (?year=2026&month=12).
+
+  
+En clients.ts y whatsapp.ts: ambos /tax-alerts ahora comparten getObligationsForMonth().
+
+  
+
+  
+2. Tablita completa: cuándo saldrán TODOS los procesos automáticos
+A. Tareas operativas automáticas (SriTaskCronService — diario 08:00 AM)
+Mes(es) en que sale	Día exacto	Obligación / Servicio	Qué lo activa en la ficha del cliente (Taxpayer)
+Todos (Ene–Dic)	Día 5 (o lunes)	Devolución de IVA 3ra Edad / Discapacidad (DEV_IVA_MENSUAL)	regimen = DEVOLUCION_IVA_3RA_EDAD
+Todos (Ene–Dic)	Día 15 (o lunes)	Planillas y Aportes IESS (IESS_MENSUAL)	checkIess = true o checkSalar = true o servicio IESS/PLANILLA
+Todos (Ene–Dic)	10–28 (9no dígito)	Declaración IVA Mensual F104 (IVA_MENSUAL)	regimen = MENSUAL o COMPANIA_SUPERCIAS o checkIva = true (salvo ivaDetalle semestral/no aplica)
+Todos (Ene–Dic)	10–28 (9no dígito)	Retenciones en la Fuente F103 (RETENCIONES_MENSUAL)	COMPANIA_SUPERCIAS / checkSupercias o detalle/servicio RETENCION
+Todos (Ene–Dic)	10–28 (9no dígito)	ATS Mensual (ATS_MENSUAL)	checkAnexo = true (o servicio ATS), excepto si es SEMESTRAL sin anexoDetalle = MENSUAL
+Todos (Ene–Dic)	10–28 (9no dígito)	Declaración ICE Mensual (ICE_MENSUAL)	checkIce = true o servicio ICE
+Enero	10–28 (9no dígito)	Anexo RDEP (Relación de Dependencia) (ANEXO_RDEP)	Empleadores (checkIess / checkSalar / checkSut)
+Enero y Julio	10–28 (9no dígito)	Declaración IVA Semestral F104 (IVA_SEMESTRAL)	regimen = SEMESTRAL o ivaDetalle contiene SEMESTRAL
+Enero y Julio	10–28 (9no dígito)	ATS Semestral (ATS_SEMESTRAL)	checkAnexo = true en regimen = SEMESTRAL (salvo si dice MENSUAL)
+Febrero	10–28 (9no dígito)	Anexo de Gastos Personales (AGP) (ANEXO_GASTOS_PERSONALES)	Persona natural con GASTOS PERSONALES en detalle/servicio, o ANUAL + checkAnexo
+Marzo	10–28 (9no dígito)	Impuesto a la Renta Personas Naturales (RENTA_PN)	Persona natural (ANUAL o checkDecla o servicio RENTA), excluyendo RIMPE Popular/Emprendedor
+Marzo (si Costa) / Agosto (Sierra/Loja)	10 de Marzo / 10 de Agosto	Décimo Cuarto Sueldo (SUT) (DECIMO_CUARTO)	Empleadores (checkSut / checkSalar / checkIess); usa Agosto por defecto y Marzo si sutDetalle dice COSTA
+Abril	10 de Abril	Liquidación y Formulario de Utilidades (SUT) (UTILIDADES_SUT)	Empleadores (checkSut / checkSalar / checkIess)
+Abril	10–28 (9no dígito)	Impuesto a la Renta Sociedades / RIMPE Emprendedor (RENTA_SOCIEDADES)	COMPANIA_SUPERCIAS / checkSupercias o detalle/servicio RIMPE EMPRENDEDOR
+Abril	20 de Abril	Estados Financieros, Acta, Informe Gerente y Notas Supercias (SUPERCIAS_ANUAL)	COMPANIA_SUPERCIAS o checkSupercias = true
+Mayo	10–28 (9no dígito)	Impuesto a la Renta RIMPE Negocio Popular (RENTA_RIMPE_POPULAR)	Detalle/servicio con NEGOCIO POPULAR / RIMPE POPULAR
+Mayo	10–28 (9no dígito)	Anexo Partícipes / REBEFICS y Dividendos ADI (ANEXOS_SOCIETARIOS_MAYO)	COMPANIA_SUPERCIAS / checkSupercias o detalle REBEFICS/DIVIDENDOS/PARTICIPES
+Mayo	10–28 (9no dígito)	Declaración Patrimonial Anual (ANEXO_PATRIMONIAL)	Detalle/servicio con PATRIMONIAL
+Mayo	15 de Mayo	Patente Municipal Anual (PATENTE_MUNICIPAL)	checkPatente = true o servicio PATENTE
+Mayo y Octubre	15 de Mayo y 15 de Octubre	Proyección de Impuesto a la Renta (Sem. I y II) (PROYECCION_RENTA_S1 / S2)	checkDecla = true, ANUAL, COMPANIA_SUPERCIAS o servicio PROYECCION/RENTA
+Diciembre	15 de Diciembre	Décimo Tercer Sueldo y Cierre Anual (SUT) (DECIMO_TERCERO)	Empleadores (checkSut / checkSalar / checkIess)
+B. Crons automáticos de WhatsApp, Cobranza y Firmas (BillingCron)
+Frecuencia / Fecha	Hora	Proceso automático
+Días 1 al 5 de cada mes	09:00 AM	Envío de Estado de Cuenta PDF por WhatsApp (o email si PENDING_) a clientes con saldo > $0
+Todos los días	08:00 AM	Alerta preventiva por WhatsApp 30 días antes de firmaExpira (activa flujo guiado de venta)
+Todos los días	09:00 AM	Recordatorios de promesas de pago (PaymentPromise)
+Todos los días	09:05 AM	Recordatorios a Mayra de cargos recurrentes manuales (nextChargeDate)
+15 de Mayo y 15 de Octubre	09:10 AM	Campaña masiva por WhatsApp/Email de Proyección de Impuesto a la Renta
+Cada 15 minutos	Continuo	Auto-reactivación del Bot WhatsApp tras 60 min de inactividad humana
+3. ¿Están incluidos TODOS los servicios que ofrece Mayra?
+
+Sí. Al cruzar knowledgeStudioSkill.ts, las 5 conversaciones y ambos Excels, el portafolio completo de Mayra se divide así:
+
+
+  
+Los 22 procesos recurrentes de calendario (todos en la tabla de arriba): IVA mensual/semestral, Retenciones, ATS mensual/semestral, ICE, IESS mensual, Devolución IVA 3ra Edad, RDEP, Gastos Personales, Renta PN / Sociedades / RIMPE Emprendedor / RIMPE Negocio Popular, Supercias anual, Utilidades SUT, REBEFICS / Dividendos ADI, Patrimonial, Patente Municipal, Proyecciones de Renta (May/Oct), Décimo Cuarto (Mar/Ago), Décimo Tercero (Dic), más alertas de Firmas .p12 (30 días antes) y Cobranza mensual (días 1–5).
+
+  
+Servicios a demanda (sin fecha fija de calendario, cubiertos por Bot WhatsApp / Voz de Mayra / Bóveda / Supercias):
+  
+  
+
+  
+Facturación electrónica diaria y Guías de remisión (Bot → OPERATIVA_CHICAS).
+
+  
+Emisión / renovación de Firmas Electrónicas (.p12) (tarifario 1 mes $15 a 4 años $67, Bot + Bóveda).
+
+  
+Trámites puntuales IESS / SUT / Supercias: Actas de finiquito, avisos de entrada/salida IESS, certificados de no afiliación, creación de usuarios, nombramientos, escrituras, certificados RUC y entrega de históricos desde Bóveda.
+
+  
+Asesoría gerencial y regularización: Asesoría contable/tributaria, conciliaciones bancarias, levantamiento de clausuras, impugnaciones, liquidación de multas e intereses, y disolución/liquidación de compañías SAS inactivas (Bot → GERENCIAL_MAYRA o notas de voz de Mayra).
+
+  
+
+  
+
+  
+
+TIP
+
+
+  
+
+  Para que a cada cliente migrado del Excel le salten exactamente sus obligaciones nuevas, basta revisar en su ficha que tenga marcados sus checks reales (checkIess, checkSut, checkPatente, checkIce) y, en los casos especiales, escribir en su detalle o servicio palabras clave como RIMPE NEGOCIO POPULAR, RIMPE EMPRENDEDOR, GASTOS PERSONALES, PATRIMONIAL, COSTA (en sutDetalle) o MENSUAL (en anexoDetalle si es IVA semestral con ATS mensual).
+
+
+  
+Genereame el archivo porfavor, de todas estas automatizaciones, porfavor, listo? De todos los servicios automatizados, no?
+cotniunuemos, porfavor dame le archivo y explciame esto ultimoq ue hemos hecho porfavor, okey? Explciame todo lo ultimoq ue hciimos porfavor todo todo
+
+Aquí tienes el archivo generado con todas las automatizaciones, el calendario completo (enero–diciembre), la cobertura de servicios de Mayra y la explicación técnica:
+
+📄 11_AUTOMATIZACIONES_Y_CALENDARIO_COMPLETO.md
+
+Explicación completa de todo lo último que hicimos
+
+  
+
+  
+
+Centralizamos todo el calendario tributario, laboral y societario en un solo lugar (sriUtils.ts):
+
+
+  
+
+  
+Antes, la lógica estaba duplicada en varios archivos y solo entendía 3 casos (MENSUAL, SEMESTRAL en ene/jul y ANUAL en marzo).
+
+  
+Ahora getObligationsForMonth() evalúa 22 obligaciones recurrentes usando la ficha existente del cliente (regimen, checks checkIva/checkAnexo/checkIce/checkIess/checkSut/checkSalar/checkSupercias/checkPatente, detalles *Detalle y servicesBreakdown), sin tener que tocar la estructura de la base de datos MySQL en producción.
+
+  
+Resuelve los casos especiales de Mayra: clientes mixtos (IVA semestral + ATS mensual), RDEP en enero, Gastos Personales en febrero, Renta PN en marzo, Renta Sociedades/Emprendedores + Supercias + Utilidades en abril, RIMPE Negocio Popular + REBEFICS/Dividendos + Patrimonial + Patente en mayo, 14to en agosto (Sierra/Loja) o marzo (Costa), Proyecciones en mayo/octubre, 13ro en diciembre, IESS día 15 y Dev. IVA 3ra edad día 5.
+
+  
+
+  
+
+  
+
+  
+
+Actualizamos el generador diario de tareas (SriTaskCronService.ts):
+
+
+  
+
+  
+Cada día a las 08:00 AM genera las tareas de cada obligación que vence hoy, las reparte entre las asistentes activas, crea la tarea de supervisión para Mayra y envía el resumen matutino por WhatsApp.
+
+  
+Idempotencia por obligación: marca cada tarea con [OBL:<CODIGO>:<YYYY-MM>] y revisa documentos por su DocCategory exacta (así, si ya subieron el IVA, no bloquea que se cree la tarea de ATS o IESS del mismo mes).
+
+  
+Sin doble cobro: evita asignar autoBillAmount repetido si un cliente tiene varias tareas el mismo mes.
+
+  
+
+  
+
+  
+
+  
+
+Corregimos un bug crítico que frenaba los envíos automáticos por WhatsApp (outboundQueueService.ts):
+
+
+  
+
+  
+enqueue() y enqueueBatch() estaban guardando los trabajos con status: 'PENDIENTE', mientras el worker buscaba status: 'PENDING'.
+
+  
+Ya quedó corregido a 'PENDING', por lo que ahora sí salen en automático la cobranza mensual (días 1–5), los recordatorios de promesas de pago, las alertas de firma .p12 (30 días antes) y las proyecciones de renta.
+
+  
+
+  
+
+  
+
+  
+
+Automatizamos las campañas semestrales de Proyección de Renta (BillingCron.ts y supercias.ts):
+
+
+  
+
+  
+Quedaron programadas para el 15 de mayo y 15 de octubre a las 09:10 AM usando la cola anti-baneo (y correo electrónico si el cliente aún tiene teléfono PENDING_).
+
+  
+El endpoint manual POST /api/supercias/send-renta-projections también pasó a usar esa misma cola segura.
+
+  
+
+  
+
+  
+
+  
+
+Unificamos los semáforos y agregamos consulta de calendario (clients.ts, whatsapp.ts y tasks.ts):
+
+
+  
+
+  
+Los dos endpoints /tax-alerts ahora usan getObligationsForMonth() en lugar de reglas distintas duplicadas.
+
+  
+En POST /api/tasks se corrigió el orden de subida de adjuntos cuando se asigna a ALL_ASSISTANTS (evitando el ReferenceError).
+
+  
+Se agregó GET /api/tasks/sri-calendar?year=2026&month=12 para previsualizar el catálogo y las obligaciones de cualquier mes.
+
+  
+
+  
+
+  
+
+  
+
+Verificación ejecutada:
+
+
+  
+
+  
+npm run build (tsc) en backend/ compiló con código de salida 0.
+
+  
+npx tsx src/scripts/test_full_calendar_rules.ts (test_full_calendar_rules.ts) validó las 22/22 reglas de enero a diciembre.
+
+  
+
+  
+
+  
+
+  
+
+NOTE
+
+
+  
+
+  Recuerda que los cambios están en tu repo local: para verlos corriendo en el servidor de producción (crmmayra...), habrá que subirlos a GitHub (git push) y ejecutar deploy_mayra.ps1 cuando tú decidas.

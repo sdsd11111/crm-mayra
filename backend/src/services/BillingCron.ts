@@ -445,13 +445,100 @@ export class BillingCron {
       }
     });
 
-    console.log('⏰ BillingCron iniciado con 5 jobs programados:');
+    // 7. Campaña Semestral de Proyección de Impuesto a la Renta (15 de Mayo y 15 de Octubre a las 09:10 AM)
+    cron.schedule('10 9 15 5 *', async () => {
+      try {
+        await this.executeRentaProjectionsCampaign('I');
+      } catch (err) {
+        console.error('❌ Error ejecutando ProyeccionRenta Mayo:', err);
+      }
+    });
+
+    cron.schedule('10 9 15 10 *', async () => {
+      try {
+        await this.executeRentaProjectionsCampaign('II');
+      } catch (err) {
+        console.error('❌ Error ejecutando ProyeccionRenta Octubre:', err);
+      }
+    });
+
+    console.log('⏰ BillingCron iniciado con 8 jobs programados:');
     console.log('   📋 Facturación automática: Por tarea completada (9no dígito / +1)');
     console.log('   📲 Cobranza WhatsApp: Días 1-5 de mes a las 09:00 AM');
     console.log('   📅 Recordatorio promesas: Diario a las 09:00 AM');
     console.log('   🔁 Recordatorio cargos recurrentes: Diario a las 09:05 AM');
     console.log('   🔑 Alerta firmas .p12: Diario a las 08:00 AM');
-    console.log('   ⚡ Tareas SRI (Días Pares / Anticipación): Diario a las 08:00 AM');
+    console.log('   ⚡ Tareas Calendario Completo (SRI/IESS/SUT/Supercias/Patentes): Diario a las 08:00 AM');
+    console.log('   📊 Proyecciones de Renta: 15 de Mayo y 15 de Octubre a las 09:10 AM');
+  }
+
+  /**
+   * Encola (vía OutboundQueueService anti-baneo o Email fallback) el aviso preventivo
+   * semestral de Proyección de Impuesto a la Renta en Mayo (Sem I) y Octubre (Sem II).
+   */
+  public static async executeRentaProjectionsCampaign(
+    periodSemester: 'I' | 'II' = 'II',
+    year: number = new Date().getFullYear()
+  ): Promise<{ enqueued: number; emailed: number; errors: number }> {
+    console.log(`📊 [BillingCron] Iniciando campaña Proyección de Renta (${year} - Semestre ${periodSemester})...`);
+
+    const clients = await prisma.clientOwner.findMany({
+      where: { whatsappPhone: { not: '' } },
+      include: {
+        taxpayers: {
+          where: {
+            regimen: { notIn: ['INACTIVO_CERRADO', 'DEVOLUCION_IVA_3RA_EDAD'] },
+          },
+        },
+      },
+    });
+
+    let enqueued = 0;
+    let emailed = 0;
+    let errors = 0;
+
+    for (const c of clients) {
+      if (!c.taxpayers || c.taxpayers.length === 0) continue;
+
+      const empresas = c.taxpayers.map((t) => t.razonSocial).join(', ') || c.fullName;
+      const text =
+        `Estimado(a) *${c.fullName}* (${empresas}):\n\n` +
+        `📊 Le saludamos del *Estudio Contable Mayra Castillo*. Le recordamos que estamos en temporada de *Proyección de Impuesto a la Renta (${year} - Semestre ${periodSemester})*.\n\n` +
+        `Es fundamental que revise con anticipación sus facturas de gastos y compras para proyectar oportunamente sus impuestos y evitar sorpresas al cierre de año.\n\n` +
+        `Por favor confírmenos si ya tiene listas sus facturas o si requiere que le preparemos su proyección preliminar. ¡Que tenga un excelente día! 🙏`;
+
+      try {
+        if (c.whatsappPhone.startsWith('PENDING_')) {
+          const fallbackEmail = c.email || c.taxpayers[0]?.email;
+          if (fallbackEmail) {
+            await EmailService.sendEmail({
+              to: fallbackEmail,
+              subject: `Proyección de Impuesto a la Renta (${year} - Semestre ${periodSemester}) | Estudio Contable Mayra Castillo`,
+              html: EmailService.getDocumentDeliveryHtml({
+                clientName: c.fullName,
+                documentTitle: `Recordatorio de Proyección de Impuesto a la Renta (${year} - Semestre ${periodSemester})`,
+                notes: 'Por favor revise sus facturas de compras y gastos para preparar su proyección tributaria a tiempo.',
+              }),
+            });
+            emailed++;
+          }
+          continue;
+        }
+
+        await OutboundQueueService.enqueue({
+          whatsappPhone: c.whatsappPhone,
+          jobType: 'PROYECCION_RENTA',
+          textContent: text,
+        });
+        enqueued++;
+      } catch (err) {
+        errors++;
+        console.error(`   ❌ Error encolando proyección de renta para ${c.fullName}:`, err);
+      }
+    }
+
+    console.log(`📊 [ProyeccionRenta] Finalizado: ${enqueued} encolados, ${emailed} por correo, ${errors} errores.`);
+    return { enqueued, emailed, errors };
   }
 
   /**

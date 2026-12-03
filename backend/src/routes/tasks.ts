@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { SriTaskCronService } from '../services/SriTaskCronService';
+import { chargeCompletedTask } from '../services/ServiceBillingService';
 import { io } from '../index';
 
 const router = Router();
@@ -88,6 +89,33 @@ router.post('/generate-sri', async (req: Request, res: Response): Promise<void> 
 });
 
 /**
+ * GET /api/tasks/sri-calendar
+ * Devuelve el catálogo oficial de obligaciones automatizadas y opcionalmente la
+ * vista previa exacta de qué tareas saldrán en un mes/año específico (?year=2026&month=4).
+ */
+router.get('/sri-calendar', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const nowEc = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Guayaquil' }));
+    const year = req.query.year ? parseInt(String(req.query.year), 10) : nowEc.getFullYear();
+    const month = req.query.month ? parseInt(String(req.query.month), 10) : nowEc.getMonth() + 1;
+
+    if (isNaN(year) || isNaN(month) || month < 1 || month > 12) {
+      res.status(400).json({ success: false, message: 'Parámetros year/month inválidos.' });
+      return;
+    }
+
+    const preview = await SriTaskCronService.getMonthlyCalendarPreview(year, month);
+    res.json({
+      success: true,
+      ...preview,
+    });
+  } catch (error: any) {
+    console.error('Error en /api/tasks/sri-calendar:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error al consultar calendario automatizado.' });
+  }
+});
+
+/**
  * POST /api/tasks
  * Crea una nueva tarea (para Mayra o para asistentes), con soporte de subida de archivo opcional
  */
@@ -112,6 +140,25 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
     ]
       .filter(Boolean)
       .join('\n') || null;
+
+    let fileUrl: string | null = null;
+    let fileName: string | null = null;
+    let fileType: string | null = null;
+
+    if (req.file) {
+      fileName = req.file.originalname;
+      fileType = req.file.mimetype;
+      // Subir archivo a Bunny Storage bajo carpeta tareas/
+      const uploadRes = await BunnyStorageService.uploadFile({
+        ruc: 'TAREAS',
+        year: new Date().getFullYear(),
+        category: 'ADJUNTOS',
+        fileName: `${Date.now()}_${req.file.originalname}`,
+        fileBuffer: req.file.buffer,
+        contentType: req.file.mimetype,
+      });
+      fileUrl = uploadRes.bunnyUrl;
+    }
 
     if (assignedToId === 'ALL_ASSISTANTS') {
       const activeAssistants = await prisma.user.findMany({
@@ -148,25 +195,6 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
     }
 
     const assignedId = assignedToId ? parseInt(assignedToId, 10) : req.user!.id;
-
-    let fileUrl: string | null = null;
-    let fileName: string | null = null;
-    let fileType: string | null = null;
-
-    if (req.file) {
-      fileName = req.file.originalname;
-      fileType = req.file.mimetype;
-      // Subir archivo a Bunny Storage bajo carpeta tareas/
-      const uploadRes = await BunnyStorageService.uploadFile({
-        ruc: 'TAREAS',
-        year: new Date().getFullYear(),
-        category: 'ADJUNTOS',
-        fileName: `${Date.now()}_${req.file.originalname}`,
-        fileBuffer: req.file.buffer,
-        contentType: req.file.mimetype,
-      });
-      fileUrl = uploadRes.bunnyUrl;
-    }
 
     const task = await prisma.task.create({
       data: {
@@ -259,37 +287,10 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
         },
       });
 
-      // Si se marcó COMPLETADA y la tarea está vinculada a un servicio con tarifa, cargar automáticamente a la cartera
-      if (
-        status === 'COMPLETADA' &&
-        updatedTask.taxpayerId &&
-        updatedTask.taxpayer &&
-        updatedTask.serviceAmount &&
-        Number(updatedTask.serviceAmount) > 0
-      ) {
-        const periodKey = `TASK-${updatedTask.id}`;
-        const existingCharge = await tx.ledgerEntry.findFirst({
-          where: {
-            taxpayerId: updatedTask.taxpayerId,
-            periodText: periodKey,
-            entryType: 'CARGO_AUTOMATICO',
-          },
-        });
-
-        if (!existingCharge) {
-          await tx.ledgerEntry.create({
-            data: {
-              clientOwnerId: updatedTask.taxpayer.clientOwnerId,
-              taxpayerId: updatedTask.taxpayerId,
-              entryType: 'CARGO_AUTOMATICO',
-              concept: updatedTask.serviceConcept || updatedTask.title,
-              periodText: periodKey,
-              amount: updatedTask.serviceAmount,
-              bankAccount: 'NO_APLICA',
-              createdById: req.user?.id ?? null,
-            },
-          });
-        }
+      // Si se marcó COMPLETADA, cargar automáticamente a la cartera usando la
+      // función única de cobro (idempotente por obligación y período).
+      if (status === 'COMPLETADA') {
+        await chargeCompletedTask(tx, updatedTask, req.user?.id ?? null);
       }
 
       return updatedTask;

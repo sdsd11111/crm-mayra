@@ -38,6 +38,13 @@ export interface TaxpayerItem {
   checkIess: boolean;
   checkSupercias: boolean;
   checkPatente: boolean;
+  checkRetenciones?: boolean;
+  checkGastosPersonales?: boolean;
+  checkAnexoSocietario?: boolean;
+  checkPatrimonial?: boolean;
+  tipoRenta?: string | null;
+  anexoFrecuencia?: string | null;
+  region?: string | null;
   declaDetalle?: string | null;
   iceDetalle?: string | null;
   anexoDetalle?: string | null;
@@ -47,7 +54,12 @@ export interface TaxpayerItem {
   iessDetalle?: string | null;
   superciasDetalle?: string | null;
   patenteDetalle?: string | null;
+  retencionesDetalle?: string | null;
+  gastosPersonalesDetalle?: string | null;
+  anexosSocietariosDetalle?: string | null;
+  patrimonialDetalle?: string | null;
   servicesBreakdown?: string | null;
+  servicePrices?: string | null;
   // Solo presentes para ADMIN_MAYRA / COBRADOR:
   autoBillFreq?: BillingFrequency;
   autoBillAmount?: number;

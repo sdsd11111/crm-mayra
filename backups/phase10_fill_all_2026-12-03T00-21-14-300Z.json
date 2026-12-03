@@ -1,0 +1,1652 @@
+{
+  "fecha": "2026-12-03T00:21:14.300Z",
+  "modo": "DRY_RUN",
+  "excelCounts": {
+    "DECLA": 167,
+    "ICE": 76,
+    "ANEXO": 66,
+    "IVA": 71,
+    "FIRMA": 34,
+    "SALAR": 7,
+    "SUT": 7,
+    "IESS": 47,
+    "SUPERCIAS": 26
+  },
+  "proposedCounts": {
+    "checkDecla": 0,
+    "checkIce": 73,
+    "checkAnexo": 0,
+    "checkIva": 0,
+    "checkSalar": 0,
+    "checkSut": 0,
+    "checkIess": 0,
+    "checkSupercias": 0
+  },
+  "patente": [],
+  "unmatched": [
+    "Oswaldo kenton Hurtado Mendez (1708860513001)"
+  ],
+  "updates": [
+    {
+      "id": 19,
+      "razonSocial": "SOCIEDAD DE HECHO PRODUCTORES AGROPECUARIOS",
+      "changes": {
+        "declaDetalle": "9C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 20,
+      "razonSocial": "ELABORAR ATS SR ALEMAN",
+      "changes": {
+        "declaDetalle": "9C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 21,
+      "razonSocial": "PADFIT SAS",
+      "changes": {
+        "declaDetalle": "9C/MES",
+        "checkIce": true,
+        "iceDetalle": "57.5"
+      },
+      "evidence": [
+        "ICE: 57.5"
+      ]
+    },
+    {
+      "id": 22,
+      "razonSocial": "PASCAL-TECH S.A.S.",
+      "changes": {
+        "declaDetalle": "9C/MES",
+        "checkIce": true,
+        "iceDetalle": "60"
+      },
+      "evidence": [
+        "ICE: 60"
+      ]
+    },
+    {
+      "id": 23,
+      "razonSocial": "CONSTRUCTORA PSEMAT",
+      "changes": {
+        "declaDetalle": "9C/MES",
+        "checkIce": true,
+        "iceDetalle": "60"
+      },
+      "evidence": [
+        "ICE: 60"
+      ]
+    },
+    {
+      "id": 24,
+      "razonSocial": "PINCAY CARRION FRANCISCO JACINTO",
+      "changes": {
+        "declaDetalle": "10C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 25,
+      "razonSocial": "PEÑA ANDRADE JOHANA",
+      "changes": {
+        "declaDetalle": "10C/MES",
+        "checkIce": true,
+        "iceDetalle": "25"
+      },
+      "evidence": [
+        "ICE: 25"
+      ]
+    },
+    {
+      "id": 26,
+      "razonSocial": "GORDILLO PASACA KARLA ELIZABETH",
+      "changes": {
+        "declaDetalle": "10C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 27,
+      "razonSocial": "BENITEZ UCHUARI ROSA ALICIA",
+      "changes": {
+        "declaDetalle": "10C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 28,
+      "razonSocial": "MACAS SUQILANGA ANGEL MEDARDO",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 29,
+      "razonSocial": "SANCHEZ GUAMAN JOFFRE LEONARDO",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 30,
+      "razonSocial": "LOZANO MUÑOZ WALTER OSWALDO",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "25"
+      },
+      "evidence": [
+        "ICE: 25"
+      ]
+    },
+    {
+      "id": 31,
+      "razonSocial": "RIOFRIO JARAMILLO BAIRON MARCELO",
+      "changes": {
+        "declaDetalle": "12C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 32,
+      "razonSocial": "LEON CABRERA JOSE MARIA",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "80"
+      },
+      "evidence": [
+        "ICE: 80"
+      ]
+    },
+    {
+      "id": 33,
+      "razonSocial": "PEÑA YAGUACHE LUIS ALFONSO",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "5"
+      },
+      "evidence": [
+        "ICE: 5"
+      ]
+    },
+    {
+      "id": 34,
+      "razonSocial": "GONZALES AREVALO CAMILO FABIAN",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 35,
+      "razonSocial": "SARANGO FLORES STALIN WLADIMIR",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 36,
+      "razonSocial": "COMPAÑÍA DE TRANSPORTES PRORITY OPERADOR LOGISTICO",
+      "changes": {
+        "declaDetalle": "12C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 37,
+      "razonSocial": "CONSTRUCTORA SURBASA",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "15"
+      },
+      "evidence": [
+        "ICE: 15"
+      ]
+    },
+    {
+      "id": 38,
+      "razonSocial": "ALVARADO CHAMBA JORDY ANDRES",
+      "changes": {
+        "declaDetalle": "12C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 39,
+      "razonSocial": "ROJAS MERCHAN PEDRO DANIEL",
+      "changes": {
+        "declaDetalle": "12C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 40,
+      "razonSocial": "AGRICULTURAL & LIVESTOK RISK ANALYSIS COMPANY EC BY WNETCOOP ALRACEC S.A.S.",
+      "changes": {
+        "declaDetalle": "13C/MES",
+        "checkIce": true,
+        "iceDetalle": "150"
+      },
+      "evidence": [
+        "ICE: 150"
+      ]
+    },
+    {
+      "id": 41,
+      "razonSocial": "OFERTAS EN CAMINO OFERCAMIN CIA. LTDA",
+      "changes": {
+        "declaDetalle": "13C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 42,
+      "razonSocial": "OGOÑO SINCHE MARCEL ADRIAN",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 43,
+      "razonSocial": "JARAMILLO GARCIA MARIA BEATRIZ",
+      "changes": {
+        "declaDetalle": "14C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 44,
+      "razonSocial": "RIOFRIO JARAMILLO MARIA CRISTINA",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 45,
+      "razonSocial": "ROJAS FERNANDEZ RICARDO JAVIER",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "20"
+      },
+      "evidence": [
+        "ICE: 20"
+      ]
+    },
+    {
+      "id": 46,
+      "razonSocial": "ROBLES AREVALO PAULO ROBERTO",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 47,
+      "razonSocial": "CAMPOVERDE RAMIREZ FREDI ENRIQUE",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 48,
+      "razonSocial": "SINCHE CARAGUAY DELIA",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 49,
+      "razonSocial": "OGOÑO SINCHE CLAUDIO SANTIAGO",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 50,
+      "razonSocial": "REYES JARAMILLO CESAR AUGUSTO",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "15"
+      },
+      "evidence": [
+        "ICE: 15"
+      ]
+    },
+    {
+      "id": 51,
+      "razonSocial": "MORENO ARIAS JOSE ADRIAN",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 52,
+      "razonSocial": "PAZ Y MIÑO MORA EMILIA INES",
+      "changes": {
+        "declaDetalle": "14C/MES",
+        "checkIce": true,
+        "iceDetalle": "25"
+      },
+      "evidence": [
+        "ICE: 25"
+      ]
+    },
+    {
+      "id": 53,
+      "razonSocial": "ABAD CALVA GABRIELA NATALI",
+      "changes": {
+        "declaDetalle": "15C/MES",
+        "iceDetalle": "40"
+      },
+      "evidence": []
+    },
+    {
+      "id": 54,
+      "razonSocial": "PALACIOS ENRIQUE ZOILA",
+      "changes": {
+        "declaDetalle": "15C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 55,
+      "razonSocial": "MENDEZ LOPEZ JOMAYRA LEONELA",
+      "changes": {
+        "declaDetalle": "15C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 56,
+      "razonSocial": "DHARMA COSMETIC LABDHARMA S.A.S",
+      "changes": {
+        "declaDetalle": "15C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 57,
+      "razonSocial": "DEL VALLE SEG",
+      "changes": {
+        "declaDetalle": "15C/MES",
+        "checkIce": true,
+        "iceDetalle": "50"
+      },
+      "evidence": [
+        "ICE: 50"
+      ]
+    },
+    {
+      "id": 58,
+      "razonSocial": "OBANDO SARMIENTO MARIA VERONICA",
+      "changes": {
+        "declaDetalle": "15 C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 59,
+      "razonSocial": "ASOCIACION DE OBREROS MALACATOS",
+      "changes": {
+        "declaDetalle": "15C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 60,
+      "razonSocial": "CLUB ZARUMA TEAEKWONDO",
+      "changes": {
+        "declaDetalle": "15C/MES",
+        "checkIce": true,
+        "iceDetalle": "50"
+      },
+      "evidence": [
+        "ICE: 50"
+      ]
+    },
+    {
+      "id": 61,
+      "razonSocial": "GLOBAL-ENGINEERING SOLUTION AMBIENTALES",
+      "changes": {
+        "declaDetalle": "17C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 62,
+      "razonSocial": "CONSTRUCCION-DISEÑO E INGENIERIA AMAZONAS",
+      "changes": {
+        "declaDetalle": "17C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 63,
+      "razonSocial": "NAT - LAB ANALITICA AMBIENTAL S.A.S.",
+      "changes": {
+        "declaDetalle": "17C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 64,
+      "razonSocial": "ALRAC ECUADOR BY WNETCOOP CIA.LTDA.",
+      "changes": {
+        "declaDetalle": "17C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 65,
+      "razonSocial": "JIMENEZ JIMENEZ PABLO ENRIQUE",
+      "changes": {
+        "declaDetalle": "18 C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 66,
+      "razonSocial": "AMALUZA S.A.S",
+      "changes": {
+        "declaDetalle": "18C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 67,
+      "razonSocial": "CAJILEMA MENDOZA ISABEL MARIBEL",
+      "changes": {
+        "declaDetalle": "18 C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 68,
+      "razonSocial": "UCHUARI CHAPA OLGA BEATRIZ",
+      "changes": {
+        "declaDetalle": "18C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 69,
+      "razonSocial": "CHALAN VEINTIMILLA LILIANA STEFANIA",
+      "changes": {
+        "declaDetalle": "18 C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 70,
+      "razonSocial": "QUICHIMBO ANGAMARCA EDWIN FERNANDO",
+      "changes": {
+        "declaDetalle": "18 C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 71,
+      "razonSocial": "TULP FARMA LABORATORIOS S.A.S",
+      "changes": {
+        "declaDetalle": "18 C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 72,
+      "razonSocial": "GEREMCOMASIS SAS",
+      "changes": {
+        "declaDetalle": "19C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 73,
+      "razonSocial": "YULEISISFARM S.A.S",
+      "changes": {
+        "declaDetalle": "19C/MES",
+        "checkIce": true,
+        "iceDetalle": "50"
+      },
+      "evidence": [
+        "ICE: 50"
+      ]
+    },
+    {
+      "id": 74,
+      "razonSocial": "ELO CONSTRUCTORA ELECTRO ORIENTE S.A",
+      "changes": {
+        "declaDetalle": "19C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 75,
+      "razonSocial": "JUNTA DE AGUA LA ARGENTINA Y RAMOS HURCO",
+      "changes": {
+        "declaDetalle": "19C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 76,
+      "razonSocial": "ANDEANBOTANICS S.A.S",
+      "changes": {
+        "declaDetalle": "19C/MES",
+        "checkIce": true,
+        "iceDetalle": "50"
+      },
+      "evidence": [
+        "ICE: 50"
+      ]
+    },
+    {
+      "id": 77,
+      "razonSocial": "CARRION ANDRADE SAUL PATRICIO",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 78,
+      "razonSocial": "VELASCO MOGOLLON ROCIO DEL PILAR",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "5"
+      },
+      "evidence": [
+        "ICE: 5"
+      ]
+    },
+    {
+      "id": 79,
+      "razonSocial": "ESCUDERO VILLAVICENCIO CARLOS ALBERTO",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 80,
+      "razonSocial": "CASTILLO QUIZHPE MAYRA AMALIA",
+      "changes": {
+        "declaDetalle": "20C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 81,
+      "razonSocial": "MENDOZA CABRERA FABIOLA DEL CARMEN",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "60"
+      },
+      "evidence": [
+        "ICE: 60"
+      ]
+    },
+    {
+      "id": 82,
+      "razonSocial": "SEGUNDO AURELIO LOZANO CAJAMARCA",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 83,
+      "razonSocial": "CONZA CONZA DEMISS EMANUEL",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 84,
+      "razonSocial": "GRUPO EMPRESARIAL REYES SAS BIC",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "20"
+      },
+      "evidence": [
+        "ICE: 20"
+      ]
+    },
+    {
+      "id": 85,
+      "razonSocial": "CONZA CONZA JACKSON",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 86,
+      "razonSocial": "CORREA VIVANCO CESAR DANIEL",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "20"
+      },
+      "evidence": [
+        "ICE: 20"
+      ]
+    },
+    {
+      "id": 87,
+      "razonSocial": "MALDONADO MACAS EVELIN MORELIA",
+      "changes": {
+        "declaDetalle": "20C/MES",
+        "checkIce": true,
+        "iceDetalle": "20"
+      },
+      "evidence": [
+        "ICE: 20"
+      ]
+    },
+    {
+      "id": 88,
+      "razonSocial": "COMPAÑÍA DE TRANSPORTES RIO CHAMBA",
+      "changes": {
+        "declaDetalle": "21C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 89,
+      "razonSocial": "CLOPMEDIA SAS",
+      "changes": {
+        "declaDetalle": "22C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 90,
+      "razonSocial": "CARRION ALVAREZ MARCO VINICIO",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 91,
+      "razonSocial": "MORENO CABRERA CHRISTIAN ISRAEL",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "15"
+      },
+      "evidence": [
+        "ICE: 15"
+      ]
+    },
+    {
+      "id": 92,
+      "razonSocial": "CHAMBA BUSTAN PABLO ADRIAN",
+      "changes": {
+        "declaDetalle": "22C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 93,
+      "razonSocial": "ROJAS FERNANDEZ VANESSA LIZBETH",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 94,
+      "razonSocial": "GIA  SARAGURO DEIFILIA DEL PILAR",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 95,
+      "razonSocial": "CARPIO GRANDA JULIO CESAR",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 96,
+      "razonSocial": "ROA CHEJIN MARIA SUSANA",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 97,
+      "razonSocial": "BALLADARES GOMEZ LUIS ALFREDO",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 98,
+      "razonSocial": "PAMI BIOTIENDA S.A.S.",
+      "changes": {
+        "declaDetalle": "22C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 99,
+      "razonSocial": "SANCHEZ VARGAS ROBERTO STALIN",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "5"
+      },
+      "evidence": [
+        "ICE: 5"
+      ]
+    },
+    {
+      "id": 100,
+      "razonSocial": "PAZ Y MIÑO ESTHELA DEL CARMEN",
+      "changes": {
+        "declaDetalle": "22C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 101,
+      "razonSocial": "VELEZ PALACIOS DANIEL IVAN",
+      "changes": {
+        "declaDetalle": "24C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 102,
+      "razonSocial": "CORPORACION PARA EL BUEN GOBIERNO",
+      "changes": {
+        "declaDetalle": "24C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 103,
+      "razonSocial": "MOJIFRUIT S.A.S.",
+      "changes": {
+        "declaDetalle": "24C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 104,
+      "razonSocial": "ALIMENTOS DEL SUR GRANYUR AARLINE CIA. LTDA",
+      "changes": {
+        "declaDetalle": "25C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 105,
+      "razonSocial": "ROGEL OJEDA ANA MARIA",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "5"
+      },
+      "evidence": [
+        "ICE: 5"
+      ]
+    },
+    {
+      "id": 106,
+      "razonSocial": "CORDERO PALACIOS MARIA CARIDAD",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 107,
+      "razonSocial": "CABEZAS HARO GEOVANNY DAVID",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 108,
+      "razonSocial": "SUENSUN LALANGUI SILVITA",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 109,
+      "razonSocial": "GANAZHAPA PIZARRO NELLY LACKELINE",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 110,
+      "razonSocial": "CARRION VEGA LUPE BEATRIZ",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "15"
+      },
+      "evidence": [
+        "ICE: 15"
+      ]
+    },
+    {
+      "id": 111,
+      "razonSocial": "ARMIJOS VELAZCO ANDRES",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "15"
+      },
+      "evidence": [
+        "ICE: 15"
+      ]
+    },
+    {
+      "id": 112,
+      "razonSocial": "MACAS PAOLA",
+      "changes": {
+        "declaDetalle": "26C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 113,
+      "razonSocial": "CABRERA MACAS MARIO",
+      "changes": {
+        "declaDetalle": "26C/MES",
+        "checkIce": true,
+        "iceDetalle": "30"
+      },
+      "evidence": [
+        "ICE: 30"
+      ]
+    },
+    {
+      "id": 114,
+      "razonSocial": "SODA CM S.A.S.",
+      "changes": {
+        "declaDetalle": "27C/MES",
+        "checkIce": true,
+        "iceDetalle": "50"
+      },
+      "evidence": [
+        "ICE: 50"
+      ]
+    },
+    {
+      "id": 115,
+      "razonSocial": "LYNXSEG",
+      "changes": {
+        "declaDetalle": "27C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 116,
+      "razonSocial": "HYDROSEMAT S.A",
+      "changes": {
+        "declaDetalle": "27C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 117,
+      "razonSocial": "CORDOVA TAPIA REBECA ALEJANDRA",
+      "changes": {
+        "declaDetalle": "28C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 118,
+      "razonSocial": "MEDINA SUESCUN EDISON FABRICIO",
+      "changes": {
+        "declaDetalle": "28C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 119,
+      "razonSocial": "MARTINEZ LALANGUI HECTOR DAVID",
+      "changes": {
+        "declaDetalle": "28C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 120,
+      "razonSocial": "ARELLANO MEJIA FERNANDO RODRIGO",
+      "changes": {
+        "declaDetalle": "28C/MES",
+        "checkIce": true,
+        "iceDetalle": "15"
+      },
+      "evidence": [
+        "ICE: 15"
+      ]
+    },
+    {
+      "id": 121,
+      "razonSocial": "OGOÑO VEGA STEFANY ALESSANDRA",
+      "changes": {
+        "declaDetalle": "28C/MES",
+        "checkIce": true,
+        "iceDetalle": "10"
+      },
+      "evidence": [
+        "ICE: 10"
+      ]
+    },
+    {
+      "id": 122,
+      "razonSocial": "NARVAEZ LOPEZ KEYTY NICOL",
+      "changes": {
+        "declaDetalle": "28C/MES",
+        "checkIce": true,
+        "iceDetalle": "40"
+      },
+      "evidence": [
+        "ICE: 40"
+      ]
+    },
+    {
+      "id": 123,
+      "razonSocial": "BRAVO ALMEIDA DAVID ALEJANDRO",
+      "changes": {
+        "declaDetalle": "28C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 124,
+      "razonSocial": "QUIZHPE QUIZHPE KARINA DEL CISNE",
+      "changes": {
+        "declaDetalle": "10 JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 125,
+      "razonSocial": "ABAD CASTILLO ARELIS DEL CISNE",
+      "changes": {
+        "declaDetalle": "10JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 126,
+      "razonSocial": "SANCHEZ CAMPOS BRAYAN ADRIAN",
+      "changes": {
+        "declaDetalle": "10JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 127,
+      "razonSocial": "GONZAGA POMA JORGE ANTONIO",
+      "changes": {
+        "declaDetalle": "11/JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 128,
+      "razonSocial": "ENCALADA OROZCO MANUEL DE JESUS",
+      "changes": {
+        "declaDetalle": "11 JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 129,
+      "razonSocial": "LOJAN SONGOR RONALD PAUL",
+      "changes": {
+        "declaDetalle": "12 JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 130,
+      "razonSocial": "CASTILLO JARAMILLO MARIA DANIELA",
+      "changes": {
+        "declaDetalle": "13 JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 131,
+      "razonSocial": "GONZALEZ GRANDA ENITH GRACIELA",
+      "changes": {
+        "declaDetalle": "13JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 132,
+      "razonSocial": "SANCHEZ NEIRA VICTOR",
+      "changes": {
+        "declaDetalle": "13JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 133,
+      "razonSocial": "ROBLES AREVALO MANUEL ALEJANDRO",
+      "changes": {
+        "declaDetalle": "13JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 134,
+      "razonSocial": "REYES VELEZ ELISA YOLANDA MAGDALENA",
+      "changes": {
+        "declaDetalle": "13JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 135,
+      "razonSocial": "CUENCA MAZA KATTY JOHANNA",
+      "changes": {
+        "declaDetalle": "15JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 136,
+      "razonSocial": "VASQUEZ VELASCO MARIA CRISTINA",
+      "changes": {
+        "declaDetalle": "15 JL/EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 137,
+      "razonSocial": "BRAVO ENCALADA CHRISTIAN RAFAEL",
+      "changes": {
+        "declaDetalle": "15 JL/EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 138,
+      "razonSocial": "SANCHEZ CAMPOS ANDY ALEXANDER",
+      "changes": {
+        "declaDetalle": "15 JL/EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 139,
+      "razonSocial": "SANCHEZ ULLOA YAHAIRA DALILA",
+      "changes": {
+        "declaDetalle": "19 JL-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 140,
+      "razonSocial": "CARRION SARMIENTO MARCO VINICIO",
+      "changes": {
+        "declaDetalle": "19 JL-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 141,
+      "razonSocial": "GONZALEZ SARANGO ESTHELA MARGARITA",
+      "changes": {
+        "declaDetalle": "19 JL-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 142,
+      "razonSocial": "BRAVO ENCALADA AURA JANETH",
+      "changes": {
+        "declaDetalle": "19 JL-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 143,
+      "razonSocial": "ROJAS AGUIRRE ROBERTO CARLOS",
+      "changes": {
+        "declaDetalle": "20 JL-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 144,
+      "razonSocial": "VASQUEZ CARRION ANA MARIA",
+      "changes": {
+        "declaDetalle": "21JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 145,
+      "razonSocial": "FUNDACION EL QUINCHE LAB",
+      "changes": {
+        "declaDetalle": "22JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 146,
+      "razonSocial": "SEBASTIAN RIOFRIO LOJAN (DR)",
+      "changes": {
+        "declaDetalle": "23JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 147,
+      "razonSocial": "TOLEDO PARRA LUIS SAUL",
+      "changes": {
+        "declaDetalle": "23JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 148,
+      "razonSocial": "PALACIOS MALDONADO LUCIA ISABEL",
+      "changes": {
+        "declaDetalle": "23JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 149,
+      "razonSocial": "ARMIJOS VELASCO NATALIA GABRIELA",
+      "changes": {
+        "declaDetalle": "25JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 150,
+      "razonSocial": "MASACHE ROMERO DEBORA RUBY",
+      "changes": {
+        "declaDetalle": "25JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 151,
+      "razonSocial": "JARAMILLO FIGUEROA ELSA PIEDAD",
+      "changes": {
+        "declaDetalle": "25JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 152,
+      "razonSocial": "CARRION GRANDA VICTOR MANUEL",
+      "changes": {
+        "declaDetalle": "25JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 153,
+      "razonSocial": "PUENTESTAR JARAMILLO ANDREA GUISSELLA",
+      "changes": {
+        "declaDetalle": "28JU-EN"
+      },
+      "evidence": []
+    },
+    {
+      "id": 154,
+      "razonSocial": "MARTINEZ ALVAREZ WINSTON ALEXANDER",
+      "changes": {
+        "declaDetalle": "10 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 156,
+      "razonSocial": "CAPA YUNGA JUAN CARLOS",
+      "changes": {
+        "declaDetalle": "10 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 157,
+      "razonSocial": "SALAZAR MUÑOZ DIANA ESTEFANIA",
+      "changes": {
+        "declaDetalle": "10 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 158,
+      "razonSocial": "MEDINA SUESCUN CHRISTIAN JHONATTAN",
+      "changes": {
+        "declaDetalle": "12 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 159,
+      "razonSocial": "CHUICO MEDINA EDWIN ESTALIN",
+      "changes": {
+        "declaDetalle": "12 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 160,
+      "razonSocial": "JIMENEZ CORDERO LUDY JURELIS",
+      "changes": {
+        "declaDetalle": "12 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 161,
+      "razonSocial": "HILBIG JOSHUA ALBERT",
+      "changes": {
+        "declaDetalle": "14 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 162,
+      "razonSocial": "MANANGON BENITEZ JHONATAN FABIAN",
+      "changes": {
+        "declaDetalle": "14 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 163,
+      "razonSocial": "MEDINA MAZA FLAVIO SOLANO",
+      "changes": {
+        "declaDetalle": "14 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 164,
+      "razonSocial": "ALCOCER CEVALLOS DIANA ALEXANDRA",
+      "changes": {
+        "declaDetalle": "14 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 165,
+      "razonSocial": "CISNEROS JARAMILLO ELENA VIANEY",
+      "changes": {
+        "declaDetalle": "14 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 166,
+      "razonSocial": "CUENCA CUENCA ALBA DEL CARMEN",
+      "changes": {
+        "declaDetalle": "16 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 167,
+      "razonSocial": "SUQUILANDA ALVARADO MELVA MARIA",
+      "changes": {
+        "declaDetalle": "16 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 168,
+      "razonSocial": "MEJIA LEIVA EDWIN STALIN",
+      "changes": {
+        "declaDetalle": "16 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 169,
+      "razonSocial": "SISALIMA VALLE MILENA PATRICIA",
+      "changes": {
+        "declaDetalle": "16 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 170,
+      "razonSocial": "ENCALADA OROZCO JUAN ROMAN",
+      "changes": {
+        "declaDetalle": "16 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 171,
+      "razonSocial": "SISALIMA CUENCA GALO SECUNDINO",
+      "changes": {
+        "declaDetalle": "18 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 172,
+      "razonSocial": "CASTILLO QUIZHPE ANA BELEN",
+      "changes": {
+        "declaDetalle": "24 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 173,
+      "razonSocial": "GARCES ORTEGA ANGEL ANIBAL",
+      "changes": {
+        "declaDetalle": "24 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 174,
+      "razonSocial": "MUÑOZ TENESACA LUZ VICTORIA",
+      "changes": {
+        "declaDetalle": "26 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 175,
+      "razonSocial": "CUENCA CUENCA WILMER ROLANDO",
+      "changes": {
+        "declaDetalle": "26 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 176,
+      "razonSocial": "RODONDI JIMBIKT ALEXIS MICHAEL",
+      "changes": {
+        "declaDetalle": "26 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 177,
+      "razonSocial": "MARCHEMA OCHOA GILBER BENITO",
+      "changes": {
+        "declaDetalle": "26 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 178,
+      "razonSocial": "MEJIA MOLINA JOSE HERMINIO",
+      "changes": {
+        "declaDetalle": "26 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 179,
+      "razonSocial": "ENCALADA OROZCO ELVIA MARIA",
+      "changes": {
+        "declaDetalle": "26 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 180,
+      "razonSocial": "CABRERA SUQUILANDA CRISTIAN MOISES",
+      "changes": {
+        "declaDetalle": "28 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 181,
+      "razonSocial": "QUIZHPE ORDOÑEZ CLAUDIA REBECA",
+      "changes": {
+        "declaDetalle": "28 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 182,
+      "razonSocial": "ALARCON ESPINOSA SANTIAGO DAVID",
+      "changes": {
+        "declaDetalle": "28 AÑO"
+      },
+      "evidence": []
+    },
+    {
+      "id": 183,
+      "razonSocial": "PINDALITO ENCANTADO MINERO TRANS.COMER CIA LTDA",
+      "changes": {
+        "declaDetalle": "12C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 184,
+      "razonSocial": "SUPERMARKETSAS S.A.S.",
+      "changes": {
+        "declaDetalle": "28C/MES"
+      },
+      "evidence": []
+    },
+    {
+      "id": 185,
+      "razonSocial": "POLLOS EL REY S.A.S.",
+      "changes": {
+        "declaDetalle": "24C/MES"
+      },
+      "evidence": []
+    }
+  ]
+}
