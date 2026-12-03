@@ -185,13 +185,71 @@ function ClientesView() {
   const [newSuperciasDetalle, setNewSuperciasDetalle] = useState('');
   const [newPatenteDetalle, setNewPatenteDetalle] = useState('');
   // Paso 3: Cobro (Solo Mayra) - Soporta múltiples servicios dinámicos
-  const [billServices, setBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string }>>([
+  const [billServices, setBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([
     { id: '1', concepto: 'Honorarios Contables Mensuales', monto: '0.00', freq: 'MENSUAL' },
   ]);
   const [newAutoBillFreq, setNewAutoBillFreq] = useState<'NONE' | 'MENSUAL' | 'SEMESTRAL' | 'ANUAL'>('MENSUAL');
   const [newAutoBillAmount, setNewAutoBillAmount] = useState('0.00');
   const [newAppliesVat, setNewAppliesVat] = useState(false);
   const [newDevIvaPercent, setNewDevIvaPercent] = useState('10.00');
+
+  // Genera la lista de servicios del Paso 3 a partir de las casillas marcadas en el Paso 2.
+  const buildServicesFromNewChecks = () => {
+    const out: Array<{ code: string; concepto: string; freq: 'MENSUAL' | 'SEMESTRAL' | 'ANUAL' }> = [];
+    if (newCheckDecla) out.push({ code: 'DECLA', concepto: 'Declaración SRI', freq: 'MENSUAL' });
+    if (newCheckIva) {
+      const sem = newRegimen === 'SEMESTRAL' || /SEMESTRAL/i.test(newIvaDetalle || '');
+      out.push({
+        code: sem ? 'IVA_SEMESTRAL' : 'IVA_MENSUAL',
+        concepto: 'Declaración IVA',
+        freq: sem ? 'SEMESTRAL' : 'MENSUAL',
+      });
+    }
+    if (newCheckIce) out.push({ code: 'ICE_MENSUAL', concepto: 'Declaración ICE', freq: 'MENSUAL' });
+    if (newCheckAnexo) {
+      const sem = newRegimen === 'SEMESTRAL';
+      out.push({
+        code: sem ? 'ATS_SEMESTRAL' : 'ATS_MENSUAL',
+        concepto: 'Anexo Transaccional (ATS)',
+        freq: sem ? 'SEMESTRAL' : 'MENSUAL',
+      });
+    }
+    if (newCheckIess) out.push({ code: 'IESS_MENSUAL', concepto: 'Planillas IESS', freq: 'MENSUAL' });
+    if (newCheckSut) out.push({ code: 'SUT', concepto: 'SUT / Décimos', freq: 'ANUAL' });
+    if (newCheckSalar) out.push({ code: 'SALAR', concepto: 'Salarios (SALAR)', freq: 'MENSUAL' });
+    if (newCheckSupercias) out.push({ code: 'SUPERCIAS_ANUAL', concepto: 'Supercias', freq: 'ANUAL' });
+    if (newCheckPatente) out.push({ code: 'PATENTE_MUNICIPAL', concepto: 'Patente Municipal', freq: 'ANUAL' });
+    return out;
+  };
+
+  useEffect(() => {
+    if (wizardStep !== 3) return;
+    const generated = buildServicesFromNewChecks();
+    setBillServices((prev) => {
+      const manual = prev.filter((s) => !s.code);
+      const byCode = new Map(prev.filter((s) => s.code).map((s) => [s.code as string, s]));
+      const merged = generated.map((g) => {
+        const existing = byCode.get(g.code);
+        return existing
+          ? { ...existing, concepto: existing.concepto || g.concepto, freq: existing.freq || g.freq }
+          : { id: `svc_${g.code}`, code: g.code, concepto: g.concepto, monto: '0.00', freq: g.freq };
+      });
+      return [...merged, ...manual];
+    });
+  }, [
+    wizardStep,
+    newCheckDecla,
+    newCheckIva,
+    newCheckIce,
+    newCheckAnexo,
+    newCheckIess,
+    newCheckSut,
+    newCheckSalar,
+    newCheckSupercias,
+    newCheckPatente,
+    newRegimen,
+    newIvaDetalle,
+  ]);
   const [saving, setSaving] = useState(false);
 
   const isAssistant = user?.role === 'ASISTENTE';
@@ -352,6 +410,7 @@ function ClientesView() {
             concepto: s.concepto.trim() || 'Servicio Contable',
             monto: Number(s.monto) || 0,
             freq: s.freq || 'MENSUAL',
+            code: s.code || undefined,
           }))
         );
 
@@ -502,6 +561,7 @@ function ClientesView() {
           concepto: s.concepto.trim() || 'Servicio Contable',
           monto: Number(s.monto) || 0,
           freq: s.freq || 'MENSUAL',
+          code: s.code || undefined,
         }))
       );
 
