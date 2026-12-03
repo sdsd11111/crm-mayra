@@ -12,9 +12,12 @@ export interface PushPayload {
   title: string;
   body: string;
   ticketId?: number;
+  taskId?: number;
   queueType?: string;
   url?: string;
   icon?: string;
+  /** TASK | WHATSAPP | SYSTEM: permite al Service Worker decidir cómo comportarse. */
+  type?: string;
 }
 
 export class PushNotificationService {
@@ -32,6 +35,27 @@ export class PushNotificationService {
       where: whereClause,
     });
 
+    await this.deliver(subs, queueType, payload);
+  }
+
+  /**
+   * Envía push únicamente a usuarios concretos (por ejemplo, al asignado de una tarea).
+   */
+  static async sendToUserIds(userIds: number[], payload: PushPayload): Promise<void> {
+    if (!userIds.length) return;
+
+    const subs = await prisma.pushSubscription.findMany({
+      where: { userId: { in: userIds } },
+    });
+
+    await this.deliver(subs, payload.queueType || 'TASK', payload);
+  }
+
+  private static async deliver(
+    subs: Array<{ endpoint: string; p256dh: string; auth: string }>,
+    queueType: string,
+    payload: PushPayload,
+  ): Promise<void> {
     if (subs.length === 0) return;
 
     const notification = JSON.stringify({
@@ -40,7 +64,9 @@ export class PushNotificationService {
       icon: payload.icon || '/icon-192.png',
       badge: '/icon-72.png',
       data: {
+        type: payload.type || 'WHATSAPP',
         ticketId: payload.ticketId,
+        taskId: payload.taskId,
         queueType: payload.queueType || queueType,
         url: payload.url || `/whatsapp${payload.ticketId ? `?ticket=${payload.ticketId}` : ''}`,
       },

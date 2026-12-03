@@ -1,6 +1,7 @@
 // backend/src/services/MayraVoiceTaskService.ts
 import { prisma } from '../lib/prisma';
 import { EvolutionApiService } from './EvolutionApiService';
+import { TaskNotificationService } from './TaskNotificationService';
 
 let ioInstance: any = null;
 
@@ -366,6 +367,8 @@ export class MayraVoiceTaskService {
         source: 'MAYRA_VOICE_WHATSAPP',
       });
     }
+
+    TaskNotificationService.notifyAssignedTask(newTask, 'CREATED');
 
     const assignedName = newTask.assignedTo?.fullName || 'Equipo';
     const dueDateFormatted = calculatedDueDate

@@ -3,6 +3,7 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { io } from 'socket.io-client';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import Sidebar from '@/components/Sidebar';
@@ -27,6 +28,7 @@ import {
   UploadCloud,
   FileText,
   AlertTriangle,
+  Download,
 } from 'lucide-react';
 
 interface TaskUser {
@@ -106,6 +108,7 @@ function TareasContent() {
   const [uploadCategory, setUploadCategory] = useState('DECLARACION_IVA');
   const [uploadCompleteTask, setUploadCompleteTask] = useState(true);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [downloadingTaskFile, setDownloadingTaskFile] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(searchParams.get('action') === 'new-task');
 
   // Formulario de nueva tarea (para Admin)
@@ -125,9 +128,9 @@ function TareasContent() {
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   // Cargar tareas
-  const loadTasks = async () => {
+  const loadTasks = async (silent = false) => {
     if (!token) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const url = isAdmin ? '/api/tasks?all=true' : '/api/tasks';
       const res = await fetch(url, {
@@ -142,7 +145,7 @@ function TareasContent() {
     } catch {
       setFeedback({ type: 'error', message: 'Error de conexión con el servidor.' });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -177,6 +180,56 @@ function TareasContent() {
       loadTasks();
     }
   }, [token, isAdmin]);
+
+  // Tiempo real: Mayra crea/actualiza una tarea → se refresca la lista y el calendario al instante.
+  useEffect(() => {
+    if (!token) return;
+    const isLocal = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+    const socketUrl = isLocal ? 'http://localhost:4000' : window.location.origin;
+
+    const socket = io(socketUrl, {
+      path: isLocal ? '/socket.io' : '/api/socket.io',
+      transports: isLocal ? ['websocket', 'polling'] : ['polling'],
+    });
+
+    const refresh = () => loadTasks(true);
+    socket.on('task:created', refresh);
+    socket.on('task:updated', refresh);
+    socket.on('task:deleted', refresh);
+
+    // Respaldo por si el WebSocket se cae en producción (GET silencioso cada 30 s).
+    const pollId = window.setInterval(() => loadTasks(true), 30000);
+
+    return () => {
+      window.clearInterval(pollId);
+      socket.disconnect();
+    };
+  }, [token, isAdmin]);
+
+  // Descarga directa del adjunto (el enlace de Bunny se abría en otra pestaña)
+  const handleDownloadTaskFile = async (task: TaskItem | null) => {
+    if (!token || !task) return;
+    setDownloadingTaskFile(true);
+    try {
+      const res = await fetch(`/api/tasks/${task.id}/download`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('No se pudo descargar el archivo.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = task.fileName || `tarea-${task.id}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      if (task.fileUrl) window.open(task.fileUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingTaskFile(false);
+    }
+  };
 
   // Funciones de fecha
   const toLocalDateStr = (iso?: string | null) => {
@@ -570,7 +623,7 @@ function TareasContent() {
 
           <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={loadTasks}
+              onClick={() => loadTasks()}
               className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 transition-all"
               title="Recargar tareas"
             >
@@ -928,15 +981,17 @@ function TareasContent() {
 
                         {/* Archivo adjunto */}
                         {t.fileUrl && (
-                          <a
-                            href={t.fileUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDownloadTaskFile(t);
+                            }}
                             className="text-[10px] font-semibold text-[#166BA3] hover:underline flex items-center gap-0.5 bg-blue-50 px-1.5 py-0.5 rounded"
                           >
                             <Paperclip size={10} />
                             {t.fileName || 'Adjunto'}
-                          </a>
+                          </button>
                         )}
                       </div>
 
@@ -1286,14 +1341,14 @@ function TareasContent() {
                       {selectedTask.fileName || 'Archivo adjunto'}
                     </span>
                   </div>
-                  <a
-                    href={selectedTask.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-2.5 py-1 text-xs font-bold text-white bg-[#166BA3] rounded-lg shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTaskFile(selectedTask)}
+                    disabled={downloadingTaskFile}
+                    className="px-2.5 py-1 text-xs font-bold text-white bg-[#166BA3] hover:bg-[#125989] disabled:opacity-60 rounded-lg shrink-0 inline-flex items-center gap-1"
                   >
-                    Abrir
-                  </a>
+                    {downloadingTaskFile ? 'Descargando…' : 'Descargar'} <Download size={12} />
+                  </button>
                 </div>
               )}
             </div>

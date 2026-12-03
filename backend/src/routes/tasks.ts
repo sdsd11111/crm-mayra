@@ -6,6 +6,7 @@ import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { SriTaskCronService } from '../services/SriTaskCronService';
 import { chargeCompletedTask } from '../services/ServiceBillingService';
+import { TaskNotificationService } from '../services/TaskNotificationService';
 import { io } from '../index';
 
 const router = Router();
@@ -17,6 +18,13 @@ const upload = multer({
     fileSize: 50 * 1024 * 1024, // 50MB
   },
 });
+
+/** Origen público del frontend para los enlaces de las alertas de WhatsApp. */
+function getRequestOrigin(req: Request): string | undefined {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && /^https?:\/\//i.test(origin)) return origin;
+  return undefined;
+}
 
 /**
  * GET /api/tasks
@@ -56,6 +64,72 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
   } catch (error) {
     console.error('Error al listar tareas:', error);
     res.status(500).json({ success: false, message: 'Error interno al consultar tareas.' });
+  }
+});
+
+/**
+ * GET /api/tasks/:id/download
+ * Descarga el adjunto de la tarea como archivo (Content-Disposition: attachment),
+ * evitando que el navegador abra el link de Bunny en otra pestaña.
+ */
+router.get('/:id/download', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = parseInt(req.params.id as string, 10);
+    if (isNaN(id)) {
+      res.status(400).json({ success: false, message: 'ID inválido.' });
+      return;
+    }
+
+    const task = await prisma.task.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        fileUrl: true,
+        fileName: true,
+        fileType: true,
+        assignedToId: true,
+        createdById: true,
+      },
+    });
+
+    if (!task || !task.fileUrl) {
+      res.status(404).json({ success: false, message: 'La tarea no tiene archivos adjuntos.' });
+      return;
+    }
+
+    const user = req.user!;
+    const canAccess =
+      user.role === 'ADMIN_MAYRA' ||
+      task.assignedToId === user.id ||
+      task.createdById === user.id;
+    if (!canAccess) {
+      res.status(403).json({ success: false, message: 'No tienes acceso a este archivo.' });
+      return;
+    }
+
+    const upstream = await fetch(task.fileUrl);
+    if (!upstream.ok) {
+      res.status(502).json({ success: false, message: 'No se pudo obtener el archivo adjunto.' });
+      return;
+    }
+
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    const rawName = (task.fileName || task.title || `tarea-${id}`).toString().trim();
+    const safeName = rawName.replace(/["\r\n]/g, '').slice(0, 150) || `tarea-${id}`;
+    const contentType =
+      task.fileType || upstream.headers.get('content-type') || 'application/octet-stream';
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+    );
+    res.setHeader('Content-Length', String(buffer.length));
+    res.send(buffer);
+  } catch (error: any) {
+    console.error('Error descargando adjunto de tarea:', error);
+    res.status(500).json({ success: false, message: 'Error interno al descargar el adjunto.' });
   }
 });
 
@@ -189,7 +263,10 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
           })
         )
       );
-      createdTasks.forEach((t) => io.emit('task:created', t));
+      createdTasks.forEach((t) => {
+        io.emit('task:created', t);
+        TaskNotificationService.notifyAssignedTask(t, 'CREATED', getRequestOrigin(req));
+      });
       res.status(201).json({ success: true, task: createdTasks[0], tasks: createdTasks });
       return;
     }
@@ -221,6 +298,10 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
       message: 'Tarea creada exitosamente.',
       task,
     });
+
+    // Tiempo real (Dashboard + Calendario) y aviso al asignado.
+    io.emit('task:created', task);
+    TaskNotificationService.notifyAssignedTask(task, 'CREATED', getRequestOrigin(req));
   } catch (error) {
     console.error('Error al crear tarea:', error);
     res.status(500).json({ success: false, message: 'Error interno al crear tarea.' });
@@ -238,6 +319,15 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
 
     if (isNaN(id)) {
       res.status(400).json({ success: false, message: 'ID inválido.' });
+      return;
+    }
+
+    const previous = await prisma.task.findUnique({
+      where: { id },
+      select: { assignedToId: true, createdById: true },
+    });
+    if (!previous) {
+      res.status(404).json({ success: false, message: 'Tarea no encontrada.' });
       return;
     }
 
@@ -301,6 +391,16 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
       message: 'Tarea actualizada.',
       task,
     });
+
+    // Tiempo real (Dashboard + Calendario) tras cualquier cambio de estado/fecha.
+    io.emit('task:updated', task);
+
+    const reassigned =
+      dataToUpdate.assignedToId !== undefined &&
+      dataToUpdate.assignedToId !== previous.assignedToId;
+    if (reassigned) {
+      TaskNotificationService.notifyAssignedTask(task, 'REASSIGNED', getRequestOrigin(req));
+    }
   } catch (error) {
     console.error('Error al actualizar tarea:', error);
     res.status(500).json({ success: false, message: 'Error interno al actualizar tarea.' });
@@ -320,6 +420,8 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
     }
 
     await prisma.task.delete({ where: { id } });
+
+    io.emit('task:deleted', { id });
 
     res.json({
       success: true,

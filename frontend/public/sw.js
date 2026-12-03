@@ -14,19 +14,28 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      const isViewingWhatsApp = clientList.some(
-        (client) =>
-          client.focused &&
-          client.visibilityState === 'visible' &&
-          client.url.includes('/whatsapp')
-      );
+      // Las tareas siempre se notifican (aunque el usuario esté en el CRM).
+      // Los mensajes de WhatsApp se silencian si ya se está viendo el centro de WhatsApp.
+      const isTaskNotification = data?.type === 'TASK';
+      const isViewingWhatsApp =
+        !isTaskNotification &&
+        clientList.some(
+          (client) =>
+            client.focused &&
+            client.visibilityState === 'visible' &&
+            client.url.includes('/whatsapp')
+        );
       if (isViewingWhatsApp) return;
 
       return self.registration.showNotification(title || 'CRM Mayra Castillo', {
         body: body || 'Tienes un mensaje nuevo.',
         icon: icon || '/icon-192.png',
         badge: badge || '/icon-72.png',
-        tag: data?.ticketId ? `ticket-${data.ticketId}` : 'crm-notification',
+        tag: isTaskNotification
+          ? `task-${data?.taskId || Date.now()}`
+          : data?.ticketId
+            ? `ticket-${data.ticketId}`
+            : 'crm-notification',
         renotify: true,
         requireInteraction: true, // No desaparece automáticamente
         data: data || {},

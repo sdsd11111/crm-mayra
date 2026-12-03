@@ -37,6 +37,7 @@ import {
   ShieldAlert,
   CheckSquare,
   UserPlus,
+  Download,
 } from 'lucide-react';
 
 // ─────────────────────────── Types ───────────────────────────
@@ -189,6 +190,8 @@ function DashboardView() {
   const [isTasksModalOpen, setIsTasksModalOpen] = useState(false);
   const [modalTaskTab, setModalTaskTab] = useState<'HOY' | 'PROXIMAS' | 'TODAS'>('HOY');
   const [selectedTaskDetail, setSelectedTaskDetail] = useState<TaskItem | null>(null);
+  const [downloadingTaskFile, setDownloadingTaskFile] = useState(false);
+  const [liveTaskToast, setLiveTaskToast] = useState<{ id: number; title: string; priority: string } | null>(null);
   const [dashCancelNote, setDashCancelNote] = useState('');
   const [dashShowCancelForm, setDashShowCancelForm] = useState(false);
   const [dashShowUploadForm, setDashShowUploadForm] = useState(false);
@@ -327,9 +330,9 @@ function DashboardView() {
     }
   }, [token, isAssistant]);
 
-  const fetchTasks = useCallback(async () => {
+  const fetchTasks = useCallback(async (silent = false) => {
     if (!token) return;
-    setTasksLoading(true);
+    if (!silent) setTasksLoading(true);
     try {
       const res = await fetch('/api/tasks', {
         headers: { Authorization: `Bearer ${token}` },
@@ -339,7 +342,7 @@ function DashboardView() {
     } catch {
       // silently fail
     } finally {
-      setTasksLoading(false);
+      if (!silent) setTasksLoading(false);
     }
   }, [token]);
 
@@ -388,18 +391,35 @@ function DashboardView() {
       fetchWhatsappStats();
     });
 
-    socket.on('task:created', () => {
-      fetchTasks();
+    socket.on('task:created', (data: any) => {
+      const task = data?.task || data;
+      fetchTasks(true);
+      if (task && task.assignedToId === user?.id) {
+        setLiveTaskToast({
+          id: task.id,
+          title: task.title || 'Nueva tarea asignada',
+          priority: task.priority || 'MEDIA',
+        });
+        window.setTimeout(() => setLiveTaskToast(null), 8000);
+      }
     });
 
     socket.on('task:updated', () => {
-      fetchTasks();
+      fetchTasks(true);
     });
 
+    socket.on('task:deleted', () => {
+      fetchTasks(true);
+    });
+
+    // Respaldo por si el WebSocket se cae en producción (GET silencioso cada 30 s).
+    const pollId = window.setInterval(() => fetchTasks(true), 30000);
+
     return () => {
+      window.clearInterval(pollId);
       socket.disconnect();
     };
-  }, [token, fetchRecentChats, fetchWhatsappStats, fetchTasks]);
+  }, [token, user?.id, fetchRecentChats, fetchWhatsappStats, fetchTasks]);
 
   // Copiar Clave SRI
   const handleCopySri = async (clave: string, key: string) => {
@@ -442,6 +462,32 @@ function DashboardView() {
       }
     } catch {
       // silently fail
+    }
+  };
+
+  // Descargar el adjunto real de la tarea (fuerza descarga directa, sin abrir pestaña)
+  const handleDownloadTaskFile = async (task: TaskItem | null) => {
+    if (!token || !task) return;
+    setDownloadingTaskFile(true);
+    try {
+      const res = await fetch(`/api/tasks/${task.id}/download`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('No se pudo descargar el archivo.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = task.fileName || `tarea-${task.id}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      // Respaldo: abrir el enlace original si el proxy fallara.
+      if (task.fileUrl) window.open(task.fileUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingTaskFile(false);
     }
   };
 
@@ -585,6 +631,44 @@ function DashboardView() {
   return (
     <div className="min-h-screen bg-[#F4F6F9] pb-24 md:pb-12 md:pl-64 max-w-full">
       <Navbar />
+
+      {/* Aviso en vivo: nueva tarea asignada */}
+      {liveTaskToast && (
+        <div className="fixed top-20 right-4 z-[9998] w-[min(92vw,340px)] bg-white border border-sky-200 shadow-2xl rounded-2xl p-3.5 flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
+          <div className="w-9 h-9 rounded-xl bg-sky-100 text-[#166BA3] flex items-center justify-center shrink-0">
+            <Bell size={18} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-[#166BA3]">
+              Nueva tarea asignada
+            </p>
+            <p className="text-xs font-bold text-[#1E2A3C] leading-snug line-clamp-2">
+              {liveTaskToast.title}
+            </p>
+            <p className="text-[10px] text-slate-500 mt-0.5">
+              Prioridad {liveTaskToast.priority}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const match = tasks.find((t) => t.id === liveTaskToast.id);
+                if (match) setSelectedTaskDetail(match);
+                setLiveTaskToast(null);
+              }}
+              className="text-[10px] font-bold text-[#166BA3] hover:underline mt-1"
+            >
+              Ver tarea →
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLiveTaskToast(null)}
+            className="text-slate-400 hover:text-slate-600 shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <main className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-5 space-y-5">
         {/* HEADER */}
@@ -1786,15 +1870,14 @@ function DashboardView() {
                       <p className="text-[10px] text-gray-400">Archivo adjunto a esta tarea</p>
                     </div>
                   </div>
-                  <a
-                    href={selectedTaskDetail.fileUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    download
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#166BA3] hover:bg-[#135887] text-white text-xs font-semibold shadow-xs transition-colors shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTaskFile(selectedTaskDetail)}
+                    disabled={downloadingTaskFile}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#166BA3] hover:bg-[#135887] disabled:opacity-60 text-white text-xs font-semibold shadow-xs transition-colors shrink-0"
                   >
-                    Descargar <ExternalLink size={12} />
-                  </a>
+                    {downloadingTaskFile ? 'Descargando…' : 'Descargar'} <Download size={12} />
+                  </button>
                 </div>
               ) : (
                 <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-400 italic text-center">
