@@ -32,6 +32,9 @@ agenda_vps*
 *.p12
 *.pfx
 
+# Backups locales de producción
+backups/
+
 # Debug & Logs
 npm-debug.log*
 yarn-debug.log*
