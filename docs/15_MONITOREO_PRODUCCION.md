@@ -133,3 +133,43 @@ gunzip -c /root/backups/crm-mayra/ARCHIVO.sql.gz | mysql -u root crm_mayra_prod
 | Diario (humano) | Revisar el reporte y los tickets pausados |
 | Semanal | Revisar logs completos, 10 conversaciones al azar, backups y accesos de asistentes |
 | Después de cada cambio | `npm run verify:all` + prueba de humo en producción |
+
+---
+
+## 8. Resultado de la instalación (4/dic/2026)
+
+- Scripts copiados a `/root/crm-mayra/scripts/` y con permisos de ejecución.
+- Cron instalado en el VPS:
+  - `*/15 * * * *` → monitor.
+  - `0 8 * * *` → reporte diario.
+  - `0 3 * * *` → backup.
+- Backup manual de prueba:
+  - `/root/backups/crm-mayra/crm_mayra_prod_20261204_102836.sql.gz` (48 KB).
+- Mensaje de prueba enviado por WhatsApp al `593967491847`.
+- Reporte real del monitor:
+
+```text
+CRM Mayra 2026-12-04 10:29 | contenedor=crm-mayra-app | evolution=open
+| eventos4h=0 | pendientes=0 | fallidos=0 | sinRespuesta=0 | pausados=0
+| disco=80% | ram=52% | db=0.8MB | backup=crm_mayra_prod_20261204_102836.sql.gz
+```
+
+### Observación de disco
+
+El VPS está al **80%** de disco (30 GB libres de 145 GB). El monitor alerta al 85%.
+Docker ocupa ~100 GB en imágenes y **73 GB en build cache**, de los cuales
+**~20 GB son recuperables**. En una ventana de mantenimiento se puede liberar con:
+
+```bash
+docker builder prune -f
+docker image prune -f
+```
+
+No se ejecutó todavía para no tocar nada sin autorización.
+
+### Nota sobre el repositorio
+
+El código de la app está en `fbd564b`. Los scripts de monitoreo y la documentación
+se agregan en un commit posterior a `main`; ya están instalados en el VPS y
+sobrevivirán al próximo deploy. El monitor no depende de que se vuelva a desplegar.
+

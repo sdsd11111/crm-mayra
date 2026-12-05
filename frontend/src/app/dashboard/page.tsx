@@ -39,6 +39,12 @@ import {
   UserPlus,
   Download,
 } from 'lucide-react';
+import {
+  formatTaskDate,
+  getTodayKey,
+  isTaskDateFuture,
+  isTaskDateToday,
+} from '@/utils/taskDates';
 
 // ─────────────────────────── Types ───────────────────────────
 
@@ -415,8 +421,17 @@ function DashboardView() {
     // Respaldo por si el WebSocket se cae en producción (GET silencioso cada 30 s).
     const pollId = window.setInterval(() => fetchTasks(true), 30000);
 
+    // Al volver a la pestaña, refrescar de inmediato (evita esperar el sondeo).
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible') fetchTasks(true);
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+
     return () => {
       window.clearInterval(pollId);
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
       socket.disconnect();
     };
   }, [token, user?.id, fetchRecentChats, fetchWhatsappStats, fetchTasks]);
@@ -550,11 +565,14 @@ function DashboardView() {
     );
   });
 
-  const todayStr = new Date().toLocaleDateString('es-EC', {
+  const nowForTasks = new Date();
+  const todayKey = getTodayKey(nowForTasks);
+  const todayStr = nowForTasks.toLocaleDateString('es-EC', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: 'America/Guayaquil',
   });
 
   const semaforoItems = taxAlerts?.semaforo.items ?? [];
@@ -567,37 +585,10 @@ function DashboardView() {
 
   const pendingTasks = tasks.filter((t) => t.status === 'PENDIENTE');
 
-  // Separación temporal estricta de tareas
-  const isDateToday = (dStr?: string | null) => {
-    if (!dStr) return false;
-    const d = new Date(dStr);
-    const today = new Date();
-    return (
-      d.getDate() === today.getDate() &&
-      d.getMonth() === today.getMonth() &&
-      d.getFullYear() === today.getFullYear()
-    );
-  };
+  // Separación temporal estricta de tareas (siempre en horario de Ecuador)
+  const isDateToday = (dStr?: string | null) => isTaskDateToday(dStr, todayKey);
 
-  const isDateYesterday = (dStr?: string | null) => {
-    if (!dStr) return false;
-    const d = new Date(dStr);
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    return (
-      d.getDate() === yesterday.getDate() &&
-      d.getMonth() === yesterday.getMonth() &&
-      d.getFullYear() === yesterday.getFullYear()
-    );
-  };
-
-  const isDateFuture = (dStr?: string | null) => {
-    if (!dStr) return false;
-    const d = new Date(dStr);
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-    return d > today;
-  };
+  const isDateFuture = (dStr?: string | null) => isTaskDateFuture(dStr, todayKey);
 
   // Tareas de Hoy: Únicamente las que tienen dueDate de hoy (o creadas hoy si no tienen dueDate)
   const tasksToday = pendingTasks.filter((t) => (t.dueDate ? isDateToday(t.dueDate) : isDateToday(t.createdAt)));
@@ -1756,7 +1747,7 @@ function DashboardView() {
                         </span>
                         {t.dueDate && (
                           <span className="text-[10px] text-gray-500 font-semibold">
-                            Límite: {new Date(t.dueDate).toLocaleDateString('es-EC')}
+                            Límite: {formatTaskDate(t.dueDate)}
                           </span>
                         )}
                         {t.fileUrl && (
@@ -1839,7 +1830,7 @@ function DashboardView() {
                 {selectedTaskDetail.dueDate && (
                   <p className="text-xs text-amber-700 font-medium mt-1 flex items-center gap-1">
                     <Calendar size={13} />
-                    Fecha límite: {new Date(selectedTaskDetail.dueDate).toLocaleDateString('es-EC', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                    Fecha límite: {formatTaskDate(selectedTaskDetail.dueDate, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                   </p>
                 )}
               </div>

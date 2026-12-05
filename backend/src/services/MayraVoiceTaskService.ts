@@ -321,10 +321,22 @@ export class MayraVoiceTaskService {
     let assignedUserId = mayraUser.id;
     if (assistants.length > 0) {
       if (flowData.assigneeName) {
-        const q = flowData.assigneeName.toLowerCase();
-        const matched = assistants.find(
-          (a) => a.fullName.toLowerCase().includes(q) || a.username.toLowerCase().includes(q)
-        );
+        const q = norm(flowData.assigneeName);
+        // Compara sin acentos/mayúsculas y acepta nombre completo, usuario o nombre de pila.
+        const matched = assistants.find((a) => {
+          const full = norm(a.fullName);
+          const user = norm(a.username);
+          const first = full.split(' ')[0];
+          return (
+            full === q ||
+            user === q ||
+            first === q ||
+            full.includes(q) ||
+            q.includes(full) ||
+            user.includes(q) ||
+            q.includes(user)
+          );
+        });
         assignedUserId = matched ? matched.id : assistants[0].id;
       } else {
         assignedUserId = assistants[0].id;

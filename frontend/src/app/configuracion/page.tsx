@@ -33,6 +33,11 @@ import {
   FileText,
   X,
 } from 'lucide-react';
+import {
+  formatTaskDate,
+  getTodayKey,
+  toTaskDateKey,
+} from '@/utils/taskDates';
 
 interface UserItem {
   id: number;
@@ -633,21 +638,16 @@ function ConfiguracionView() {
               <div className="p-8 text-center text-xs text-gray-400">Cargando tareas...</div>
             ) : (
               (() => {
-                const now = new Date();
-                const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+                const todayStr = getTodayKey();
 
                 // Para HOY y FECHA: lista filtrada normal
                 const filteredTasks = tasks.filter((t) => {
                   let pass = true;
                   if (taskCalendarView === 'HOY') {
-                    const due = t.dueDate
-                      ? (() => { const d = new Date(t.dueDate!); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })()
-                      : (() => { const d = new Date(t.createdAt); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
+                    const due = toTaskDateKey(t.dueDate || t.createdAt);
                     pass = due === todayStr;
                   } else if (taskCalendarView === 'FECHA') {
-                    const due = t.dueDate
-                      ? (() => { const d = new Date(t.dueDate!); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })()
-                      : (() => { const d = new Date(t.createdAt); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
+                    const due = toTaskDateKey(t.dueDate || t.createdAt);
                     pass = due === taskCalendarDate;
                   }
                   if (taskSearch.trim()) {
@@ -701,20 +701,10 @@ function ConfiguracionView() {
                   const daysInMonth = lastDay.getDate();
                   const monthLabel = firstDay.toLocaleDateString('es-EC', { month: 'long', year: 'numeric' });
 
-                  // Helper: extraer YYYY-MM-DD desde string ISO respetando que la fecha
-                  // se guardó como mediodia local (evita shift de zona horaria)
-                  const toLocalDate = (iso: string) => {
-                    // Si ya viene como YYYY-MM-DD puro, retornar directo
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-                    // Parsear y usar fecha local (no UTC)
-                    const d = new Date(iso);
-                    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-                  };
-
                   // Map: 'YYYY-MM-DD' -> tasks[]
                   const tasksByDay: Record<string, TaskItem[]> = {};
                   tasks.forEach((t) => {
-                    const key = t.dueDate ? toLocalDate(t.dueDate) : toLocalDate(t.createdAt);
+                    const key = toTaskDateKey(t.dueDate || t.createdAt);
                     if (!tasksByDay[key]) tasksByDay[key] = [];
                     tasksByDay[key].push(t);
                   });
@@ -896,7 +886,7 @@ function ConfiguracionView() {
                                 <div className="text-[11px] text-gray-400">
                                   <span>Para: </span>
                                   <strong className="text-slate-700">{task.assignedTo?.fullName || 'Mayra'}</strong>
-                                  {task.dueDate && <span className="block text-[10px] text-amber-600 font-medium">Vence: {new Date(task.dueDate).toLocaleDateString('es-EC')}</span>}
+                                  {task.dueDate && <span className="block text-[10px] text-amber-600 font-medium">Vence: {formatTaskDate(task.dueDate)}</span>}
                                 </div>
                                 <button
                                   onClick={(e) => { e.stopPropagation(); handleToggleTaskStatus(task.id, task.status); }}
@@ -1125,7 +1115,7 @@ function ConfiguracionView() {
               {selectedTaskPopup.dueDate && (
                 <p className="text-xs text-amber-700 font-medium flex items-center gap-1">
                   <Calendar size={13} />
-                  Fecha límite: {new Date(selectedTaskPopup.dueDate).toLocaleDateString('es-EC', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  Fecha límite: {formatTaskDate(selectedTaskPopup.dueDate, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                 </p>
               )}
 

@@ -30,6 +30,12 @@ import {
   AlertTriangle,
   Download,
 } from 'lucide-react';
+import {
+  getTodayKey,
+  isTaskDateFuture,
+  isTaskDateToday,
+  toTaskDateKey,
+} from '@/utils/taskDates';
 
 interface TaskUser {
   id: number;
@@ -121,11 +127,10 @@ function TareasContent() {
 
   // Calendario
   const today = new Date();
-  const [calYear, setCalYear] = useState(today.getFullYear());
-  const [calMonth, setCalMonth] = useState(today.getMonth());
+  const todayStr = getTodayKey(today);
+  const [calYear, setCalYear] = useState(() => Number(todayStr.slice(0, 4)));
+  const [calMonth, setCalMonth] = useState(() => Number(todayStr.slice(5, 7)) - 1);
   const [selectedDayDate, setSelectedDayDate] = useState<string>('');
-
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
   // Cargar tareas
   const loadTasks = async (silent = false) => {
@@ -231,23 +236,10 @@ function TareasContent() {
     }
   };
 
-  // Funciones de fecha
-  const toLocalDateStr = (iso?: string | null) => {
-    if (!iso) return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
+  // Funciones de fecha (siempre en horario de Ecuador)
+  const isTodayDate = (dStr?: string | null) => isTaskDateToday(dStr, todayStr);
 
-  const isTodayDate = (dStr?: string | null) => {
-    if (!dStr) return false;
-    return toLocalDateStr(dStr) === todayStr;
-  };
-
-  const isFutureDate = (dStr?: string | null) => {
-    if (!dStr) return false;
-    return toLocalDateStr(dStr) > todayStr;
-  };
+  const isFutureDate = (dStr?: string | null) => isTaskDateFuture(dStr, todayStr);
 
   // Tareas filtradas por fecha/tab (respetando assistantFilter)
   const tasksToday = useMemo(() => {
@@ -275,7 +267,7 @@ function TareasContent() {
         const isMatch = t.dueDate ? isFutureDate(t.dueDate) : false;
         if (!isMatch || t.status === 'COMPLETADA' || t.status === 'CANCELADA') return false;
       } else if (activeTab === 'CALENDARIO') {
-        const key = t.dueDate ? toLocalDateStr(t.dueDate) : toLocalDateStr(t.createdAt);
+        const key = t.dueDate ? toTaskDateKey(t.dueDate) : toTaskDateKey(t.createdAt);
         if (selectedDayDate) {
           if (key !== selectedDayDate) return false;
         } else {
@@ -312,7 +304,7 @@ function TareasContent() {
     const map: Record<string, TaskItem[]> = {};
     tasks.forEach((t) => {
       if (assistantFilter !== 'ALL' && String(t.assignedTo?.id) !== assistantFilter) return;
-      const key = t.dueDate ? toLocalDateStr(t.dueDate) : toLocalDateStr(t.createdAt);
+      const key = t.dueDate ? toTaskDateKey(t.dueDate) : toTaskDateKey(t.createdAt);
       if (!map[key]) map[key] = [];
       map[key].push(t);
     });
@@ -770,8 +762,8 @@ function TareasContent() {
                 </button>
                 <button
                   onClick={() => {
-                    setCalMonth(today.getMonth());
-                    setCalYear(today.getFullYear());
+                    setCalMonth(Number(todayStr.slice(5, 7)) - 1);
+                    setCalYear(Number(todayStr.slice(0, 4)));
                     setSelectedDayDate(todayStr);
                   }}
                   className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700"
@@ -920,8 +912,8 @@ function TareasContent() {
           ) : (
             <div className="space-y-2.5">
               {filteredTasks.map((t) => {
-                const isOverdue = t.dueDate && toLocalDateStr(t.dueDate) < todayStr && t.status === 'PENDIENTE';
-                const isDueToday = t.dueDate && toLocalDateStr(t.dueDate) === todayStr && t.status === 'PENDIENTE';
+                const isOverdue = t.dueDate && toTaskDateKey(t.dueDate) < todayStr && t.status === 'PENDIENTE';
+                const isDueToday = t.dueDate && toTaskDateKey(t.dueDate) === todayStr && t.status === 'PENDIENTE';
 
                 return (
                   <div
@@ -968,7 +960,7 @@ function TareasContent() {
                             }`}
                           >
                             <Clock size={11} />
-                            Vence: {toLocalDateStr(t.dueDate)}
+                            Vence: {toTaskDateKey(t.dueDate)}
                             {isDueToday && ' (HOY)'}
                           </span>
                         )}
@@ -1316,7 +1308,7 @@ function TareasContent() {
                 <div>
                   <span className="text-[10px] text-slate-400 block font-semibold">Fecha Límite</span>
                   <span className="font-bold text-slate-700">
-                    {selectedTask.dueDate ? toLocalDateStr(selectedTask.dueDate) : 'Sin fecha fija'}
+                    {selectedTask.dueDate ? toTaskDateKey(selectedTask.dueDate) : 'Sin fecha fija'}
                   </span>
                 </div>
                 <div>

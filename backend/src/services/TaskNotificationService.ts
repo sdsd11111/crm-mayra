@@ -89,14 +89,21 @@ export class TaskNotificationService {
 
     // 1) Push notification (PWA / navegador) solo al usuario asignado.
     //    La URL es relativa para que el Service Worker navegue en el origen correcto del CRM.
-    await PushNotificationService.sendToUserIds([assignee.id], {
-      title: reason === 'REASSIGNED' ? '📌 Tarea reasignada a ti' : '📌 Nueva tarea asignada',
-      body: `${task.title} · Prioridad ${priority} · ${due}`,
-      url: '/dashboard',
-      type: 'TASK',
-      taskId: task.id,
-      queueType: assignee.role === 'ADMIN_MAYRA' ? 'GERENCIAL_MAYRA' : 'OPERATIVA_CHICAS',
-    });
+    try {
+      await PushNotificationService.sendToUserIds([assignee.id], {
+        title: reason === 'REASSIGNED' ? '📌 Tarea reasignada a ti' : '📌 Nueva tarea asignada',
+        body: `${task.title} · Prioridad ${priority} · ${due}`,
+        url: '/dashboard',
+        type: 'TASK',
+        taskId: task.id,
+        queueType: assignee.role === 'ADMIN_MAYRA' ? 'GERENCIAL_MAYRA' : 'OPERATIVA_CHICAS',
+      });
+    } catch (pushErr: any) {
+      console.error(
+        `⚠️ [TaskNotificationService] Push falló para ${assignee.fullName}; se intentará WhatsApp:`,
+        pushErr?.message || pushErr,
+      );
+    }
 
     // 2) WhatsApp al teléfono del asignado.
     const phoneFallback =
