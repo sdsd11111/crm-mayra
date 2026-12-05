@@ -23,7 +23,8 @@ RUN cd frontend && npm run build
 FROM node:20-alpine AS runner
 WORKDIR /app
 
-RUN apk add --no-cache curl openssl libc6-compat
+RUN apk add --no-cache curl openssl libc6-compat tzdata
+ENV TZ=America/Guayaquil
 
 # Copiar backend
 COPY --from=builder /app/backend/dist ./backend/dist

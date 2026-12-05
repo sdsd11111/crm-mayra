@@ -1,7 +1,7 @@
 // backend/src/routes/supercias.ts
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, requireRole } from '../middleware/auth';
 import { SuperciasService } from '../services/SuperciasService';
 import { BillingCron } from '../services/BillingCron';
 
@@ -12,7 +12,7 @@ router.use(authenticateToken);
  * POST /api/supercias/generate-pdf
  * Genera el paquete de los 3 informes de la Superintendencia de Compañías (Acta, Gerente, Notas).
  */
-router.post('/generate-pdf', async (req: Request, res: Response): Promise<void> => {
+router.post('/generate-pdf', requireRole(['ADMIN_MAYRA']), async (req: Request, res: Response): Promise<void> => {
   try {
     const { companyName, ruc, year, capital, bancos, utilidadPerdida, gerenteName, presidenteName } = req.body;
 
@@ -51,7 +51,7 @@ router.post('/generate-pdf', async (req: Request, res: Response): Promise<void> 
  * POST /api/supercias/send-renta-projections
  * Módulo de envío masivo semestral de Proyecciones de Impuesto a la Renta (Mayo / Octubre).
  */
-router.post('/send-renta-projections', async (req: Request, res: Response): Promise<void> => {
+router.post('/send-renta-projections', requireRole(['ADMIN_MAYRA']), async (req: Request, res: Response): Promise<void> => {
   try {
     const { periodSemester, year } = req.body; // 'I' (Mayo) | 'II' (Octubre)
     const sem: 'I' | 'II' = periodSemester === 'I' ? 'I' : 'II';

@@ -17,6 +17,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 4000,
+        TZ: 'America/Guayaquil',
       },
       log_file: './logs/backend.log',
       out_file: './logs/backend-out.log',
@@ -36,6 +37,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3000,
+        TZ: 'America/Guayaquil',
       },
       log_file: '../logs/frontend.log',
       out_file: '../logs/frontend-out.log',

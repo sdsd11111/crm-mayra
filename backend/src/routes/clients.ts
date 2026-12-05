@@ -976,7 +976,7 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
  * DELETE /api/clients/:id
  * Elimina un Cliente DueÃ±o y toda su informaciÃ³n en cascada (Empresas, RUCs, Documentos, Contabilidad, etc.)
  */
-router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
+router.delete('/:id', requireRole(['ADMIN_MAYRA']), async (req: Request, res: Response): Promise<void> => {
   try {
     const id = parseInt(req.params.id as string, 10);
     if (isNaN(id)) {
@@ -1020,7 +1020,7 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
 /**
  * DELETE /api/clients/taxpayers/:taxpayerId
  */
-router.delete('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promise<void> => {
+router.delete('/taxpayers/:taxpayerId', requireRole(['ADMIN_MAYRA']), async (req: Request, res: Response): Promise<void> => {
   try {
     const taxpayerId = parseInt(req.params.taxpayerId as string, 10);
     if (isNaN(taxpayerId)) {

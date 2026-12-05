@@ -2,7 +2,7 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../lib/prisma';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, requireRole } from '../middleware/auth';
 import { EvolutionApiService } from '../services/EvolutionApiService';
 
 import { BotOrchestrator } from '../services/bot/botOrchestrator';
@@ -538,7 +538,7 @@ router.get('/instance-status', async (_req: Request, res: Response): Promise<voi
  * POST /api/whatsapp/instance-connect
  * Solicita el código QR para conectar WhatsApp.
  */
-router.post('/instance-connect', async (_req: Request, res: Response): Promise<void> => {
+router.post('/instance-connect', requireRole(['ADMIN_MAYRA']), async (_req: Request, res: Response): Promise<void> => {
   try {
     // Si la instancia no está creada, intentamos crearla primero
     await EvolutionApiService.createInstance();
@@ -553,7 +553,7 @@ router.post('/instance-connect', async (_req: Request, res: Response): Promise<v
  * POST /api/whatsapp/instance-logout
  * Desconecta la sesión de WhatsApp de Mayra.
  */
-router.post('/instance-logout', async (_req: Request, res: Response): Promise<void> => {
+router.post('/instance-logout', requireRole(['ADMIN_MAYRA']), async (_req: Request, res: Response): Promise<void> => {
   try {
     const result = await EvolutionApiService.logoutInstance();
     res.json(result);
@@ -566,7 +566,7 @@ router.post('/instance-logout', async (_req: Request, res: Response): Promise<vo
  * POST /api/whatsapp/instance-restart
  * Reinicia la instancia de WhatsApp.
  */
-router.post('/instance-restart', async (_req: Request, res: Response): Promise<void> => {
+router.post('/instance-restart', requireRole(['ADMIN_MAYRA']), async (_req: Request, res: Response): Promise<void> => {
   try {
     const result = await EvolutionApiService.restartInstance();
     res.json(result);
@@ -1019,7 +1019,7 @@ router.post('/acknowledge', authenticateToken, async (req: Request, res: Respons
  * POST /api/whatsapp/test-message
  * Simulador de mensaje entrante para pruebas en desarrollo (sin túnel webhook público).
  */
-router.post('/test-message', async (req: Request, res: Response): Promise<void> => {
+router.post('/test-message', requireRole(['ADMIN_MAYRA']), async (req: Request, res: Response): Promise<void> => {
   try {
     const { phone, text, senderName } = req.body;
 

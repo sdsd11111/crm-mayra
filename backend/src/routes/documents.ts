@@ -160,6 +160,37 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
 
     const parsedTaskId = taskId ? parseInt(taskId, 10) : null;
     const shouldCompleteTask = completeTask === true || completeTask === 'true';
+    let documentServiceTag = serviceTag ? String(serviceTag).trim() : (category as string);
+
+    if (parsedTaskId) {
+      const task = await prisma.task.findUnique({
+        where: { id: parsedTaskId },
+        select: { assignedToId: true, createdById: true, description: true },
+      });
+      if (!task) {
+        res.status(404).json({ success: false, message: 'Tarea vinculada no encontrada.' });
+        return;
+      }
+      const isAdmin = req.user!.role === 'ADMIN_MAYRA';
+      const ownsTask =
+        task.assignedToId === req.user!.id || task.createdById === req.user!.id;
+      if (!isAdmin && !ownsTask) {
+        res.status(403).json({
+          success: false,
+          message: 'Acceso denegado: solo puedes subir documentos a tus propias tareas.',
+        });
+        return;
+      }
+
+      // Si la tarea viene del calendario, guardar el código exacto de la obligación
+      // para que el cron no confunda IVA con Retenciones, ATS con RDEP, etc.
+      const obligationMatch = /\[OBL:([A-Z0-9_]+):\d{4}-\d{2}\]/.exec(
+        task.description || '',
+      );
+      if (obligationMatch) {
+        documentServiceTag = obligationMatch[1];
+      }
+    }
 
     // Registrar en Base de Datos (y opcionalmente completar tarea vinculada)
     const doc = await prisma.$transaction(async (tx) => {
@@ -175,7 +206,7 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
           fileType: uploadResult.fileType,
           uploadedById: req.user!.id,
           taskId: parsedTaskId,
-          serviceTag: serviceTag ? String(serviceTag).trim() : (category as string),
+          serviceTag: documentServiceTag,
           sentByWhatsapp: Boolean(sendByWhatsapp),
         },
       });

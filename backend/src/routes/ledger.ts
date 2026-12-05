@@ -874,10 +874,11 @@ router.get(
       const endOfToday = new Date();
       endOfToday.setHours(23, 59, 59, 999);
 
-      // 1. Promesas de pago pendientes con fecha <= hoy (vencidas o para hoy)
+      // 1. Promesas de pago pendientes o vencidas con fecha <= hoy.
+      //    Las VENCIDAS se muestran para que el cobrador haga seguimiento manual.
       const promises = await prisma.paymentPromise.findMany({
         where: {
-          status: 'PENDIENTE',
+          status: { in: ['PENDIENTE', 'VENCIDA'] },
           promisedDate: {
             lte: endOfToday,
           },
@@ -918,7 +919,9 @@ router.get(
             amount: p.promisedAmount ? Number(p.promisedAmount) : 0,
             promisedDate: p.promisedDate,
             notes: p.notes,
+            status: p.status,
             isToday: p.promisedDate >= startOfToday && p.promisedDate <= endOfToday,
+            isOverdue: p.status === 'VENCIDA' || p.promisedDate < startOfToday,
           })),
           gerencialTicketsCount,
           docsTodayCount,
@@ -943,7 +946,7 @@ router.patch(
       const promiseId = parseInt(req.params.id as string, 10);
       const { status } = req.body;
 
-      if (!status || !['CUMPLIDA', 'CANCELADA', 'PENDIENTE', 'INCUMPLIDA'].includes(status)) {
+      if (!status || !['CUMPLIDA', 'CANCELADA', 'PENDIENTE', 'INCUMPLIDA', 'VENCIDA'].includes(status)) {
         res.status(400).json({ success: false, message: 'Estado inválido.' });
         return;
       }

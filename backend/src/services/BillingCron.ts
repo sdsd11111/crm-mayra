@@ -9,6 +9,33 @@ import { calculateClientBalance } from '../utils/balanceUtils';
 import { SriTaskCronService } from './SriTaskCronService';
 import { EmailService } from './EmailService';
 
+const CRON_TZ = 'America/Guayaquil';
+
+/** Un teléfono es utilizable solo si no es el marcador PENDING_<RUC>. */
+function isDeliverablePhone(phone?: string | null): boolean {
+  if (!phone) return false;
+  const raw = String(phone).trim();
+  if (!raw || /^PENDING_/i.test(raw)) return false;
+  const digits = raw.replace(/\D/g, '');
+  return digits.length >= 9 && digits.length <= 15;
+}
+
+/**
+ * Clave YYYY-MM-DD de una fecha.
+ * Las fechas de formulario se guardan como medianoche UTC; en ese caso se usa
+ * el día UTC para no restar un día en Ecuador. Las fechas con hora se pasan a
+ * hora de Ecuador.
+ */
+function dateKeyInEcuador(value: Date): string {
+  const isUtcMidnight =
+    value.getUTCHours() === 0 &&
+    value.getUTCMinutes() === 0 &&
+    value.getUTCSeconds() === 0 &&
+    value.getUTCMilliseconds() === 0;
+  if (isUtcMidnight) return value.toISOString().slice(0, 10);
+  return value.toLocaleDateString('en-CA', { timeZone: CRON_TZ });
+}
+
 export class BillingCron {
   /**
    * Ejecuta la facturación automática para un mes y año específico.
@@ -241,66 +268,133 @@ export class BillingCron {
   }
 
   /**
-   * Revisa promesas de pago vencidas/pendientes y envía recordatorios WhatsApp.
-   * Cron diario a las 09:00 AM.
+   * Revisa promesas de pago vencidas/pendientes y envía UN solo recordatorio
+   * por cliente, con la lista/tabla de todas sus promesas.
+   *
+   * Corre todos los días a las 09:00 (no solo los primeros días del mes).
+   * - El día de la promesa: envía un aviso y la deja PENDIENTE.
+   * - Si no paga: se marca VENCIDA en silencio, sin enviar otro WhatsApp.
+   *   El seguimiento queda para el cobrador o para la cobranza del próximo mes.
    */
   public static async executePromiseReminders(): Promise<{ enqueued: number }> {
     console.log('⏰ [BillingCron] Revisando promesas de pago pendientes para encolar...');
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: CRON_TZ });
 
-    const duePromises = await prisma.paymentPromise.findMany({
-      where: {
-        status: 'PENDIENTE',
-        promisedDate: { lte: tomorrow },
-      },
-      include: {
-        clientOwner: true,
-      },
+    const allPending = await prisma.paymentPromise.findMany({
+      where: { status: 'PENDIENTE' },
+      include: { clientOwner: true },
+      orderBy: { promisedDate: 'asc' },
     });
+
+    // Solo las que vencen hoy o ya están vencidas (no las de mañana).
+    const duePromises = allPending.filter(
+      (p) => dateKeyInEcuador(p.promisedDate) <= todayKey,
+    );
+
+    const byClient = new Map<
+      number,
+      {
+        client: (typeof duePromises)[number]['clientOwner'];
+        promises: typeof duePromises;
+      }
+    >();
+
+    for (const promise of duePromises) {
+      const existing = byClient.get(promise.clientOwnerId);
+      if (existing) {
+        existing.promises.push(promise);
+      } else {
+        byClient.set(promise.clientOwnerId, {
+          client: promise.clientOwner,
+          promises: [promise],
+        });
+      }
+    }
 
     let enqueued = 0;
 
-    for (const promise of duePromises) {
-      const client = promise.clientOwner;
-      if (!client.whatsappPhone) continue;
+    for (const { client, promises } of byClient.values()) {
+      const dueToday = promises.filter(
+        (p) => dateKeyInEcuador(p.promisedDate) === todayKey,
+      );
+      const overdue = promises.filter(
+        (p) => dateKeyInEcuador(p.promisedDate) < todayKey,
+      );
 
-      const isPastDue = promise.promisedDate < today;
+      // Las promesas que ya pasaron su fecha se marcan VENCIDAS en silencio:
+      // no se envía otro WhatsApp. El seguimiento queda para el cobrador o
+      // para la cobranza mensual del próximo mes.
+      if (overdue.length > 0) {
+        await prisma.paymentPromise.updateMany({
+          where: { id: { in: overdue.map((p) => p.id) } },
+          data: { status: 'VENCIDA' },
+        });
+      }
 
-      const message = isPastDue
-        ? `Hola *${client.fullName}*, le saludamos del Estudio Contable Mayra Castillo. 👋\n\n` +
-          `Le recordamos que tenía un compromiso de pago pendiente con nosotros. ` +
-          `¿Pudo realizar el depósito/transferencia? Por favor envíenos el comprobante cuando pueda. 🙏\n\n` +
-          `Nuestras cuentas: Banco Pichincha, Banco de Loja o Cooperativa JEP.`
-        : `Hola *${client.fullName}*, le saludamos del Estudio Contable Mayra Castillo. 📅\n\n` +
-          `Le recordamos que hoy es la fecha acordada para su pago pendiente. ` +
-          `Puede realizar el depósito a nuestras cuentas bancarias y enviarnos el comprobante. ¡Gracias! 💙`;
+      // Solo se envía mensaje si hay al menos una promesa que vence HOY.
+      if (dueToday.length === 0) continue;
+
+      if (!isDeliverablePhone(client.whatsappPhone)) {
+        console.log(
+          `   ℹ️ Promesa(s) de ${client.fullName} omitida(s): teléfono no válido (${client.whatsappPhone}).`,
+        );
+        continue;
+      }
+
+      const detailLines = dueToday.map((p, idx) => {
+        const amount = p.promisedAmount
+          ? `$${Number(p.promisedAmount).toFixed(2)}`
+          : 'Monto no indicado';
+        const date = p.promisedDate.toLocaleDateString('es-EC', {
+          timeZone: CRON_TZ,
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        });
+        const note = p.notes ? ` — ${p.notes}` : '';
+        return `${idx + 1}. *${date}* · ${amount}${note}`;
+      });
+
+      const total = dueToday.reduce(
+        (acc, p) => acc + Number(p.promisedAmount || 0),
+        0,
+      );
+
+      const lines = [
+        `Hola *${client.fullName}*, le saludamos del Estudio Contable Mayra Castillo. 👋`,
+        ``,
+        `Le recordamos que hoy es la fecha acordada para su pago:`,
+        ``,
+        ...detailLines,
+      ];
+
+      if (total > 0) {
+        lines.push('', `*Total prometido:* $${total.toFixed(2)}`);
+      }
+
+      lines.push(
+        '',
+        `Puede realizar el depósito a nuestras cuentas: Banco Pichincha, Banco de Loja o Cooperativa JEP, y enviarnos el comprobante. ¡Gracias! 💙`,
+      );
 
       try {
         await OutboundQueueService.enqueue({
           whatsappPhone: client.whatsappPhone,
           jobType: 'PROMESA_HOY',
-          textContent: message,
+          textContent: lines.join('\n'),
         });
 
-        if (isPastDue) {
-          await prisma.paymentPromise.update({
-            where: { id: promise.id },
-            data: { status: 'VENCIDA' },
-          });
-        }
-
         enqueued++;
-        console.log(`   📱 Recordatorio de promesa encolado para ${client.fullName}`);
+        console.log(
+          `   📱 Recordatorio de ${dueToday.length} promesa(s) del día encolado para ${client.fullName} (${client.whatsappPhone})`,
+        );
       } catch (err) {
         console.error(`   ❌ Error encolando recordatorio a ${client.fullName}:`, err);
       }
     }
 
-    console.log(`⏰ [PromisesReminder] Finalizado: ${enqueued} promesas encoladas.`);
+    console.log(`⏰ [PromisesReminder] Finalizado: ${enqueued} clientes encolados.`);
     return { enqueued };
   }
 
@@ -328,37 +422,72 @@ export class BillingCron {
 
     for (const taxpayer of expiringTaxpayers) {
       const client = taxpayer.clientOwner;
-      if (!client.whatsappPhone) continue;
+      if (!isDeliverablePhone(client.whatsappPhone)) {
+        console.log(
+          `   ℹ️ Alerta de firma omitida para ${client.fullName}: teléfono no válido (${client.whatsappPhone}).`,
+        );
+        continue;
+      }
 
       const daysLeft = Math.ceil(
         (taxpayer.firmaExpira!.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
       );
 
-      // Activar sesión conversacional para captura interactiva guiada
-      await prisma.botSession.upsert({
-        where: { whatsappPhone: client.whatsappPhone },
-        update: {
-          currentFlow: 'FIRMA_STEPS',
-          flowData: {
-            taxpayerId: taxpayer.id,
-            razonSocial: taxpayer.razonSocial,
-            daysLeft,
-            step: 'OFERTA_ENVIADA',
-            startedAt: new Date().toISOString(),
+      // Evitar el spam: un aviso lejano (~30 días) y uno cercano (~5 días).
+      // Se mira la cola para no depender de un campo nuevo en la base.
+      const isNearExpiry = daysLeft <= 5;
+      const lookbackDays = isNearExpiry ? 5 : 25;
+      const alertJobType = isNearExpiry ? 'FIRMA_CADUCA_5' : 'FIRMA_CADUCA';
+      const recentAlert = await prisma.outboundQueueJob.findFirst({
+        where: {
+          whatsappPhone: client.whatsappPhone.replace(/\D/g, ''),
+          jobType: alertJobType,
+          createdAt: {
+            gte: new Date(today.getTime() - lookbackDays * 24 * 60 * 60 * 1000),
           },
         },
-        create: {
-          whatsappPhone: client.whatsappPhone,
-          currentFlow: 'FIRMA_STEPS',
-          flowData: {
-            taxpayerId: taxpayer.id,
-            razonSocial: taxpayer.razonSocial,
-            daysLeft,
-            step: 'OFERTA_ENVIADA',
-            startedAt: new Date().toISOString(),
-          },
-        },
+        select: { id: true },
       });
+
+      if (recentAlert) {
+        console.log(
+          `   ℹ️ Alerta de firma para ${client.fullName} ya enviada recientemente; se omite.`,
+        );
+        continue;
+      }
+
+      // No sobrescribir un flujo de firma que el cliente ya esté respondiendo.
+      const existingSession = await prisma.botSession.findUnique({
+        where: { whatsappPhone: client.whatsappPhone },
+        select: { currentFlow: true },
+      });
+
+      if (!existingSession || existingSession.currentFlow !== 'FIRMA_STEPS') {
+        await prisma.botSession.upsert({
+          where: { whatsappPhone: client.whatsappPhone },
+          update: {
+            currentFlow: 'FIRMA_STEPS',
+            flowData: {
+              taxpayerId: taxpayer.id,
+              razonSocial: taxpayer.razonSocial,
+              daysLeft,
+              step: 'OFERTA_ENVIADA',
+              startedAt: new Date().toISOString(),
+            },
+          },
+          create: {
+            whatsappPhone: client.whatsappPhone,
+            currentFlow: 'FIRMA_STEPS',
+            flowData: {
+              taxpayerId: taxpayer.id,
+              razonSocial: taxpayer.razonSocial,
+              daysLeft,
+              step: 'OFERTA_ENVIADA',
+              startedAt: new Date().toISOString(),
+            },
+          },
+        });
+      }
 
       const message =
         `🔐 *Aviso Preventivo de Firma Electrónica* — Estudio Contable Mayra Castillo\n\n` +
@@ -369,11 +498,13 @@ export class BillingCron {
       try {
         await OutboundQueueService.enqueue({
           whatsappPhone: client.whatsappPhone,
-          jobType: 'FIRMA_CADUCA',
+          jobType: alertJobType,
           textContent: message,
         });
         enqueued++;
-        console.log(`   🔑 Alerta y flujo de firma a 30 días encolada para ${client.fullName} — ${taxpayer.razonSocial} (${daysLeft} días)`);
+        console.log(
+          `   🔑 Alerta de firma (${isNearExpiry ? '5 días' : '30 días'}) encolada para ${client.fullName} — ${taxpayer.razonSocial} (${daysLeft} días)`,
+        );
       } catch (err) {
         console.error(`   ❌ Error encolando alerta firma a ${client.fullName}:`, err);
       }
@@ -397,7 +528,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando CobranzaCron:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     // 3. Recordatorios de promesas de pago: Diario a las 09:00 AM
     cron.schedule('0 9 * * *', async () => {
@@ -406,7 +537,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando PromisesReminder:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     // 5. Recordatorios de cargos recurrentes manuales: Diario a las 09:05 AM
     cron.schedule('5 9 * * *', async () => {
@@ -415,7 +546,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando RecurringChargesReminder:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     // 4. Alertas de firma electrónica por expirar: Diario a las 08:00 AM
     cron.schedule('0 8 * * *', async () => {
@@ -424,7 +555,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando FirmaExpiryCron:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     // 5. Generador Automático de Tareas SRI (Regla Días Pares / 1 día antes): Diario a las 08:00 AM
     cron.schedule('0 8 * * *', async () => {
@@ -434,7 +565,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando SriTaskCron:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     // 6. Auto-reactivación del Bot WhatsApp tras 1 hora de inactividad humana (cada 15 min)
     cron.schedule('*/15 * * * *', async () => {
@@ -443,7 +574,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando BotAutoReactivate:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     // 7. Campaña Semestral de Proyección de Impuesto a la Renta (15 de Mayo y 15 de Octubre a las 09:10 AM)
     cron.schedule('10 9 15 5 *', async () => {
@@ -452,7 +583,7 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando ProyeccionRenta Mayo:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     cron.schedule('10 9 15 10 *', async () => {
       try {
@@ -460,14 +591,14 @@ export class BillingCron {
       } catch (err) {
         console.error('❌ Error ejecutando ProyeccionRenta Octubre:', err);
       }
-    });
+    }, { timezone: CRON_TZ });
 
     console.log('⏰ BillingCron iniciado con 8 jobs programados:');
     console.log('   📋 Facturación automática: Por tarea completada (9no dígito / +1)');
     console.log('   📲 Cobranza WhatsApp: Días 1-5 de mes a las 09:00 AM');
     console.log('   📅 Recordatorio promesas: Diario a las 09:00 AM');
     console.log('   🔁 Recordatorio cargos recurrentes: Diario a las 09:05 AM');
-    console.log('   🔑 Alerta firmas .p12: Diario a las 08:00 AM');
+    console.log('   🔑 Alerta firmas .p12: Diario a las 08:00 AM (30 y 5 días)');
     console.log('   ⚡ Tareas Calendario Completo (SRI/IESS/SUT/Supercias/Patentes): Diario a las 08:00 AM');
     console.log('   📊 Proyecciones de Renta: 15 de Mayo y 15 de Octubre a las 09:10 AM');
   }

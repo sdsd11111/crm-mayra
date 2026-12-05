@@ -331,6 +331,24 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
       return;
     }
 
+    const isAdmin = req.user!.role === 'ADMIN_MAYRA';
+    const ownsTask =
+      previous.assignedToId === req.user!.id || previous.createdById === req.user!.id;
+    if (!isAdmin && !ownsTask) {
+      res.status(403).json({
+        success: false,
+        message: 'Acceso denegado: solo puedes actualizar tus propias tareas.',
+      });
+      return;
+    }
+    if (!isAdmin && assignedToId !== undefined) {
+      res.status(403).json({
+        success: false,
+        message: 'Acceso denegado: solo la Ing. Mayra puede reasignar tareas.',
+      });
+      return;
+    }
+
     const dataToUpdate: any = {};
     if (status) {
       dataToUpdate.status = status;
@@ -416,6 +434,22 @@ router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
     const id = parseInt(req.params.id as string, 10);
     if (isNaN(id)) {
       res.status(400).json({ success: false, message: 'ID inválido.' });
+      return;
+    }
+
+    const existingTask = await prisma.task.findUnique({
+      where: { id },
+      select: { createdById: true, assignedToId: true },
+    });
+    if (!existingTask) {
+      res.status(404).json({ success: false, message: 'Tarea no encontrada.' });
+      return;
+    }
+    if (req.user!.role !== 'ADMIN_MAYRA' && existingTask.createdById !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: 'Acceso denegado: solo la Ing. Mayra puede eliminar tareas.',
+      });
       return;
     }
 

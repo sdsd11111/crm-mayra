@@ -13,3 +13,4 @@ services:
     environment:
       - PORT=4000
       - NODE_ENV=production
+      - TZ=America/Guayaquil

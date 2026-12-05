@@ -5,6 +5,7 @@ import { EvolutionApiService } from '../EvolutionApiService';
 export class OutboundQueueService {
   private static isRunning = false;
   private static workerInterval: NodeJS.Timeout | null = null;
+  private static lastRecoveryAt = 0;
 
   /**
    * Encola un nuevo trabajo de salida persistente en MySQL
@@ -18,13 +19,16 @@ export class OutboundQueueService {
     scheduledFor,
   }: {
     whatsappPhone: string;
-    jobType: 'COBRANZA_MENSUAL' | 'PROMESA_HOY' | 'FIRMA_CADUCA' | 'PROYECCION_RENTA';
+    jobType: 'COBRANZA_MENSUAL' | 'PROMESA_HOY' | 'FIRMA_CADUCA' | 'FIRMA_CADUCA_5' | 'PROYECCION_RENTA';
     textContent: string;
     mediaUrl?: string;
     fileName?: string;
     scheduledFor?: Date;
   }): Promise<number> {
     const cleanPhone = whatsappPhone.replace(/\D/g, '');
+    if (/^PENDING_/i.test(String(whatsappPhone).trim()) || cleanPhone.length < 9 || cleanPhone.length > 15) {
+      throw new Error(`Teléfono no válido para WhatsApp: ${whatsappPhone}`);
+    }
     const job = await prisma.outboundQueueJob.create({
       data: {
         whatsappPhone: cleanPhone,
@@ -93,13 +97,50 @@ export class OutboundQueueService {
   }
 
   /**
+   * Normaliza el estado viejo 'PENDIENTE' y recupera jobs que quedaron
+   * atascados en 'PROCESSING' (por reinicio o caída) hace más de 10 minutos.
+   */
+  private static async recoverStuckJobs(): Promise<void> {
+    await prisma.outboundQueueJob.updateMany({
+      where: { status: 'PENDIENTE' },
+      data: { status: 'PENDING' },
+    });
+
+    const cutoff = new Date(Date.now() - 10 * 60 * 1000);
+    const recovered = await prisma.outboundQueueJob.updateMany({
+      where: {
+        status: 'PROCESSING',
+        createdAt: { lt: cutoff },
+      },
+      data: { status: 'PENDING' },
+    });
+
+    if (recovered.count > 0) {
+      console.log(
+        `♻️ [OutboundQueue] ${recovered.count} job(s) atascados en PROCESSING devueltos a PENDING.`,
+      );
+    }
+  }
+
+  /**
    * Inicia el ciclo del worker
    */
   public static startWorker(): void {
     if (this.workerInterval) return;
 
+    // Recuperar jobs que quedaron trabados antes de arrancar.
+    void this.recoverStuckJobs();
+
     this.workerInterval = setInterval(async () => {
       if (this.isRunning) return;
+
+      // Cada 5 minutos, recuperar jobs viejos en PROCESSING o con estado PENDIENTE.
+      if (Date.now() - this.lastRecoveryAt > 5 * 60 * 1000) {
+        this.lastRecoveryAt = Date.now();
+        await this.recoverStuckJobs().catch((err) =>
+          console.error('[OutboundQueueService] Error recuperando jobs:', err),
+        );
+      }
 
       // 1. Respetar ventana de horario hábil en Ecuador
       if (!this.isWithinAllowedSchedule()) {
@@ -159,6 +200,13 @@ export class OutboundQueueService {
           number: nextJob.whatsappPhone,
           text: nextJob.textContent,
         });
+      }
+
+      // 2.1 Si Evolution no confirma el envío, NO marcar como SENT.
+      if (!sendResult || sendResult.success === false) {
+        throw new Error(
+          sendResult?.error || 'Evolution API no confirmó el envío del mensaje.',
+        );
       }
 
       // 3. REGISTRO OBLIGATORIO: Guardar evolutionMessageId para que el escudo fromMe NO auto-pause el bot
@@ -224,7 +272,7 @@ export class OutboundQueueService {
    */
   public static async enqueueBatch(jobs: Array<{
     whatsappPhone: string;
-    jobType: 'COBRANZA_MENSUAL' | 'PROMESA_HOY' | 'FIRMA_CADUCA' | 'PROYECCION_RENTA';
+    jobType: 'COBRANZA_MENSUAL' | 'PROMESA_HOY' | 'FIRMA_CADUCA' | 'FIRMA_CADUCA_5' | 'PROYECCION_RENTA';
     textContent: string;
     mediaUrl?: string;
     fileName?: string;
@@ -232,9 +280,17 @@ export class OutboundQueueService {
   }>): Promise<{ count: number }> {
     if (jobs.length === 0) return { count: 0 };
 
+    const validJobs = jobs.filter((j) => {
+      const raw = String(j.whatsappPhone || '').trim();
+      if (!raw || /^PENDING_/i.test(raw)) return false;
+      const digits = raw.replace(/\D/g, '');
+      return digits.length >= 9 && digits.length <= 15;
+    });
+    if (validJobs.length === 0) return { count: 0 };
+
     const now = new Date();
     const result = await prisma.outboundQueueJob.createMany({
-      data: jobs.map(j => ({
+      data: validJobs.map(j => ({
         whatsappPhone: j.whatsappPhone.replace(/\D/g, ''),
         jobType: j.jobType,
         textContent: j.textContent,

@@ -107,13 +107,19 @@ export class SriTaskCronService {
           continue;
         }
 
-        // Verificar si ya tiene documento de esta categoría cargado en este período
+        // Verificar si ya tiene documento de ESTA obligación cargado en este período.
+        // Se usa serviceTag (código de obligación) y se conserva el fallback por
+        // categoría para documentos antiguos.
         const existingDoc = await prisma.document.findFirst({
           where: {
             taxpayerId: t.id,
             periodYear: year,
             periodMonth: month,
-            category: ob.docCategory,
+            OR: [
+              { serviceTag: ob.code },
+              { serviceTag: ob.docCategory },
+              { serviceTag: null, category: ob.docCategory },
+            ],
           },
           select: { id: true },
         });
