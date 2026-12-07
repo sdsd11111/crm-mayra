@@ -8,6 +8,7 @@ import Navbar from '@/components/Navbar';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { matchesClientSearch } from '@/utils/clientSearch';
 import {
   DollarSign,
   TrendingUp,
@@ -554,15 +555,9 @@ function DashboardView() {
   const totalDebt = debtors.reduce((acc, d) => acc + d.saldoPendiente, 0);
 
   const filteredClients = clients.filter((c) => {
-    const q = clientSearch.toLowerCase().trim();
+    const q = clientSearch.trim();
     if (!q) return false;
-    return (
-      c.fullName?.toLowerCase().includes(q) ||
-      c.whatsappPhone?.includes(q) ||
-      c.taxpayers?.some(
-        (t: any) => t.razonSocial?.toLowerCase().includes(q) || t.ruc?.toLowerCase().includes(q)
-      )
-    );
+    return matchesClientSearch(c, q);
   });
 
   const nowForTasks = new Date();
@@ -1072,7 +1067,7 @@ function DashboardView() {
                   <div>
                     <h2 className="text-sm font-bold text-[#1E2A3C] leading-none">Tareas Pendientes</h2>
                     <span className="text-[10px] text-gray-400">
-                      {isAdmin ? 'Tus pendientes' : 'Asignadas a ti'}
+                      {isAdmin ? 'Tus pendientes' : 'Todas las tareas del equipo'}
                     </span>
                   </div>
                 </div>
@@ -1504,15 +1499,7 @@ function DashboardView() {
                 {abonoClientSearch.trim() && !selectedClientId && (
                   <div className="absolute z-30 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-lg divide-y divide-gray-100">
                     {clients
-                      .filter((c) => {
-                        const lower = abonoClientSearch.toLowerCase();
-                        return (
-                          c.fullName?.toLowerCase().includes(lower) ||
-                          (c as any).ruc?.toLowerCase().includes(lower) ||
-                          (c as any).whatsappPhone?.toLowerCase().includes(lower) ||
-                          (c as any).phone?.toLowerCase().includes(lower)
-                        );
-                      })
+                      .filter((c) => matchesClientSearch(c, abonoClientSearch))
                       .slice(0, 12)
                       .map((c) => (
                         <button
@@ -1531,15 +1518,7 @@ function DashboardView() {
                           </span>
                         </button>
                       ))}
-                    {clients.filter((c) => {
-                      const lower = abonoClientSearch.toLowerCase();
-                      return (
-                        c.fullName?.toLowerCase().includes(lower) ||
-                        (c as any).ruc?.toLowerCase().includes(lower) ||
-                        (c as any).whatsappPhone?.toLowerCase().includes(lower) ||
-                        (c as any).phone?.toLowerCase().includes(lower)
-                      );
-                    }).length === 0 && (
+                    {clients.filter((c) => matchesClientSearch(c, abonoClientSearch)).length === 0 && (
                       <div className="px-3 py-2 text-xs text-gray-400">No se encontraron contribuyentes</div>
                     )}
                   </div>

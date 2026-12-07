@@ -4,6 +4,7 @@ import { ClientProfileData } from '../types';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
 import { extractNovenoDigito } from '../../../utils/sriUtils';
 import { digitsOnly, phoneMatchKey } from '../../../utils/phoneUtils';
+import { getFirstName } from '../../../utils/nameUtils';
 
 export interface IdentityCandidate {
   clientOwnerId: number;
@@ -45,6 +46,7 @@ export class ClientLookupSkill {
     return {
       id: found.id,
       fullName: found.fullName,
+      firstName: getFirstName(found.fullName),
       whatsappPhone: found.whatsappPhone,
       isVip: found.isVip,
       taxpayers: (found.taxpayers || []).map((t: any) => ({

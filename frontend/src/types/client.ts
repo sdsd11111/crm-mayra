@@ -69,6 +69,16 @@ export interface TaxpayerItem {
   updatedAt: string;
 }
 
+export interface ServiceLogItem {
+  id: number;
+  concept: string;
+  periodText: string | null;
+  entryDate: string;
+  entryType: string;
+  taxpayerId: number | null;
+  createdBy?: { fullName?: string | null } | null;
+}
+
 export interface ClientOwnerItem {
   id: number;
   fullName: string;
@@ -85,6 +95,8 @@ export interface ClientOwnerItem {
   saldoPendienteTotal?: number;
   totalMovimientos?: number;
   ledgerEntries?: LedgerEntryItem[];
+  // Solo presente para ASISTENTE: registros +1 sin montos.
+  serviceLogs?: ServiceLogItem[];
 }
 
 export interface LedgerEntryItem {

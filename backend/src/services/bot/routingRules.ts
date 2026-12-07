@@ -3,6 +3,8 @@
 // Reglas deterministas de enrutamiento del bot. Se usan como escudo
 // para no depender exclusivamente de lo que decida el LLM.
 
+import { getFirstName } from '../../utils/nameUtils';
+
 export type BotTransferQueue = 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
 
 const DEV_IVA_RE = /devoluci[oó]n(?:\s+de)?\s+iva|tercera\s+edad|3ra\s+edad|discapacidad/i;
@@ -64,7 +66,7 @@ export function buildProspectSubject(
 
 /** Respuesta natural para el cliente cuando se guardó un prospecto. */
 export function buildProspectFallback(fullName?: string | null, reason?: string | null): string {
-  const firstName = String(fullName || '').trim().split(/\s+/)[0] || '';
+  const firstName = getFirstName(fullName);
   const motive = String(reason || '').trim() || 'su consulta';
   return `Gracias${firstName ? `, ${firstName}` : ''}. Ya registré sus datos; le paso con la Ing. Mayra Castillo para que le ayude con ${motive}.`;
 }

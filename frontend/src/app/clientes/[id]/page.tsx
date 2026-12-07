@@ -55,6 +55,18 @@ const REGIMEN_LABEL: Record<string, string> = {
   INACTIVO_CERRADO: 'Inactivo / Cerrado',
 };
 
+/** PIN de 4 dígitos para el bot de WhatsApp. */
+const generateClientPin = (): string =>
+  String(Math.floor(1000 + Math.random() * 9000));
+
+/** Normaliza un nombre de servicio para comparar "Declaración IVA" con "declaracion iva". */
+const normalizeServiceConcept = (value: string | null | undefined): string =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
 const OBLIGACIONES = [
   { key: 'checkDecla', detalleKey: 'declaDetalle', label: 'DECLA' },
   { key: 'checkIva', detalleKey: 'ivaDetalle', label: 'IVA' },
@@ -720,6 +732,10 @@ function ClientDetailView() {
   const [ownerIsVip, setOwnerIsVip] = useState(false);
   const [ownerConsent, setOwnerConsent] = useState(false);
   const [ownerNotes, setOwnerNotes] = useState('');
+  const [serviceLogFeedback, setServiceLogFeedback] = useState<{
+    type: 'ok' | 'warn' | 'error';
+    text: string;
+  } | null>(null);
 
   // ── Formulario Tab 2: Empresa activa (Taxpayer) ───────────────────────────
   const [editRazonSocial, setEditRazonSocial] = useState('');
@@ -1094,6 +1110,18 @@ function ClientDetailView() {
       ];
     }
     setEditBillServices(parsedSv);
+  };
+
+  const handleOwnerPhoneChange = (value: string) => {
+    setOwnerPhone(value);
+    if (isAssistant) return;
+    const trimmed = value.trim();
+    const digits = trimmed.replace(/\D/g, '');
+    const isRealPhone = !/^PENDING_/i.test(trimmed) && digits.length >= 9;
+    // Genera el PIN solo si aún no tiene uno (o tiene el 0000 por defecto).
+    if (isRealPhone && (!ownerPin || ownerPin === '0000')) {
+      setOwnerPin(generateClientPin());
+    }
   };
 
   const handleOpenEditModal = (initialTab: EditModalTab = 'OWNER', targetTaxpayer?: TaxpayerItem | null) => {
@@ -1611,7 +1639,9 @@ function ClientDetailView() {
                 </div>
                 <div className="flex items-center gap-3 mt-1 text-sm text-slate-600">
                   <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {client.whatsappPhone}</span>
-                  <span className="flex items-center gap-1"><Key className="w-3.5 h-3.5" /> PIN: <span className="font-mono font-bold text-slate-800">{client.securityPin}</span></span>
+                  {!isAssistant && (
+                    <span className="flex items-center gap-1"><Key className="w-3.5 h-3.5" /> PIN: <span className="font-mono font-bold text-slate-800">{client.securityPin}</span></span>
+                  )}
                   <span className="text-slate-400">• {client.taxpayers.length} empresa(s)</span>
                 </div>
               </div>
@@ -1810,9 +1840,23 @@ function ClientDetailView() {
                     </div>
                   </div>
 
+                  {serviceLogFeedback && (
+                    <div
+                      className={`mb-3 px-3 py-2 rounded-lg text-xs font-medium border ${
+                        serviceLogFeedback.type === 'ok'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : serviceLogFeedback.type === 'warn'
+                            ? 'bg-amber-50 border-amber-200 text-amber-800'
+                            : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
+                    >
+                      {serviceLogFeedback.text}
+                    </div>
+                  )}
+
                   <div className="space-y-4">
                     {client.taxpayers.map((tp: any) => {
-                      let services: Array<{ concepto: string; freq?: string; code?: string }> = [];
+                      let services: Array<{ id?: string; concepto: string; freq?: string; code?: string }> = [];
                       const raw = tp.servicesBreakdown || tp.declaDetalle;
                       if (raw && raw.trim().startsWith('[')) {
                         try {
@@ -1821,6 +1865,7 @@ function ClientDetailView() {
                             services = parsed
                               .filter((s: any) => s && s.concepto)
                               .map((s: any) => ({
+                                id: s.id,
                                 concepto: s.concepto,
                                 freq: s.freq || 'MENSUAL',
                                 code: s.code,
@@ -1834,56 +1879,87 @@ function ClientDetailView() {
                         <div key={tp.id}>
                           <p className="text-xs font-bold text-slate-700 mb-2">{tp.razonSocial}</p>
                           <div className="space-y-1.5">
-                            {services.map((sv, idx) => (
-                              <div
-                                key={`${tp.id}-${idx}`}
-                                className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
-                              >
-                                <div className="min-w-0">
-                                  <span className="text-xs font-medium text-slate-700 truncate block">
-                                    {sv.concepto}
-                                  </span>
-                                  <span className="text-[10px] text-slate-400">{sv.freq || 'MENSUAL'}</span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const fecha = window.prompt(
-                                      `Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`,
-                                      new Date().toISOString().slice(0, 10)
-                                    );
-                                    if (!fecha) return;
-                                    try {
-                                      const res = await fetch('/api/ledger/service-log', {
-                                        method: 'POST',
-                                        headers: {
-                                          'Content-Type': 'application/json',
-                                          Authorization: `Bearer ${token}`,
-                                        },
-                                        body: JSON.stringify({
-                                          clientOwnerId: client.id,
-                                          taxpayerId: tp.id,
-                                          concept: sv.concepto,
-                                          periodText: fecha.slice(0, 7),
-                                          entryDate: `${fecha}T12:00:00`,
-                                        }),
-                                      });
-                                      const json = await res.json();
-                                      if (!res.ok || !json.success) {
-                                        throw new Error(json.message || 'Error al registrar.');
-                                      }
-                                      await fetchClient();
-                                    } catch (err: any) {
-                                      alert(err.message || 'Error al registrar servicio.');
-                                    }
-                                  }}
-                                  className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition-colors"
-                                  title="Registrar servicio realizado (+1)"
+                            {services.map((sv, idx) => {
+                              const logs = (client.serviceLogs || []).filter(
+                                (log) =>
+                                  log.taxpayerId === tp.id &&
+                                  log.entryType === 'CARGO_MANUAL' &&
+                                  normalizeServiceConcept(log.concept) ===
+                                    normalizeServiceConcept(sv.concepto),
+                              );
+                              const lastLog = logs[0];
+
+                              return (
+                                <div
+                                  key={`${tp.id}-${idx}`}
+                                  className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
                                 >
-                                  +1
-                                </button>
-                              </div>
-                            ))}
+                                  <div className="min-w-0">
+                                    <span className="text-xs font-medium text-slate-700 truncate block">
+                                      {sv.concepto}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400">{sv.freq || 'MENSUAL'}</span>
+                                    {logs.length > 0 && (
+                                      <span className="text-[10px] text-emerald-600 font-semibold block">
+                                        Registrado {logs.length} {logs.length === 1 ? 'vez' : 'veces'}
+                                        {lastLog
+                                          ? ` · último ${new Date(lastLog.entryDate).toLocaleDateString('es-EC')}`
+                                          : ''}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      setServiceLogFeedback(null);
+                                      const fecha = window.prompt(
+                                        `Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`,
+                                        new Date().toISOString().slice(0, 10)
+                                      );
+                                      if (!fecha) return;
+                                      try {
+                                        const res = await fetch('/api/ledger/service-log', {
+                                          method: 'POST',
+                                          headers: {
+                                            'Content-Type': 'application/json',
+                                            Authorization: `Bearer ${token}`,
+                                          },
+                                          body: JSON.stringify({
+                                            clientOwnerId: client.id,
+                                            taxpayerId: tp.id,
+                                            concept: sv.concepto,
+                                            code: sv.code,
+                                            serviceId: sv.id,
+                                            periodText: fecha.slice(0, 7),
+                                            entryDate: `${fecha}T12:00:00`,
+                                          }),
+                                        });
+                                        const json = await res.json();
+                                        if (!res.ok || !json.success) {
+                                          throw new Error(json.message || 'Error al registrar.');
+                                        }
+                                        setServiceLogFeedback({
+                                          type: json.amountConfigured === false ? 'warn' : 'ok',
+                                          text:
+                                            json.message ||
+                                            'Servicio registrado y cargado a la cartera.',
+                                        });
+                                        await fetchClient();
+                                      } catch (err: any) {
+                                        setServiceLogFeedback({
+                                          type: 'error',
+                                          text: err.message || 'Error al registrar servicio.',
+                                        });
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition-colors"
+                                    title="Registrar servicio realizado (+1)"
+                                  >
+                                    +1
+                                  </button>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       );
@@ -2928,7 +3004,7 @@ function ClientDetailView() {
                           </div>
                           <div>
                             <label className="block text-xs font-semibold text-slate-600 mb-1">WhatsApp *</label>
-                            <input type="text" value={ownerPhone} onChange={e => setOwnerPhone(e.target.value)} required
+                            <input type="text" value={ownerPhone} onChange={e => handleOwnerPhoneChange(e.target.value)} required
                               className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
                           </div>
                           <div>
@@ -2936,11 +3012,32 @@ function ClientDetailView() {
                             <input type="email" value={ownerEmail} onChange={e => setOwnerEmail(e.target.value)} placeholder="cliente@ejemplo.com"
                               className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
                           </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-600 mb-1">PIN de Seguridad (4 dígitos)</label>
-                            <input type="text" maxLength={4} value={ownerPin} onChange={e => setOwnerPin(e.target.value)}
-                              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
-                          </div>
+                          {!isAssistant && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-xs font-semibold text-slate-600">PIN de Seguridad (4 dígitos)</label>
+                                <button
+                                  type="button"
+                                  onClick={() => setOwnerPin(generateClientPin())}
+                                  className="text-[10px] font-bold text-[#166BA3] hover:underline"
+                                >
+                                  Generar
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={4}
+                                value={ownerPin}
+                                onChange={e => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                placeholder="Se genera automáticamente"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                              />
+                              <p className="text-[10px] text-slate-400 mt-1">
+                                Se genera solo al escribir un WhatsApp real. Puedes cambiarlo manualmente.
+                              </p>
+                            </div>
+                          )}
                           <div className="md:col-span-2">
                             <label className="block text-xs font-semibold text-slate-600 mb-1">Notas internas</label>
                             <textarea rows={3} value={ownerNotes} onChange={e => setOwnerNotes(e.target.value)}

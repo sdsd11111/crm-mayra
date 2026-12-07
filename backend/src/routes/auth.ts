@@ -209,7 +209,7 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response):
     }
 
     const targetId = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-    const { fullName, phone, role, password, isActive, avatarUrl } = req.body;
+    const { username, fullName, phone, role, password, isActive, avatarUrl } = req.body;
 
     const targetUser = await prisma.user.findUnique({
       where: { id: targetId },
@@ -227,6 +227,25 @@ router.put('/users/:id', authenticateToken, async (req: Request, res: Response):
     }
 
     const updateData: any = {};
+    if (username !== undefined) {
+      const cleanUsername = String(username).trim().toLowerCase().replace(/\s+/g, '');
+      if (cleanUsername.length < 3) {
+        res.status(400).json({ error: 'El nombre de usuario debe tener al menos 3 caracteres.' });
+        return;
+      }
+      if (targetUser.username === 'mayra' && cleanUsername !== 'mayra') {
+        res.status(400).json({ error: 'La cuenta principal de Mayra no puede cambiar de usuario.' });
+        return;
+      }
+      if (cleanUsername !== targetUser.username) {
+        const existing = await prisma.user.findUnique({ where: { username: cleanUsername } });
+        if (existing) {
+          res.status(400).json({ error: `El usuario "${cleanUsername}" ya existe en el sistema.` });
+          return;
+        }
+        updateData.username = cleanUsername;
+      }
+    }
     if (fullName !== undefined) updateData.fullName = String(fullName).trim();
     if (phone !== undefined) updateData.phone = phone ? String(phone).trim() : null;
     if (avatarUrl !== undefined) updateData.avatarUrl = avatarUrl ? String(avatarUrl) : null;

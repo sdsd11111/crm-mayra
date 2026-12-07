@@ -165,19 +165,26 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
     if (parsedTaskId) {
       const task = await prisma.task.findUnique({
         where: { id: parsedTaskId },
-        select: { assignedToId: true, createdById: true, description: true },
+        select: {
+          assignedToId: true,
+          createdById: true,
+          description: true,
+          assignedTo: { select: { role: true } },
+        },
       });
       if (!task) {
         res.status(404).json({ success: false, message: 'Tarea vinculada no encontrada.' });
         return;
       }
       const isAdmin = req.user!.role === 'ADMIN_MAYRA';
+      const isAssistant = req.user!.role === 'ASISTENTE';
       const ownsTask =
         task.assignedToId === req.user!.id || task.createdById === req.user!.id;
-      if (!isAdmin && !ownsTask) {
+      const assignedToAssistant = task.assignedTo?.role === 'ASISTENTE';
+      if (!isAdmin && !ownsTask && !(isAssistant && assignedToAssistant)) {
         res.status(403).json({
           success: false,
-          message: 'Acceso denegado: solo puedes subir documentos a tus propias tareas.',
+          message: 'Acceso denegado: solo puedes subir documentos a tareas del equipo operativo.',
         });
         return;
       }

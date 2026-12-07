@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import { ClientOwnerItem, TaxpayerItem, TaxRegime } from '@/types/client';
+import { matchesClientSearch } from '@/utils/clientSearch';
 import Link from 'next/link';
 import {
   Search,
@@ -325,21 +326,9 @@ function ClientesView() {
   // Filtrado reactivo en Frontend
   const filteredClients = useMemo(() => {
     return clients.filter((client) => {
-      // Filtro de texto
-      const q = search.toLowerCase().trim();
-      const qDigits = q.replace(/\D/g, '');
-      const matchOwner =
-        client.fullName.toLowerCase().includes(q) ||
-        client.whatsappPhone.toLowerCase().includes(q) ||
-        (qDigits.length >= 6 && client.whatsappPhone.includes(qDigits.slice(-9)));
-
-      const matchTaxpayer = client.taxpayers.some((t) => {
-        const matchName = t.razonSocial.toLowerCase().includes(q);
-        const matchRuc = t.ruc?.toLowerCase().includes(q);
-        return matchName || matchRuc;
-      });
-
-      if (q && !matchOwner && !matchTaxpayer) return false;
+      // Filtro de texto: tolera orden de palabras, tildes y mayúsculas.
+      const q = search.trim();
+      if (q && !matchesClientSearch(client, q)) return false;
 
       // Filtro de pestaña de régimen
       if (activeTab !== 'ALL') {

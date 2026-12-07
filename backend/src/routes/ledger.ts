@@ -8,6 +8,7 @@ import { EvolutionApiService } from '../services/EvolutionApiService';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { BillingCron } from '../services/BillingCron';
 import { calculateClientBalance } from '../utils/balanceUtils';
+import { parseServiceArray, parsePriceMap } from '../utils/serviceSync';
 import { EntryType, BankAccount } from '@prisma/client';
 
 const router = Router();
@@ -93,20 +94,97 @@ router.get(
 
 /**
  * POST /api/ledger/service-log
- * Registra la realización de un servicio (+1) por parte de asistentes o admin, sin exponer precios.
+ * Registra la realización de un servicio (+1) por parte de asistentes o admin.
+ *
+ * - Busca el valor configurado del servicio (servicesBreakdown / servicePrices)
+ *   sin que la asistente tenga que enviarlo ni verlo.
+ * - Crea un cargo real en la cartera, para que el estado de cuenta de Mayra
+ *   aumente.
+ * - Si el servicio está en $0, registra el +1 con valor 0 y avisa que falta
+ *   configurar el precio.
  */
+function normalizeServiceConcept(value: string | null | undefined): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
 router.post(
   '/service-log',
   requireRole(['ADMIN_MAYRA', 'ASISTENTE']),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      const { clientOwnerId, taxpayerId, concept, periodText, entryDate } = req.body;
+      const { clientOwnerId, taxpayerId, concept, code, periodText, entryDate } = req.body;
       if (!clientOwnerId || !concept) {
         res.status(400).json({ success: false, message: 'clientOwnerId y concept son obligatorios.' });
         return;
       }
 
+      const parsedClientOwnerId = parseInt(clientOwnerId, 10);
       const parsedTaxpayerId = taxpayerId ? parseInt(taxpayerId, 10) : null;
+
+      let taxpayer: {
+        id: number;
+        clientOwnerId: number;
+        servicesBreakdown: string | null;
+        servicePrices: string | null;
+        autoBillAmount: any;
+      } | null = null;
+
+      if (parsedTaxpayerId) {
+        taxpayer = await prisma.taxpayer.findUnique({
+          where: { id: parsedTaxpayerId },
+          select: {
+            id: true,
+            clientOwnerId: true,
+            servicesBreakdown: true,
+            servicePrices: true,
+            autoBillAmount: true,
+          },
+        });
+        if (!taxpayer || taxpayer.clientOwnerId !== parsedClientOwnerId) {
+          res.status(400).json({
+            success: false,
+            message: 'La empresa indicada no pertenece a este cliente.',
+          });
+          return;
+        }
+      }
+
+      // ── Buscar el valor del servicio sin exponerlo a la asistente ──────────
+      const cleanCode = code ? String(code).trim() : '';
+      const cleanConcept = normalizeServiceConcept(concept);
+      let unitPrice = 0;
+      if (taxpayer) {
+        const prices = parsePriceMap(taxpayer.servicePrices);
+        const services = parseServiceArray(taxpayer.servicesBreakdown);
+
+        if (cleanCode && Number(prices[cleanCode]) > 0) {
+          unitPrice = Number(prices[cleanCode]);
+        }
+
+        if (!unitPrice && cleanCode) {
+          const byCode = services.find(
+            (s: any) => String(s?.code || '').trim() === cleanCode,
+          );
+          if (byCode && Number(byCode.monto) > 0) unitPrice = Number(byCode.monto);
+        }
+
+        if (!unitPrice) {
+          const byConcept = services.find(
+            (s: any) => normalizeServiceConcept(s?.concepto) === cleanConcept,
+          );
+          if (byConcept && Number(byConcept.monto) > 0) unitPrice = Number(byConcept.monto);
+        }
+
+        // Clientes antiguos: un solo honorario global.
+        if (!unitPrice && services.length === 0 && Number(taxpayer.autoBillAmount) > 0) {
+          unitPrice = Number(taxpayer.autoBillAmount);
+        }
+      }
+
       let finalPeriodText = periodText ? String(periodText).trim() : null;
       if (parsedTaxpayerId && finalPeriodText) {
         const existingSamePeriod = await prisma.ledgerEntry.findFirst({
@@ -117,23 +195,68 @@ router.post(
           },
         });
         if (existingSamePeriod) {
-          finalPeriodText = `${finalPeriodText} · ${String(concept).trim().slice(0, 24)} (${Date.now().toString().slice(-4)})`;
+          const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+          finalPeriodText = `${finalPeriodText} · ${String(concept).trim().slice(0, 24)} (${suffix})`;
+        }
+      }
+
+      // Evitar doble cobro: si el mismo servicio ya fue cargado automáticamente
+      // por una tarea completada en este período, no se duplica.
+      const monthMatch = /^(\d{4})-(\d{2})$/.exec(finalPeriodText || '');
+      if (parsedTaxpayerId && cleanCode && monthMatch) {
+        const autoKey = `SVC-${parsedTaxpayerId}-${cleanCode}-${monthMatch[1]}-${monthMatch[2]}`;
+        const existingAuto = await prisma.ledgerEntry.findFirst({
+          where: {
+            taxpayerId: parsedTaxpayerId,
+            entryType: EntryType.CARGO_AUTOMATICO,
+            periodText: autoKey,
+          },
+          select: { id: true },
+        });
+        if (existingAuto) {
+          res.status(200).json({
+            success: true,
+            message:
+              'Este servicio ya fue cargado automáticamente en este período. No se duplicó el cobro.',
+            amountConfigured: true,
+            duplicated: true,
+            data: { id: existingAuto.id },
+          });
+          return;
         }
       }
 
       const created = await prisma.ledgerEntry.create({
         data: {
-          clientOwnerId: parseInt(clientOwnerId, 10),
+          clientOwnerId: parsedClientOwnerId,
           taxpayerId: parsedTaxpayerId,
           entryType: EntryType.CARGO_MANUAL,
           concept: String(concept).trim(),
-          amount: 0,
+          amount: unitPrice,
           periodText: finalPeriodText,
           entryDate: entryDate ? new Date(entryDate) : new Date(),
+          createdById: req.user!.id,
         },
       });
 
-      res.status(201).json({ success: true, data: created });
+      const amountConfigured = unitPrice > 0;
+
+      // La respuesta NO incluye el monto: la asistente trabaja en modo ciego.
+      res.status(201).json({
+        success: true,
+        message: amountConfigured
+          ? 'Servicio registrado y cargado a la cartera del cliente.'
+          : 'Servicio registrado. Mayra debe configurar el valor para cargarlo a la cartera.',
+        amountConfigured,
+        data: {
+          id: created.id,
+          concept: created.concept,
+          periodText: created.periodText,
+          entryDate: created.entryDate,
+          entryType: created.entryType,
+          taxpayerId: created.taxpayerId,
+        },
+      });
     } catch (error) {
       console.error('Error en POST /api/ledger/service-log:', error);
       res.status(500).json({ success: false, message: 'Error al registrar servicio realizado.' });

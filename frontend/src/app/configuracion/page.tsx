@@ -337,10 +337,12 @@ function ConfiguracionView() {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
+            username: formUsername,
             fullName: formFullName,
             phone: formPhone || null,
             role: formRole,
             avatarUrl: formAvatarUrl || null,
+            ...(formPassword.trim() ? { password: formPassword } : {}),
           }),
         });
         const data = await res.json();
@@ -1393,30 +1395,41 @@ function ConfiguracionView() {
                   El bot notificará a este número cuando se transfiera un cliente.
                 </p>
               </div>
-              {!editingUserId && (
-                <>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Usuario (Login) *</label>
-                    <input
-                      type="text"
-                      required
-                      value={formUsername}
-                      onChange={(e) => setFormUsername(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-[#1E2A3C]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Contraseña *</label>
-                    <input
-                      type="password"
-                      required
-                      value={formPassword}
-                      onChange={(e) => setFormPassword(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-[#1E2A3C]"
-                    />
-                  </div>
-                </>
-              )}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Usuario (Login) *</label>
+                <input
+                  type="text"
+                  required
+                  value={formUsername}
+                  onChange={(e) => setFormUsername(e.target.value)}
+                  disabled={editingUserId !== null && formUsername === 'mayra'}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-[#1E2A3C] disabled:bg-slate-100 disabled:text-slate-400"
+                />
+                {editingUserId !== null && formUsername === 'mayra' && (
+                  <p className="text-[10px] text-gray-400 mt-0.5">
+                    La cuenta principal no puede cambiar de usuario.
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  {editingUserId ? 'Nueva contraseña (opcional)' : 'Contraseña *'}
+                </label>
+                <input
+                  type="password"
+                  required={!editingUserId}
+                  autoComplete="new-password"
+                  placeholder={editingUserId ? 'Dejar vacío para mantener la actual' : ''}
+                  value={formPassword}
+                  onChange={(e) => setFormPassword(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-[#1E2A3C]"
+                />
+                {editingUserId && (
+                  <p className="text-[10px] text-gray-400 mt-0.5">
+                    Escribe una nueva clave solo si deseas cambiarla. Mínimo 4 caracteres.
+                  </p>
+                )}
+              </div>
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-gray-100">
                 <button type="button" onClick={closeUserModal} className="px-3.5 py-2 rounded-xl text-xs text-gray-600">
                   Cancelar

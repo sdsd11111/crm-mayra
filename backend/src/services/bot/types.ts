@@ -11,6 +11,7 @@ export interface ChatMessageItem {
 export interface ClientProfileData {
   id: number;
   fullName: string;
+  firstName?: string;
   whatsappPhone?: string | null;
   isVip?: boolean;
   taxpayers: Array<{

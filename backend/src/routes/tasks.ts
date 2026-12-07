@@ -1,12 +1,14 @@
 // backend/src/routes/tasks.ts
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
+import { Prisma, UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { SriTaskCronService } from '../services/SriTaskCronService';
 import { chargeCompletedTask } from '../services/ServiceBillingService';
 import { TaskNotificationService } from '../services/TaskNotificationService';
+import { sanitizeTaskForDisplay } from '../utils/taskTextUtils';
 import { io } from '../index';
 
 const router = Router();
@@ -29,16 +31,25 @@ function getRequestOrigin(req: Request): string | undefined {
 /**
  * GET /api/tasks
  * Devuelve las tareas:
- * - Si se pasa ?all=true (solo ADMIN_MAYRA en el módulo de gestión): devuelve todas las tareas.
- * - Por defecto (Dashboard y Asistentes): solo devuelve las tareas asignadas al usuario que consulta.
+ * - ADMIN_MAYRA: por defecto sus tareas; con ?all=true, todas.
+ * - ASISTENTE: SIEMPRE todas las tareas del equipo, para que ambas vean
+ *   el trabajo completo y se organicen entre ellas.
  */
 router.get('/', async (req: Request, res: Response): Promise<void> => {
   try {
     const user = req.user!;
     const isAdmin = user.role === 'ADMIN_MAYRA';
+    const isAssistant = user.role === 'ASISTENTE';
     const showAll = isAdmin && req.query.all === 'true';
 
-    const whereCondition = showAll ? {} : { assignedToId: user.id };
+    // Las asistentes ven TODA la cola operativa del equipo (tareas asignadas a
+    // cualquier asistente), para que se organicen entre ellas. No ven las
+    // tareas internas de supervisión de Mayra.
+    const whereCondition: Prisma.TaskWhereInput = isAssistant
+      ? { assignedTo: { role: UserRole.ASISTENTE } }
+      : showAll
+        ? {}
+        : { assignedToId: user.id };
 
     const tasks = await prisma.task.findMany({
       where: whereCondition,
@@ -57,9 +68,19 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
       ],
     });
 
+    const visibleTasks = tasks.map((task) => {
+      const safe = sanitizeTaskForDisplay(task);
+      if (isAssistant) {
+        // Modo ciego: las asistentes no ven montos de servicios.
+        const { serviceAmount, ...rest } = safe as any;
+        return rest;
+      }
+      return safe;
+    });
+
     res.json({
       success: true,
-      tasks,
+      tasks: visibleTasks,
     });
   } catch (error) {
     console.error('Error al listar tareas:', error);
@@ -264,10 +285,14 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
         )
       );
       createdTasks.forEach((t) => {
-        io.emit('task:created', t);
+        io.emit('task:created', sanitizeTaskForDisplay(t));
         TaskNotificationService.notifyAssignedTask(t, 'CREATED', getRequestOrigin(req));
       });
-      res.status(201).json({ success: true, task: createdTasks[0], tasks: createdTasks });
+      res.status(201).json({
+        success: true,
+        task: sanitizeTaskForDisplay(createdTasks[0]),
+        tasks: createdTasks.map((t) => sanitizeTaskForDisplay(t)),
+      });
       return;
     }
 
@@ -296,11 +321,11 @@ router.post('/', upload.single('file'), async (req: Request, res: Response): Pro
     res.status(201).json({
       success: true,
       message: 'Tarea creada exitosamente.',
-      task,
+      task: sanitizeTaskForDisplay(task),
     });
 
     // Tiempo real (Dashboard + Calendario) y aviso al asignado.
-    io.emit('task:created', task);
+    io.emit('task:created', sanitizeTaskForDisplay(task));
     TaskNotificationService.notifyAssignedTask(task, 'CREATED', getRequestOrigin(req));
   } catch (error) {
     console.error('Error al crear tarea:', error);
@@ -324,7 +349,11 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
 
     const previous = await prisma.task.findUnique({
       where: { id },
-      select: { assignedToId: true, createdById: true },
+      select: {
+        assignedToId: true,
+        createdById: true,
+        assignedTo: { select: { role: true } },
+      },
     });
     if (!previous) {
       res.status(404).json({ success: false, message: 'Tarea no encontrada.' });
@@ -332,12 +361,16 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
     }
 
     const isAdmin = req.user!.role === 'ADMIN_MAYRA';
+    const isAssistant = req.user!.role === 'ASISTENTE';
     const ownsTask =
       previous.assignedToId === req.user!.id || previous.createdById === req.user!.id;
-    if (!isAdmin && !ownsTask) {
+    // Las asistentes comparten la cola: pueden gestionar tareas asignadas a
+    // cualquier asistente (no las de supervisión de Mayra).
+    const assignedToAssistant = previous.assignedTo?.role === 'ASISTENTE';
+    if (!isAdmin && !ownsTask && !(isAssistant && assignedToAssistant)) {
       res.status(403).json({
         success: false,
-        message: 'Acceso denegado: solo puedes actualizar tus propias tareas.',
+        message: 'Acceso denegado: solo puedes actualizar tareas del equipo operativo.',
       });
       return;
     }
@@ -407,11 +440,11 @@ router.patch('/:id', upload.single('file'), async (req: Request, res: Response):
     res.json({
       success: true,
       message: 'Tarea actualizada.',
-      task,
+      task: sanitizeTaskForDisplay(task),
     });
 
     // Tiempo real (Dashboard + Calendario) tras cualquier cambio de estado/fecha.
-    io.emit('task:updated', task);
+    io.emit('task:updated', sanitizeTaskForDisplay(task));
 
     const reassigned =
       dataToUpdate.assignedToId !== undefined &&

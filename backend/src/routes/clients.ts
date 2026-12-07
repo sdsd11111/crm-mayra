@@ -41,21 +41,28 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
 
     const whereClient: any = {};
     if (search && typeof search === 'string') {
-      const q = search.trim();
-      whereClient.OR = [
-        { fullName: { contains: q } },
-        { whatsappPhone: { contains: q } },
-        {
-          taxpayers: {
-            some: {
-              OR: [
-                { razonSocial: { contains: q } },
-                { ruc: { contains: q } },
-              ],
+      // Búsqueda tolerante al orden de las palabras:
+      // "cesar reyes" encuentra "Reyes Jaramillo Cesar Augusto".
+      const tokens = search.trim().split(/\s+/).filter(Boolean);
+      if (tokens.length > 0) {
+        whereClient.AND = tokens.map((token) => ({
+          OR: [
+            { fullName: { contains: token } },
+            { whatsappPhone: { contains: token } },
+            { email: { contains: token } },
+            {
+              taxpayers: {
+                some: {
+                  OR: [
+                    { razonSocial: { contains: token } },
+                    { ruc: { contains: token } },
+                  ],
+                },
+              },
             },
-          },
-        },
-      ];
+          ],
+        }));
+      }
     }
 
     if (Object.keys(whereTaxpayer).length > 0) {
@@ -98,7 +105,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
         id: c.id,
         fullName: c.fullName,
         whatsappPhone: c.whatsappPhone,
-        securityPin: c.securityPin,
+        ...(isAssistant ? {} : { securityPin: c.securityPin }),
         isVip: c.isVip,
         dataConsentSigned: c.dataConsentSigned,
         notes: c.notes,
@@ -355,10 +362,34 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
       sanitizeTaxpayerForRole(t, isAssistant)
     );
 
+    // Las asistentes no ven la cartera ni los montos, pero sí necesitan saber
+    // qué servicios ya registraron con el botón +1. Se devuelve solo el
+    // concepto, la fecha y quién lo registró (sin amount).
+    const serviceLogs = isAssistant
+      ? await prisma.ledgerEntry.findMany({
+          where: {
+            clientOwnerId: id,
+            entryType: EntryType.CARGO_MANUAL,
+          },
+          select: {
+            id: true,
+            concept: true,
+            periodText: true,
+            entryDate: true,
+            entryType: true,
+            taxpayerId: true,
+            createdBy: { select: { fullName: true } },
+          },
+          orderBy: { entryDate: 'desc' },
+          take: 200,
+        })
+      : [];
+
     res.json({
       success: true,
       data: {
         ...client,
+        ...(isAssistant ? { securityPin: undefined, serviceLogs } : {}),
         taxpayers: cleanTaxpayers,
         ...(isAssistant
           ? {}
@@ -583,28 +614,44 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
     const isAssistant = req.user?.role === 'ASISTENTE';
     const { fullName, whatsappPhone, email, securityPin, isVip, dataConsentSigned, notes } = req.body;
 
-    // Solo Mayra (ADMIN_MAYRA) puede cambiar el PIN de seguridad de un cliente.
-    const securityPinForUpdate = isAssistant ? undefined : securityPin;
-
     const existingClient = await prisma.clientOwner.findUnique({ where: { id } });
     if (!existingClient) {
       res.status(404).json({ success: false, message: 'Cliente no encontrado.' });
       return;
     }
 
-    const cleanPhone = whatsappPhone ? whatsappPhone.trim().replace(/\D/g, '') : undefined;
-    const isSettingRealPhone = Boolean(cleanPhone && !cleanPhone.startsWith('PENDING_'));
-    const shouldAutoGeneratePin =
-      !isAssistant &&
-      isSettingRealPhone &&
-      (!securityPinForUpdate || securityPinForUpdate === '0000') &&
-      (!existingClient.securityPin || existingClient.securityPin === '0000');
+    const rawPhone = typeof whatsappPhone === 'string' ? whatsappPhone.trim() : '';
+    const isPendingPhone = /^PENDING_/i.test(rawPhone);
+    const phoneDigits = rawPhone.replace(/\D/g, '');
+    const isSettingRealPhone = !isPendingPhone && phoneDigits.length >= 9;
+    // Si el teléfono sigue siendo PENDING_<RUC>, no se guarda como si fuera real.
+    const cleanPhone = rawPhone && !isPendingPhone ? phoneDigits : undefined;
 
-    const finalPin = shouldAutoGeneratePin
-      ? generateRandomPin()
-      : securityPinForUpdate !== undefined
-        ? securityPinForUpdate
-        : undefined;
+    const existingPin = String(existingClient.securityPin || '').trim();
+    const existingPinIsDefault = !existingPin || existingPin === '0000';
+    const incomingPin = typeof securityPin === 'string' ? securityPin.trim() : '';
+
+    if (!isAssistant && incomingPin && !/^\d{4}$/.test(incomingPin)) {
+      res.status(400).json({ success: false, message: 'El PIN debe tener exactamente 4 dígitos.' });
+      return;
+    }
+
+    // Reglas del PIN:
+    //  - Si Mayra escribió un PIN válido, se guarda.
+    //  - Si el cliente aún tiene el PIN por defecto (0000/vacío) y se registra
+    //    un WhatsApp real, se genera automáticamente.
+    //  - Si ya tenía un PIN real y el campo llega vacío/0000, se conserva
+    //    (antes se borraba por accidente).
+    let finalPin: string | undefined;
+    if (!isAssistant) {
+      if (incomingPin && incomingPin !== '0000') {
+        finalPin = incomingPin;
+      } else if (isSettingRealPhone && existingPinIsDefault) {
+        finalPin = generateRandomPin();
+      } else {
+        finalPin = undefined;
+      }
+    }
 
     const updated = await prisma.clientOwner.update({
       where: { id },
@@ -624,7 +671,14 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
       message: 'Cliente actualizado con Ã©xito.',
       data: isAssistant ? { ...updated, securityPin: undefined } : updated,
     });
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'P2002') {
+      res.status(400).json({
+        success: false,
+        message: 'Ya existe otro cliente registrado con ese número de WhatsApp.',
+      });
+      return;
+    }
     console.error('Error al actualizar cliente:', error);
     res.status(500).json({ success: false, message: 'Error interno al actualizar el cliente.' });
   }

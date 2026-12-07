@@ -2,6 +2,7 @@
 import { prisma } from '../lib/prisma';
 import { PushNotificationService } from './PushNotificationService';
 import { EvolutionApiService } from './EvolutionApiService';
+import { stripInternalTags } from '../utils/taskTextUtils';
 
 
 interface TaskLike {
@@ -130,7 +131,7 @@ export class TaskNotificationService {
     ];
 
     if (task.description && task.description.trim()) {
-      lines.push('', `📝 *Detalle:*`, task.description.trim().slice(0, 600));
+      lines.push('', `📝 *Detalle:*`, stripInternalTags(task.description).slice(0, 600));
     }
 
     lines.push('', `👉 Revisa el CRM aquí: ${taskUrl}`);

@@ -602,12 +602,12 @@ function TareasContent() {
               </div>
               <div>
                 <h1 className="text-xl font-bold text-[#1E2A3C]">
-                  {isAdmin ? 'Gestión de Tareas y Calendario' : 'Mis Tareas y Calendario'}
+                  {isAdmin ? 'Gestión de Tareas y Calendario' : 'Tareas del Equipo y Calendario'}
                 </h1>
                 <p className="text-xs text-slate-500">
                   {isAdmin
                     ? 'Supervisa, asigna y da seguimiento a las obligaciones tributarias del equipo.'
-                    : 'Tus tareas asignadas y vencimientos del SRI para hoy y los próximos días.'}
+                    : 'Todas las tareas del equipo y los vencimientos del SRI para hoy y los próximos días.'}
                 </p>
               </div>
             </div>

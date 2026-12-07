@@ -8,6 +8,14 @@ import {
 } from '../utils/sriUtils';
 import { EvolutionApiService } from './EvolutionApiService';
 import { PushNotificationService } from './PushNotificationService';
+import {
+  obligationUsesNinthDigit,
+  periodLabel,
+  regimenLabel,
+  phoneLabel,
+  realPhone,
+  stripInternalTags,
+} from '../utils/taskTextUtils';
 
 let ioInstance: any = null;
 
@@ -26,6 +34,13 @@ export interface SriTaskRunResult {
     assigneeId?: number | null;
     assigneeName?: string | null;
   }>;
+}
+
+export interface MorningDispatchResult {
+  total: number;
+  sent: number;
+  skipped: number;
+  warnings: string[];
 }
 
 export class SriTaskCronService {
@@ -201,19 +216,35 @@ export class SriTaskCronService {
         }
 
         const obligationTitle = `⚡ ${ob.label}: ${t.razonSocial}`;
-        const taskDescription = [
-          `${obTag}`,
-          `Obligación: ${ob.label} — Período ${periodKey}.`,
-          `Régimen: ${t.regimen || 'MENSUAL'} · 9no Dígito: ${noveno ?? 'N/A'}.`,
-          `Fecha Límite Legal: ${ob.dueDate.toLocaleDateString('es-EC', {
+        const clientPhone = phoneLabel(t.clientOwner.whatsappPhone);
+        const usesNinthDigit = obligationUsesNinthDigit(ob.code);
+        const descriptionLines = [
+          `Obligación: ${ob.label}.`,
+          `Período: ${periodLabel(year, month)}.`,
+          `Régimen: ${regimenLabel(t.regimen)}.`,
+        ];
+        if (usesNinthDigit) {
+          descriptionLines.push(`Vence según el 9no dígito del RUC (${noveno ?? 'N/A'}).`);
+        }
+        descriptionLines.push(
+          `Fecha límite: ${ob.dueDate.toLocaleDateString('es-EC', {
             weekday: 'long',
             day: 'numeric',
             month: 'long',
             year: 'numeric',
-          })} (¡VENCE HOY!).`,
-          `RUC: ${rucLabel} · Dueño: ${t.clientOwner.fullName} (${t.clientOwner.whatsappPhone || 'Sin tel'}).`,
+          })} (vence hoy).`,
+          `RUC: ${rucLabel} · Cliente: ${t.clientOwner.fullName}.`,
+        );
+        if (clientPhone !== 'sin teléfono registrado') {
+          descriptionLines.push(`WhatsApp del cliente: ${clientPhone}.`);
+        }
+        descriptionLines.push(
           `📌 ${ob.notes}`,
-        ].join('\n');
+          '',
+          // Etiqueta técnica para idempotencia y cobro. Se oculta al mostrar.
+          obTag,
+        );
+        const taskDescription = descriptionLines.join('\n');
 
         try {
           const newTask = await prisma.task.create({
@@ -253,7 +284,7 @@ export class SriTaskCronService {
 
           if (ioInstance) {
             ioInstance.emit('task:created', {
-              task: newTask,
+              task: { ...newTask, description: stripInternalTags(newTask.description) },
               source: 'SRI_AUTO_CRON',
             });
           }
@@ -302,7 +333,7 @@ export class SriTaskCronService {
     // 6. Avisos matutinos: resumen para Mayra y aviso individual (push + WhatsApp)
     //    a cada asistente, solo con las tareas que le fueron asignadas.
     if (createdTasks > 0) {
-      await this.dispatchMorningNotifications({
+      await this.sendMorningMessages({
         mayra,
         assistants,
         createdTasks,
@@ -395,8 +426,11 @@ export class SriTaskCronService {
    *  - Mayra recibe el resumen completo (supervisión) por WhatsApp.
    *  - Cada asistente recibe únicamente SUS tareas por push (PWA) y WhatsApp.
    *    Así el aviso distingue a qué asistente corresponde cada tarea.
+   *
+   * Devuelve un reporte de entrega para poder avisar en pantalla si faltó
+   * configurar un teléfono o si Evolution API rechazó el mensaje.
    */
-  private static async dispatchMorningNotifications(params: {
+  private static async sendMorningMessages(params: {
     mayra: { id: number; fullName: string; phone?: string | null; role?: string };
     assistants: Array<{ id: number; fullName: string; phone?: string | null; role?: string }>;
     createdTasks: number;
@@ -409,8 +443,14 @@ export class SriTaskCronService {
       assigneeName?: string | null;
     }>;
     dateStr: string;
-  }): Promise<void> {
+  }): Promise<MorningDispatchResult> {
     const { mayra, assistants, createdTasks, details, dateStr } = params;
+    const result: MorningDispatchResult = {
+      total: createdTasks,
+      sent: 0,
+      skipped: 0,
+      warnings: [],
+    };
 
     const crmUrl = (
       process.env.FRONTEND_URL ||
@@ -420,8 +460,16 @@ export class SriTaskCronService {
     ).replace(/\/$/, '');
 
     // 1) Resumen completo para Mayra (supervisión).
-    const mayraPhone = (process.env.MAYRA_PERSONAL_PHONE || mayra.phone || '').trim();
-    if (mayraPhone.replace(/\D/g, '').length >= 9) {
+    const mayraPhone =
+      realPhone(process.env.MAYRA_PERSONAL_PHONE) || realPhone(mayra.phone);
+
+    if (!mayraPhone) {
+      const warning =
+        'Mayra no tiene WhatsApp configurado. Configure MAYRA_PERSONAL_PHONE o el teléfono del usuario Mayra en Configuración → Equipo.';
+      console.warn(`⚠️ [SriTaskCronService] ${warning}`);
+      result.skipped++;
+      result.warnings.push(warning);
+    } else {
       const clientListPreview = details
         .slice(0, 15)
         .map((d, idx) => `${idx + 1}. *${d.taxpayer}* — ${d.obligationLabel} (RUC: ${d.ruc})`)
@@ -441,11 +489,26 @@ export class SriTaskCronService {
       ].join('\n');
 
       try {
-        await EvolutionApiService.sendTextMessage({ number: mayraPhone, text: message });
-        console.log(
-          `📲 [SriTaskCronService] Resumen matutino enviado a Mayra (${mayraPhone})`,
-        );
+        const res = await EvolutionApiService.sendTextMessage({
+          number: mayraPhone,
+          text: message,
+        });
+        if (res.success) {
+          result.sent++;
+          console.log(
+            `📲 [SriTaskCronService] Resumen matutino enviado a Mayra (${mayraPhone})`,
+          );
+        } else {
+          result.skipped++;
+          result.warnings.push(`No se pudo enviar el resumen a Mayra: ${res.error || 'Evolution API rechazó el mensaje.'}`);
+          console.error(
+            `❌ [SriTaskCronService] No se pudo enviar resumen a Mayra (${mayraPhone}):`,
+            res.error,
+          );
+        }
       } catch (err: any) {
+        result.skipped++;
+        result.warnings.push(`Error enviando resumen a Mayra: ${err.message}`);
         console.error(
           `❌ [SriTaskCronService] Error enviando resumen a Mayra:`,
           err.message,
@@ -483,11 +546,12 @@ export class SriTaskCronService {
       }
 
       // WhatsApp con la lista personal (solo lo asignado a esta asistente).
-      const phone = (a.phone || '').trim();
-      if (phone.replace(/\D/g, '').length < 9) {
-        console.log(
-          `ℹ️ [SriTaskCronService] ${a.fullName} no tiene teléfono registrado; se envió solo push.`,
-        );
+      const phone = realPhone(a.phone);
+      if (!phone) {
+        const warning = `${a.fullName} no tiene WhatsApp configurado; recibió solo la notificación push. Complete su teléfono en Configuración → Equipo.`;
+        console.warn(`⚠️ [SriTaskCronService] ${warning}`);
+        result.skipped++;
+        result.warnings.push(warning);
         continue;
       }
 
@@ -510,16 +574,35 @@ export class SriTaskCronService {
       ].join('\n');
 
       try {
-        await EvolutionApiService.sendTextMessage({ number: phone, text: personalMessage });
-        console.log(
-          `📲 [SriTaskCronService] WhatsApp de tareas enviado a ${a.fullName} (${phone}) — ${mine.length} tarea(s)`,
-        );
+        const res = await EvolutionApiService.sendTextMessage({
+          number: phone,
+          text: personalMessage,
+        });
+        if (res.success) {
+          result.sent++;
+          console.log(
+            `📲 [SriTaskCronService] WhatsApp de tareas enviado a ${a.fullName} (${phone}) — ${mine.length} tarea(s)`,
+          );
+        } else {
+          result.skipped++;
+          result.warnings.push(
+            `No se pudo enviar WhatsApp a ${a.fullName}: ${res.error || 'Evolution API rechazó el mensaje.'}`,
+          );
+          console.error(
+            `❌ [SriTaskCronService] No se pudo enviar WhatsApp a ${a.fullName} (${phone}):`,
+            res.error,
+          );
+        }
       } catch (err: any) {
+        result.skipped++;
+        result.warnings.push(`Error enviando WhatsApp a ${a.fullName}: ${err.message}`);
         console.error(
           `❌ [SriTaskCronService] Error enviando WhatsApp a ${a.fullName}:`,
           err.message,
         );
       }
     }
+
+    return result;
   }
 }
