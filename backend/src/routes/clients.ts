@@ -105,7 +105,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
         id: c.id,
         fullName: c.fullName,
         whatsappPhone: c.whatsappPhone,
-        ...(isAssistant ? {} : { securityPin: c.securityPin }),
+        securityPin: c.securityPin,
         isVip: c.isVip,
         dataConsentSigned: c.dataConsentSigned,
         notes: c.notes,
@@ -389,7 +389,7 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
       success: true,
       data: {
         ...client,
-        ...(isAssistant ? { securityPin: undefined, serviceLogs } : {}),
+        ...(isAssistant ? { serviceLogs } : {}),
         taxpayers: cleanTaxpayers,
         ...(isAssistant
           ? {}
@@ -669,7 +669,7 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
     res.json({
       success: true,
       message: 'Cliente actualizado con Ã©xito.',
-      data: isAssistant ? { ...updated, securityPin: undefined } : updated,
+      data: updated,
     });
   } catch (error: any) {
     if (error?.code === 'P2002') {

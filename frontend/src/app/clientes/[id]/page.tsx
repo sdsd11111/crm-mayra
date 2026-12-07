@@ -1639,9 +1639,7 @@ function ClientDetailView() {
                 </div>
                 <div className="flex items-center gap-3 mt-1 text-sm text-slate-600">
                   <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" /> {client.whatsappPhone}</span>
-                  {!isAssistant && (
-                    <span className="flex items-center gap-1"><Key className="w-3.5 h-3.5" /> PIN: <span className="font-mono font-bold text-slate-800">{client.securityPin}</span></span>
-                  )}
+                  <span className="flex items-center gap-1"><Key className="w-3.5 h-3.5" /> PIN: <span className="font-mono font-bold text-slate-800">{client.securityPin}</span></span>
                   <span className="text-slate-400">• {client.taxpayers.length} empresa(s)</span>
                 </div>
               </div>
@@ -3012,10 +3010,10 @@ function ClientDetailView() {
                             <input type="email" value={ownerEmail} onChange={e => setOwnerEmail(e.target.value)} placeholder="cliente@ejemplo.com"
                               className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]" />
                           </div>
-                          {!isAssistant && (
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-xs font-semibold text-slate-600">PIN de Seguridad (4 dígitos)</label>
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="block text-xs font-semibold text-slate-600">PIN de Seguridad (4 dígitos)</label>
+                              {!isAssistant && (
                                 <button
                                   type="button"
                                   onClick={() => setOwnerPin(generateClientPin())}
@@ -3023,21 +3021,24 @@ function ClientDetailView() {
                                 >
                                   Generar
                                 </button>
-                              </div>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={4}
-                                value={ownerPin}
-                                onChange={e => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                                placeholder="Se genera automáticamente"
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
-                              />
-                              <p className="text-[10px] text-slate-400 mt-1">
-                                Se genera solo al escribir un WhatsApp real. Puedes cambiarlo manualmente.
-                              </p>
+                              )}
                             </div>
-                          )}
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={4}
+                              value={ownerPin}
+                              disabled={isAssistant}
+                              onChange={e => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                              placeholder="Se genera automáticamente"
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3] disabled:bg-slate-100 disabled:text-slate-500"
+                            />
+                            <p className="text-[10px] text-slate-400 mt-1">
+                              {isAssistant
+                                ? 'Solo la Ing. Mayra puede modificar el PIN.'
+                                : 'Se genera solo al escribir un WhatsApp real. Puedes cambiarlo manualmente.'}
+                            </p>
+                          </div>
                           <div className="md:col-span-2">
                             <label className="block text-xs font-semibold text-slate-600 mb-1">Notas internas</label>
                             <textarea rows={3} value={ownerNotes} onChange={e => setOwnerNotes(e.target.value)}
