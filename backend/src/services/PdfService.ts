@@ -303,9 +303,12 @@ export class PdfService {
         if (!concepto || !this.isDevIvaConcept(concepto)) continue;
 
         const pctRaw = item?.comisionPct;
+        const configuredPct = Number((taxpayer as any).devIvaPercent);
         const pct =
           pctRaw === undefined || pctRaw === null || pctRaw === ''
-            ? null
+            ? Number.isFinite(configuredPct) && configuredPct > 0
+              ? configuredPct
+              : null
             : Number(pctRaw);
 
         devServices.set(`${taxpayer.id}|${this.normalizeConcept(concepto)}`, {
@@ -353,7 +356,23 @@ export class PdfService {
           devServices.get(`${e.taxpayerId}|${this.normalizeConcept(e.concept)}`);
 
         if (info) {
-          detail = this.buildDevIvaDetail(info);
+          // Datos antiguos guardados sin "valor solicitado": si la comisión es
+          // porcentual, se deduce la base a partir del monto cobrado.
+          let effective = info;
+          if (
+            !(info.base > 0) &&
+            info.tipo === 'PORCENTAJE' &&
+            info.pct !== null &&
+            info.pct > 0 &&
+            amount > 0
+          ) {
+            effective = {
+              ...info,
+              base: Number(((amount * 100) / info.pct).toFixed(2)),
+            };
+          }
+
+          detail = this.buildDevIvaDetail(effective);
           if (detail && !/comisi/i.test(concept)) {
             concept = `Comisión por ${concept}`;
           }
