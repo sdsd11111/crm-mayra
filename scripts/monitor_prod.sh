@@ -98,14 +98,18 @@ fi
 
 # ---------- Cola saliente ----------
 PENDING=$(q "SELECT COUNT(*) FROM OutboundQueueJob WHERE status='PENDING';")
-FAILED_JOBS=$(q "SELECT COUNT(*) FROM OutboundQueueJob WHERE status='FAILED';")
+# Solo los fallos recientes alertan. Los fallos viejos ya resueltos quedan
+# como información en el reporte, pero no vuelven a disparar la alarma.
+FAILED_JOBS=$(q "SELECT COUNT(*) FROM OutboundQueueJob WHERE status='FAILED' AND createdAt >= (UTC_TIMESTAMP() - INTERVAL 24 HOUR);")
+FAILED_OLD=$(q "SELECT COUNT(*) FROM OutboundQueueJob WHERE status='FAILED' AND createdAt < (UTC_TIMESTAMP() - INTERVAL 24 HOUR);")
 PENDING=${PENDING:-0}
 FAILED_JOBS=${FAILED_JOBS:-0}
+FAILED_OLD=${FAILED_OLD:-0}
 if [ "$PENDING" -gt 50 ]; then
   fail "Cola saliente PENDING: $PENDING"
 fi
 if [ "$FAILED_JOBS" -gt 0 ]; then
-  fail "Cola saliente FAILED: $FAILED_JOBS"
+  fail "Cola saliente FAILED (últimas 24h): $FAILED_JOBS"
 fi
 
 # ---------- Actividad de webhook (solo informativa) ----------
@@ -130,7 +134,7 @@ DB_SIZE=$(q "SELECT ROUND(SUM(data_length+index_length)/1024/1024,1) FROM inform
 DB_SIZE=${DB_SIZE:-0}
 
 # ---------- Reporte ----------
-REPORT="CRM Mayra $(date '+%Y-%m-%d %H:%M') | contenedor=$CONTAINER | evolution=${EVO_STATE:-?} | eventos4h=$EVENTS_4H | pendientes=$PENDING | fallidos=$FAILED_JOBS | sinRespuesta=$UNANSWERED | pausados=$PAUSED | disco=${DISK}% | ram=${RAM}% | db=${DB_SIZE}MB | backup=$(basename "${LAST_BACKUP:-NO}")"
+REPORT="CRM Mayra $(date '+%Y-%m-%d %H:%M') | contenedor=$CONTAINER | evolution=${EVO_STATE:-?} | eventos4h=$EVENTS_4H | pendientes=$PENDING | fallidos=$FAILED_JOBS | fallidosViejos=$FAILED_OLD | sinRespuesta=$UNANSWERED | pausados=$PAUSED | disco=${DISK}% | ram=${RAM}% | db=${DB_SIZE}MB | backup=$(basename "${LAST_BACKUP:-NO}")"
 echo "$REPORT"
 
 if [ ${#FAILS[@]} -gt 0 ]; then

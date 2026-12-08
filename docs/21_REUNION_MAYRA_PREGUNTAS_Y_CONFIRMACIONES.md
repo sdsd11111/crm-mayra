@@ -90,6 +90,68 @@ Estos datos sirven para mostrarle a Mayra que el sistema está armado, pero **fa
 
 ---
 
+## 2.5 Identificación de clientes y vinculación del número
+
+**Por qué es importante:** la primera pregunta del bot debe ser:
+
+> “¿Ya es cliente del estudio o es su primera vez con nosotros?”
+
+Eso define si se crea un **prospecto** o si se busca al cliente por **RUC/cédula** para vincular su número.
+
+### Situación actual
+
+- El bot puede buscar por RUC, cédula, nombre o razón social.
+- Para vincular un número nuevo a una ficha existente, **hoy pide el PIN existente**.
+- **No genera un PIN nuevo** ni vincula solo con el RUC.
+
+### Decisión que debe tomar Mayra
+
+1. ¿Los números de WhatsApp se agregan **manualmente** en el CRM?
+2. ¿O el bot puede **vincular automáticamente** un número nuevo a un RUC existente?
+3. Si el bot vincula, ¿qué verificación exige?
+   - Nombre completo del titular.
+   - Correo registrado.
+   - Código enviado al teléfono anterior.
+   - Aprobación de Mayra.
+4. ¿Quién genera el **PIN**?
+   - El bot automáticamente.
+   - Mayra.
+5. ¿El PIN se muestra al cliente por WhatsApp o solo se guarda en el CRM?
+6. ¿Qué pasa si el RUC no coincide o el cliente no tiene PIN?
+7. ¿Se registra el número anterior y el nuevo en la ficha?
+
+### Flujo propuesto (a validar)
+
+1. El bot pregunta: “¿Ya es cliente o es su primera vez?”
+2. Si es **primera vez**:
+   - Pide nombre, negocio y motivo.
+   - Guarda el prospecto.
+   - Deriva a Mayra.
+3. Si es **cliente**:
+   - Pide RUC/cédula.
+   - Busca la ficha.
+   - Muestra nombre/empresa enmascarado para confirmar.
+   - Verifica identidad con un segundo dato (nombre completo, correo o código).
+   - Vincula el número a la ficha.
+   - Genera un PIN si no tiene o tiene `0000`.
+   - Guarda el PIN y lo muestra/confirma.
+4. Si no coincide o no se puede verificar:
+   - Deriva a Mayra.
+
+### Seguridad
+
+**No se debe vincular solo con el RUC.** Cualquiera que conozca un RUC podría tomar la ficha y pedir claves. Hace falta un segundo factor o la aprobación de Mayra.
+
+### Lo que hay que implementar si se aprueba
+
+- Nuevo flujo/tool para vincular por RUC y generar PIN.
+- Verificación por nombre/correo/código.
+- Registro del vínculo en el CRM.
+- Aviso a Mayra del nuevo número vinculado.
+- Pruebas de seguridad para evitar suplantación.
+
+---
+
 ## 3. Bloque CRM y asistentes
 
 ### 3.1 Confirmar que esto es lo que quiere

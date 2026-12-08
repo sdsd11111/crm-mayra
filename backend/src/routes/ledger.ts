@@ -664,12 +664,7 @@ router.get(
 
       const client = await prisma.clientOwner.findUnique({
         where: { id: clientOwnerId },
-        include: {
-          taxpayers: true,
-          ledgerEntries: {
-            orderBy: { entryDate: 'asc' },
-          },
-        },
+        select: { id: true, fullName: true },
       });
 
       if (!client) {
@@ -677,35 +672,7 @@ router.get(
         return;
       }
 
-      let totalBalance = 0;
-      const formattedEntries = client.ledgerEntries.map((e) => {
-        const val = Number(e.amount);
-        if (
-          e.entryType === EntryType.CARGO_AUTOMATICO ||
-          e.entryType === EntryType.CARGO_MANUAL ||
-          e.entryType === EntryType.CARGO_COMISION_DEV
-        ) {
-          totalBalance += val;
-        } else {
-          totalBalance -= val;
-        }
-
-        return {
-          entryDate: e.entryDate,
-          entryType: e.entryType,
-          concept: e.concept,
-          bankAccount: e.bankAccount,
-          amount: val,
-        };
-      });
-
-      const pdfBuffer = await PdfService.generateAccountStatement({
-        clientName: client.fullName,
-        phone: client.whatsappPhone,
-        taxpayers: client.taxpayers.map((t) => ({ razonSocial: t.razonSocial, ruc: t.ruc })),
-        entries: formattedEntries,
-        totalBalance: Number(totalBalance.toFixed(2)),
-      });
+      const pdfBuffer = await PdfService.generateStatement(clientOwnerId);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(
@@ -759,21 +726,8 @@ router.post(
       }
 
       const totalBalance = calculateClientBalance(client.ledgerEntries);
-      const formattedEntries = client.ledgerEntries.map((e) => ({
-        entryDate: e.entryDate,
-        entryType: e.entryType,
-        concept: e.concept,
-        bankAccount: e.bankAccount,
-        amount: Number(e.amount),
-      }));
 
-      const pdfBuffer = await PdfService.generateAccountStatement({
-        clientName: client.fullName,
-        phone: client.whatsappPhone,
-        taxpayers: client.taxpayers.map((t) => ({ razonSocial: t.razonSocial, ruc: t.ruc })),
-        entries: formattedEntries,
-        totalBalance: Number(totalBalance.toFixed(2)),
-      });
+      const pdfBuffer = await PdfService.generateStatement(clientOwnerId);
 
       const fileName = `Estado_Cuenta_${client.fullName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.pdf`;
 

@@ -6,19 +6,33 @@ const PdfPrinter = require('pdfmake/js/Printer').default;
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const URLResolver = require('pdfmake/js/URLResolver').default;
 
+export interface StatementEntry {
+  entryDate: Date;
+  entryType: string;
+  concept: string;
+  bankAccount: string;
+  amount: number;
+  /** Contribuyente dueño del movimiento (para cruzar comisiones de Devolución IVA). */
+  taxpayerId?: number | null;
+  /** Período contable del movimiento (YYYY-MM). */
+  periodText?: string | null;
+  /** Línea adicional bajo el concepto, p. ej. valor solicitado y % de comisión. */
+  detail?: string | null;
+}
+
 export interface StatementData {
   clientName: string;
   phone: string;
   taxpayers: { razonSocial: string; ruc: string | null }[];
-  entries: {
-    entryDate: Date;
-    entryType: string;
-    concept: string;
-    bankAccount: string;
-    amount: number;
-  }[];
+  entries: StatementEntry[];
   totalBalance: number;
 }
+
+type DevIvaServiceInfo = {
+  base: number;
+  pct: number | null;
+  tipo: 'PORCENTAJE' | 'FIJO';
+};
 
 export class PdfService {
   /**
@@ -54,12 +68,23 @@ export class PdfService {
     const buildRows = (entries: StatementData['entries'], isCharge: boolean) =>
       entries.map((e) => {
         const dateStr = new Date(e.entryDate).toLocaleDateString('es-EC');
+        // Cuando el cargo es una comisión (Devolución IVA), se muestra debajo
+        // el valor sobre el que se trabajó y el porcentaje aplicado.
+        const conceptCell = e.detail
+          ? {
+              stack: [
+                { text: e.concept, fontSize: 9, color: '#1F2937' },
+                { text: e.detail, fontSize: 7, italics: true, color: '#6B7280', margin: [0, 1, 0, 0] },
+              ],
+            }
+          : { text: e.concept, fontSize: 9, color: '#1F2937' };
+
         return [
           { text: dateStr, fontSize: 9, color: '#4B5563' },
-          { text: e.concept, fontSize: 9, color: '#1F2937' },
+          conceptCell,
           { text: e.bankAccount !== 'NO_APLICA' ? e.bankAccount.replace(/_/g, ' ') : '—', fontSize: 8, color: '#6B7280' },
           {
-            text: `${isCharge ? '+' : '-'}$${Number(e.amount).toFixed(2)}`,
+            text: `${isCharge ? '+' : '-'}$${Math.abs(Number(e.amount)).toFixed(2)}`,
             fontSize: 9,
             bold: true,
             alignment: 'right',
@@ -239,7 +264,7 @@ export class PdfService {
 
   /**
    * Helper para generar el PDF de estado de cuenta directamente desde un clientOwnerId.
-   * Consulta la BD internamente. Usado por BillingCron para cobranza masiva.
+   * Consulta la BD internamente. Usado por las rutas de envío y por BillingCron.
    */
   public static async generateStatement(clientOwnerId: number): Promise<Buffer> {
     const { prisma } = await import('../lib/prisma');
@@ -257,25 +282,155 @@ export class PdfService {
     const isDebitType = (t: string) =>
       ['CARGO_AUTOMATICO', 'CARGO_MANUAL', 'CARGO_COMISION_DEV'].includes(t);
 
+    // Configuración de servicios de Devolución IVA (valor solicitado + % comisión)
+    // guardada en la ficha del contribuyente.
+    const devServices = new Map<string, DevIvaServiceInfo>();
+
+    for (const taxpayer of client.taxpayers) {
+      const raw = (taxpayer as any).servicesBreakdown;
+      if (typeof raw !== 'string' || !raw.trim().startsWith('[')) continue;
+
+      let list: any[] = [];
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch {
+        continue;
+      }
+
+      for (const item of list) {
+        const concepto = typeof item?.concepto === 'string' ? item.concepto : '';
+        if (!concepto || !this.isDevIvaConcept(concepto)) continue;
+
+        const pctRaw = item?.comisionPct;
+        const pct =
+          pctRaw === undefined || pctRaw === null || pctRaw === ''
+            ? null
+            : Number(pctRaw);
+
+        devServices.set(`${taxpayer.id}|${this.normalizeConcept(concepto)}`, {
+          base: Number(item?.valorSolicitado) || 0,
+          pct: Number.isFinite(pct as number) ? (pct as number) : null,
+          tipo: item?.comisionTipo === 'FIJO' ? 'FIJO' : 'PORCENTAJE',
+        });
+      }
+    }
+
+    // Historial formal de devoluciones: montos exactos por período.
+    const devRecordsByPeriod = new Map<
+      string,
+      { base: number; pct: number; tipo: 'PORCENTAJE' | 'FIJO' }
+    >();
+
+    const taxpayerIds = client.taxpayers.map((t) => t.id);
+    if (taxpayerIds.length > 0) {
+      const records = await prisma.devIvaRecord.findMany({
+        where: { taxpayerId: { in: taxpayerIds } },
+      });
+      for (const r of records) {
+        devRecordsByPeriod.set(
+          `${r.taxpayerId}|${r.periodYear}-${String(r.periodMonth).padStart(2, '0')}`,
+          { base: Number(r.requestedAmount), pct: Number(r.commissionPct), tipo: 'PORCENTAJE' }
+        );
+      }
+    }
+
+    const entries: StatementEntry[] = client.ledgerEntries.map((e) => {
+      const amount = Number(e.amount);
+      const isCharge = isDebitType(e.entryType);
+
+      let concept = e.concept;
+      let detail: string | null = null;
+
+      if (isCharge && e.taxpayerId && this.isDevIvaConcept(e.concept)) {
+        const periodKey =
+          e.periodText?.trim() || this.extractPeriodFromConcept(e.concept);
+        const record = periodKey
+          ? devRecordsByPeriod.get(`${e.taxpayerId}|${periodKey}`)
+          : undefined;
+        const info =
+          record ||
+          devServices.get(`${e.taxpayerId}|${this.normalizeConcept(e.concept)}`);
+
+        if (info) {
+          detail = this.buildDevIvaDetail(info);
+          if (detail && !/comisi/i.test(concept)) {
+            concept = `Comisión por ${concept}`;
+          }
+        }
+      }
+
+      return {
+        entryDate: e.entryDate,
+        entryType: e.entryType,
+        concept,
+        bankAccount: e.bankAccount,
+        amount,
+        taxpayerId: e.taxpayerId,
+        periodText: e.periodText,
+        detail,
+      };
+    });
+
     const totalBalance = client.ledgerEntries.reduce(
       (acc, e) => (isDebitType(e.entryType) ? acc + Number(e.amount) : acc - Number(e.amount)),
       0
     );
 
-    const formattedEntries = client.ledgerEntries.map((e) => ({
-      entryDate: e.entryDate,
-      entryType: e.entryType,
-      concept: e.concept,
-      bankAccount: e.bankAccount,
-      amount: isDebitType(e.entryType) ? Number(e.amount) : -Number(e.amount),
-    }));
-
     return this.generateAccountStatement({
       clientName: client.fullName,
       phone: client.whatsappPhone,
       taxpayers: client.taxpayers.map((t) => ({ razonSocial: t.razonSocial, ruc: t.ruc })),
-      entries: formattedEntries,
+      entries,
       totalBalance: Number(totalBalance.toFixed(2)),
     });
+  }
+
+  /** Normaliza un concepto para poder cruzarlo aunque cambien tildes/mayúsculas. */
+  private static normalizeConcept(value: unknown): string {
+    return String(value ?? '')
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /** Detecta si un concepto corresponde a la comisión de Devolución IVA. */
+  private static isDevIvaConcept(concept: string): boolean {
+    const normalized = this.normalizeConcept(concept);
+    return (
+      normalized.includes('DEVOLUCION IVA') ||
+      normalized.includes('DEVOLUCION DE IVA') ||
+      normalized.includes('DEV IVA') ||
+      normalized.includes('COMISION DEV')
+    );
+  }
+
+  /** Extrae el período YYYY-MM de conceptos tipo "Comisión Dev. IVA 12/2026". */
+  private static extractPeriodFromConcept(concept: string): string | null {
+    const match = /(\d{1,2})\s*\/\s*(\d{4})/.exec(String(concept || ''));
+    if (!match) return null;
+    return `${match[2]}-${String(Number(match[1])).padStart(2, '0')}`;
+  }
+
+  /**
+   * Arma la línea de detalle: valor sobre el que se hizo el trámite y la
+   * comisión aplicada. Devuelve null si no hay valor solicitado conocido.
+   */
+  private static buildDevIvaDetail(info: DevIvaServiceInfo): string | null {
+    const base = Number(info.base);
+    if (!(base > 0)) return null;
+
+    const parts = [`Valor solicitado: $${base.toFixed(2)}`];
+    if (info.tipo === 'FIJO') {
+      parts.push('Comisión fija');
+    } else if (info.pct !== null && Number.isFinite(info.pct)) {
+      parts.push(`Comisión ${info.pct}%`);
+    } else {
+      parts.push('Comisión');
+    }
+    return parts.join(' · ');
   }
 }

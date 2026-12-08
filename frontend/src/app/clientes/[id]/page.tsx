@@ -46,6 +46,124 @@ import {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+/** Servicio/honorario configurado en la ficha de la empresa. */
+type BillServiceItem = {
+  id: string;
+  concepto: string;
+  monto: string;
+  freq?: string;
+  code?: string;
+  /** Solo para Devolución IVA: cómo se calcula la comisión. */
+  comisionTipo?: 'PORCENTAJE' | 'FIJO';
+  comisionPct?: string;
+  /** Valor solicitado al SRI sobre el cual se calcula la comisión. */
+  valorSolicitado?: string;
+};
+
+/** ¿El concepto corresponde a una Devolución de IVA (3ra Edad)? */
+const isDevIvaServiceConcept = (concepto: string | null | undefined): boolean => {
+  const normalized = normalizeServiceConcept(concepto);
+  return (
+    normalized.includes('devolucion iva') ||
+    normalized.includes('dev iva') ||
+    normalized.includes('devolucion de iva')
+  );
+};
+
+/**
+ * Lee el JSON de servicios guardado en la ficha, conservando la configuración
+ * de comisión de Devolución IVA (tipo, % y valor solicitado).
+ */
+const parseBillServices = (rawBreakdown?: string | null): BillServiceItem[] => {
+  if (!rawBreakdown || !rawBreakdown.trim().startsWith('[')) return [];
+
+  try {
+    const arr = JSON.parse(rawBreakdown);
+    if (!Array.isArray(arr)) return [];
+
+    return arr.map((item: any, idx: number) => {
+      const concepto = String(item?.concepto ?? '');
+      const devIva = isDevIvaServiceConcept(concepto);
+      const tipo: 'PORCENTAJE' | 'FIJO' =
+        item?.comisionTipo === 'FIJO' ? 'FIJO' : 'PORCENTAJE';
+      const hasPct =
+        item?.comisionPct !== undefined &&
+        item?.comisionPct !== null &&
+        item?.comisionPct !== '';
+      const pct = hasPct ? String(item.comisionPct) : devIva ? '10' : undefined;
+      const monto = String(item?.monto ?? '0.00');
+
+      let valorSolicitado =
+        item?.valorSolicitado !== undefined &&
+        item?.valorSolicitado !== null &&
+        item?.valorSolicitado !== ''
+          ? String(item.valorSolicitado)
+          : '';
+
+      // Registros antiguos no guardaban el valor solicitado. Si la comisión es
+      // porcentual se deduce la base para que el estado de cuenta la muestre.
+      if (devIva && !valorSolicitado && tipo === 'PORCENTAJE') {
+        const pctNum = Number(pct) || 0;
+        const montoNum = Number(monto) || 0;
+        if (pctNum > 0 && montoNum > 0) {
+          valorSolicitado = ((montoNum * 100) / pctNum).toFixed(2);
+        }
+      }
+
+      return {
+        id: item?.id ? String(item.id) : String(idx + 1),
+        concepto,
+        monto,
+        freq: item?.freq || 'MENSUAL',
+        code: item?.code || undefined,
+        ...(devIva ? { comisionTipo: tipo, comisionPct: pct, valorSolicitado } : {}),
+      };
+    });
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Serializa los servicios para guardarlos en la ficha. Calcula la comisión de
+ * Devolución IVA a partir del valor solicitado y del % configurado.
+ */
+const serializeBillServices = (
+  services: BillServiceItem[]
+): { services: string; total: number } => {
+  const normalized = services.map((s) => {
+    const concepto = s.concepto.trim() || 'Servicio Contable';
+    const devIva = isDevIvaServiceConcept(concepto);
+    const tipo: 'PORCENTAJE' | 'FIJO' =
+      s.comisionTipo === 'FIJO' ? 'FIJO' : 'PORCENTAJE';
+    const pct = s.comisionPct ?? (devIva ? '10' : undefined);
+    const base = Number(s.valorSolicitado) || 0;
+    let monto = Number(s.monto) || 0;
+
+    if (devIva && tipo === 'PORCENTAJE' && base > 0) {
+      monto = Number((((base * (Number(pct) || 0)) / 100)).toFixed(2));
+    }
+
+    return {
+      concepto,
+      monto,
+      freq: s.freq || 'MENSUAL',
+      ...(s.code ? { code: s.code } : {}),
+      ...(s.id ? { id: s.id } : {}),
+      ...(devIva
+        ? { comisionTipo: tipo, comisionPct: pct ?? '10', valorSolicitado: base }
+        : {}),
+    };
+  });
+
+  return {
+    services: JSON.stringify(normalized),
+    total: Number(
+      normalized.reduce((acc, s) => acc + (Number(s.monto) || 0), 0).toFixed(2)
+    ),
+  };
+};
+
 const REGIMEN_LABEL: Record<string, string> = {
   MENSUAL: 'Mensual',
   SEMESTRAL: 'Semestral',
@@ -228,8 +346,8 @@ interface TaxpayerFormFieldsProps {
   setChecks: React.Dispatch<React.SetStateAction<ChecksState>>;
   details: DetallesState;
   setDetails: React.Dispatch<React.SetStateAction<DetallesState>>;
-  billServices?: Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>;
-  setBillServices?: React.Dispatch<React.SetStateAction<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>>;
+  billServices?: BillServiceItem[];
+  setBillServices?: React.Dispatch<React.SetStateAction<BillServiceItem[]>>;
   tipoRenta: string;
   setTipoRenta: (v: string) => void;
   anexoFrecuencia: string;
@@ -754,7 +872,7 @@ function ClientDetailView() {
   const [editClaveSercop, setEditClaveSercop] = useState('');
   const [editAutoBillFreq, setEditAutoBillFreq] = useState<BillingFrequency>('MENSUAL');
   const [editAutoBillAmount, setEditAutoBillAmount] = useState('0.00');
-  const [editBillServices, setEditBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([
+  const [editBillServices, setEditBillServices] = useState<BillServiceItem[]>([
     { id: '1', concepto: 'Honorarios Contables Mensuales', monto: '0.00', freq: 'MENSUAL' },
   ]);
   const [editAppliesVat, setEditAppliesVat] = useState(false);
@@ -789,7 +907,7 @@ function ClientDetailView() {
   const [newClaveSercop, setNewClaveSercop] = useState('');
   const [newAutoBillFreq, setNewAutoBillFreq] = useState<BillingFrequency>('MENSUAL');
   const [newAutoBillAmount, setNewAutoBillAmount] = useState('0.00');
-  const [newBillServices, setNewBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([
+  const [newBillServices, setNewBillServices] = useState<BillServiceItem[]>([
     { id: '1', concepto: 'Honorarios Contables Mensuales', monto: '0.00', freq: 'MENSUAL' },
   ]);
   const [newAppliesVat, setNewAppliesVat] = useState(false);
@@ -867,7 +985,7 @@ function ClientDetailView() {
   const [quickServicesModalOpen, setQuickServicesModalOpen] = useState(false);
   const [quickTp, setQuickTp] = useState<TaxpayerItem | null>(null);
   const [quickBillFreq, setQuickBillFreq] = useState<BillingFrequency>('MENSUAL');
-  const [quickBillServices, setQuickBillServices] = useState<Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }>>([]);
+  const [quickBillServices, setQuickBillServices] = useState<BillServiceItem[]>([]);
   const [savingQuickServices, setSavingQuickServices] = useState(false);
   const [quickServicesError, setQuickServicesError] = useState<string | null>(null);
 
@@ -1083,22 +1201,8 @@ function ClientDetailView() {
     setEditPrices(parsedPrices);
 
     // Parsear servicesBreakdown si existe
-    let parsedSv: Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }> = [];
     const rawBreakdown = tp.servicesBreakdown || tp.declaDetalle;
-    if (rawBreakdown && rawBreakdown.trim().startsWith('[')) {
-      try {
-        const arr = JSON.parse(rawBreakdown);
-        if (Array.isArray(arr) && arr.length > 0) {
-          parsedSv = arr.map((item: any, idx: number) => ({
-            id: String(idx + 1),
-            concepto: item.concepto || '',
-            monto: String(item.monto ?? '0.00'),
-            freq: item.freq || 'MENSUAL',
-            code: item.code || undefined,
-          }));
-        }
-      } catch { }
-    }
+    let parsedSv: BillServiceItem[] = parseBillServices(rawBreakdown);
     if (parsedSv.length === 0) {
       parsedSv = [
         {
@@ -1190,15 +1294,8 @@ function ClientDetailView() {
 
       // Tab 2: actualizar el taxpayer seleccionado en el modal
       if (editModalTab === 'TAXPAYER' && editingTaxpayerId) {
-        const totalCalc = editBillServices.reduce((acc, s) => acc + (Number(s.monto) || 0), 0);
-        const serializedServices = JSON.stringify(
-          editBillServices.map(s => ({
-            concepto: s.concepto.trim() || 'Servicio Contable',
-            monto: Number(s.monto) || 0,
-            freq: s.freq || 'MENSUAL',
-            code: s.code || undefined,
-          }))
-        );
+        const { services: serializedServices, total: totalCalc } =
+          serializeBillServices(editBillServices);
 
         const res = await fetch(`/api/clients/taxpayers/${editingTaxpayerId}`, {
           method: 'PUT',
@@ -1254,15 +1351,8 @@ function ClientDetailView() {
     setSaving(true);
     setSaveError(null);
     try {
-      const totalCalc = newBillServices.reduce((acc, s) => acc + (Number(s.monto) || 0), 0);
-      const serializedServices = JSON.stringify(
-        newBillServices.map(s => ({
-          concepto: s.concepto.trim() || 'Servicio Contable',
-          monto: Number(s.monto) || 0,
-          freq: s.freq || 'MENSUAL',
-          code: s.code || undefined,
-        }))
-      );
+      const { services: serializedServices, total: totalCalc } =
+        serializeBillServices(newBillServices);
 
       const res = await fetch(`/api/clients/${client.id}/taxpayers`, {
         method: 'POST',
@@ -1449,22 +1539,7 @@ function ClientDetailView() {
     setQuickBillFreq((tp.autoBillFreq as BillingFrequency) || 'MENSUAL');
     setQuickServicesError(null);
 
-    let parsedSv: Array<{ id: string; concepto: string; monto: string; freq?: string; code?: string }> = [];
-    const rawBreakdown = tp.servicesBreakdown || tp.declaDetalle;
-    if (rawBreakdown && rawBreakdown.trim().startsWith('[')) {
-      try {
-        const arr = JSON.parse(rawBreakdown);
-        if (Array.isArray(arr) && arr.length > 0) {
-          parsedSv = arr.map((item: any, idx: number) => ({
-            id: String(idx + 1),
-            concepto: item.concepto || '',
-            monto: String(item.monto ?? '0.00'),
-            freq: item.freq || 'MENSUAL',
-            code: item.code || undefined,
-          }));
-        }
-      } catch { }
-    }
+    let parsedSv: BillServiceItem[] = parseBillServices(tp.servicesBreakdown || tp.declaDetalle);
     if (parsedSv.length === 0) {
       parsedSv = [
         {
@@ -1487,15 +1562,8 @@ function ClientDetailView() {
     setSavingQuickServices(true);
     setQuickServicesError(null);
     try {
-      const totalCalc = quickBillServices.reduce((acc, s) => acc + (Number(s.monto) || 0), 0);
-      const serializedServices = JSON.stringify(
-        quickBillServices.map(s => ({
-          concepto: s.concepto.trim() || 'Servicio Contable',
-          monto: Number(s.monto) || 0,
-          freq: s.freq || 'MENSUAL',
-          code: s.code || undefined,
-        }))
-      );
+      const { services: serializedServices, total: totalCalc } =
+        serializeBillServices(quickBillServices);
 
       const res = await fetch(`/api/clients/taxpayers/${quickTp.id}`, {
         method: 'PUT',
@@ -4287,13 +4355,27 @@ function ClientDetailView() {
                             setQuickBillServices(prev =>
                               prev.map((s: any) => {
                                 if (s.id !== service.id) return s;
-                                const nowDevIva =
-                                  val.toLowerCase().includes('devolución iva') ||
-                                  val.toLowerCase().includes('devolucion iva');
-                                if (nowDevIva && !s.comisionTipo) {
-                                  return { ...s, concepto: val, comisionTipo: 'PORCENTAJE', comisionPct: '10', valorSolicitado: s.valorSolicitado || '' };
+                                if (!isDevIvaServiceConcept(val) || s.comisionTipo) {
+                                  return { ...s, concepto: val };
                                 }
-                                return { ...s, concepto: val };
+                                // Al elegir Devolución IVA, se pide el valor
+                                // solicitado y el % de comisión. Si ya había un
+                                // monto, se deduce la base para no perderlo.
+                                const pct = s.comisionPct || '10';
+                                const montoNum = Number(s.monto) || 0;
+                                const pctNum = Number(pct) || 0;
+                                const valorSolicitado =
+                                  s.valorSolicitado ||
+                                  (montoNum > 0 && pctNum > 0
+                                    ? ((montoNum * 100) / pctNum).toFixed(2)
+                                    : '');
+                                return {
+                                  ...s,
+                                  concepto: val,
+                                  comisionTipo: 'PORCENTAJE',
+                                  comisionPct: pct,
+                                  valorSolicitado,
+                                };
                               })
                             );
                           }}

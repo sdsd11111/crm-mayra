@@ -75,11 +75,13 @@ Los logs quedan en:
 | Logs (15 min) | Más de 5 errores de bot/DeepSeek/webhook |
 | Mensajes sin respuesta | Algún cliente quedó sin respuesta después de 10 min (y el bot no está pausado) |
 | Tickets pausados | Más de 2 tickets pausados por más de 2 h |
-| Cola saliente | `PENDING` > 50 o `FAILED` > 0 |
+| Cola saliente | `PENDING` > 50 o `FAILED` en las **últimas 24 h** > 0 |
 | Webhook | 0 eventos en 4 h en horario laboral (Lun–Sáb 08:00–19:00) |
 | Backup | No hay backup en las últimas 26 h |
 | Disco | Uso > 85% |
 | RAM | Uso > 90% |
+
+> Los `FAILED` antiguos ya resueltos se muestran en el reporte como `fallidosViejos`, pero **no disparan la alerta**. Así el monitor no vuelve a avisar por errores históricos que ya se corrigieron.
 
 La alerta se envía por WhatsApp al número configurado en `ALERT_PHONE` (por defecto `593967491847`) desde la instancia `mayra_castillo`.
 Hay un **cooldown de 30 minutos** para no repetir la misma alerta.
@@ -150,7 +152,7 @@ gunzip -c /root/backups/crm-mayra/ARCHIVO.sql.gz | mysql -u root crm_mayra_prod
 
 ```text
 CRM Mayra 2026-12-04 10:29 | contenedor=crm-mayra-app | evolution=open
-| eventos4h=0 | pendientes=0 | fallidos=0 | sinRespuesta=0 | pausados=0
+| eventos4h=0 | pendientes=0 | fallidos=0 | fallidosViejos=0 | sinRespuesta=0 | pausados=0
 | disco=80% | ram=52% | db=0.8MB | backup=crm_mayra_prod_20261204_102836.sql.gz
 ```
 
