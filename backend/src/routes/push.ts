@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import { prisma } from '../lib/prisma';
+import { ActiveChatPresence } from '../services/ActiveChatPresence';
 
 const router = Router();
 
@@ -15,6 +16,35 @@ router.get('/vapid-public-key', authenticateToken, (_req: Request, res: Response
     return;
   }
   res.json({ publicKey: key });
+});
+
+/**
+ * POST /api/push/active-chat
+ * Registra qué chat de WhatsApp está viendo este dispositivo en este momento
+ * (o lo limpia cuando ya no lo está). Se usa para no enviar la push de un chat
+ * que el usuario ya tiene abierto en pantalla.
+ * Body: { endpoint, tabId, ticketId: number | null, visible: boolean }
+ */
+router.post('/active-chat', authenticateToken, (req: Request, res: Response): void => {
+  const { endpoint, tabId, ticketId, visible } = req.body as {
+    endpoint?: string;
+    tabId?: string;
+    ticketId?: number | null;
+    visible?: boolean;
+  };
+
+  if (!endpoint || !tabId || typeof endpoint !== 'string' || typeof tabId !== 'string') {
+    res.status(400).json({ message: 'Se requiere endpoint y tabId.' });
+    return;
+  }
+
+  if (visible && typeof ticketId === 'number' && Number.isFinite(ticketId)) {
+    ActiveChatPresence.set(endpoint, tabId, ticketId);
+  } else {
+    ActiveChatPresence.clear(endpoint, tabId);
+  }
+
+  res.json({ success: true });
 });
 
 /**
@@ -41,7 +71,11 @@ router.post('/subscribe', authenticateToken, async (req: Request, res: Response)
       where: {
         userId_endpoint: {
           userId,
-          endpoint: endpoint.substring(0, 500), // índice solo usa 500 chars
+          // Se usa el endpoint completo. El índice único de la BD ya limita
+          // la comparación a los primeros 500 caracteres; truncarlo aquí
+          // hacía que el upsert no encontrara la suscripción existente y
+          // fallara con "Unique constraint failed".
+          endpoint,
         },
       },
       update: {

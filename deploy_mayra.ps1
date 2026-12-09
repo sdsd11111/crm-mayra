@@ -42,11 +42,11 @@ $remoteScript = @'
 set -e
 cd __APP_FOLDER__
 
-echo "=== 1/5 Actualizando código desde GitHub ==="
+echo "=== 1/6 Actualizando código desde GitHub ==="
 git fetch origin main
 git reset --hard origin/main
 
-echo "=== 2/5 Verificando backend/.env ==="
+echo "=== 2/6 Verificando backend/.env ==="
 if [ ! -f backend/.env ]; then
     echo "ERROR: no existe __APP_FOLDER__/backend/.env"
     exit 1
@@ -58,13 +58,18 @@ for k in DATABASE_URL JWT_SECRET EVOLUTION_API_URL EVOLUTION_API_KEY EVOLUTION_I
     fi
 done
 
-echo "=== 3/5 Construyendo imagen Docker ==="
+echo "=== 3/6 Construyendo imagen Docker ==="
 __BUILD__
 
-echo "=== 4/5 Levantando contenedor ==="
+echo "=== 4/6 Levantando contenedor ==="
 docker compose up -d --force-recreate
 
-echo "=== 5/5 Verificando salud ==="
+echo "=== 5/6 Aplicando cambios de base de datos (Prisma) ==="
+docker exec -w /app/backend __CONTAINER__ npx prisma db push --skip-generate
+# Reiniciar para que el backend cargue el Plan de Cuentas si la tabla está vacía.
+docker restart __CONTAINER__
+
+echo "=== 6/6 Verificando salud ==="
 ok=0
 for i in $(seq 1 20); do
     if curl -fsS http://localhost:4005/health >/dev/null 2>&1; then

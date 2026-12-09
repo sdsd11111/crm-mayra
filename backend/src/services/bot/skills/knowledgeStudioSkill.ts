@@ -62,8 +62,9 @@ export class KnowledgeStudioSkill {
 5. Asesoría Societaria y Laboral:
    - Cumplimiento ante la Superintendencia de Compañías (balances anuales, estados financieros, actas de juntas).
    - Plataforma del Ministerio de Trabajo (SUT) y planillas del IESS.
-6. Regularización Tributaria:
-   - Levantamiento de clausuras, impugnaciones, liquidación de multas e intereses.
+6. Creación o Liquidación de SAS (Sociedades por Acciones Simplificadas):
+   - Constitución, creación, disolución y liquidación/cancelación de SAS.
+   - POLÍTICA DE ATENCIÓN: toda solicitud de creación o liquidación de SAS se transfiere SIEMPRE a 'GERENCIAL_MAYRA' (asesoría directa de la Ing. Mayra Castillo), NUNCA a 'OPERATIVA_CHICAS'.
 
 === POLÍTICA DE CUENTAS BANCARIAS PARA PAGOS Y HONORARIOS ===
 Cuentas receptoras oficiales del Estudio Contable:

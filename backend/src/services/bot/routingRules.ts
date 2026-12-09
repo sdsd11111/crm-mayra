@@ -8,6 +8,8 @@ import { getFirstName } from '../../utils/nameUtils';
 export type BotTransferQueue = 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
 
 const DEV_IVA_RE = /devoluci[oó]n(?:\s+de)?\s+iva|tercera\s+edad|3ra\s+edad|discapacidad/i;
+const SAS_RE =
+  /creaci[oó]n(?:\s+o\s+liquidaci[oó]n)?\s+de\s+sas|liquidaci[oó]n\s+de\s+sas|disolver\s+(?:una\s+)?sas|sociedad(?:es)?\s+por\s+acciones\s+simplificadas/i;
 const TRANSFER_CLAIM_RE = /transfer|deriv|remit|envi[eé] su caso|equipo|le contactar[áa]n|le contactamos/i;
 
 /** true si el texto hace referencia a una Devolución de IVA / tercera edad / discapacidad. */
@@ -15,10 +17,16 @@ export function isDevolucionIvaContext(text?: string | null): boolean {
   return DEV_IVA_RE.test(String(text || ''));
 }
 
+/** true si el texto hace referencia a creación/liquidación de SAS (siempre gerencial). */
+export function isSasContext(text?: string | null): boolean {
+  return SAS_RE.test(String(text || ''));
+}
+
 /**
  * Decide la cola final de una transferencia.
  * - Si hay una cola forzada por contexto, se respeta.
  * - Devolución de IVA => GERENCIAL_MAYRA.
+ * - Creación o liquidación de SAS => GERENCIAL_MAYRA.
  * - Resto => la cola solicitada por el LLM.
  */
 export function resolveTransferQueue(
@@ -27,7 +35,9 @@ export function resolveTransferQueue(
   forcedQueue?: BotTransferQueue | null
 ): BotTransferQueue {
   if (forcedQueue) return forcedQueue;
-  return isDevolucionIvaContext(contextText) ? 'GERENCIAL_MAYRA' : requestedQueue;
+  return isDevolucionIvaContext(contextText) || isSasContext(contextText)
+    ? 'GERENCIAL_MAYRA'
+    : requestedQueue;
 }
 
 /** true si el texto del bot afirma que transfirió/derivó el caso. */

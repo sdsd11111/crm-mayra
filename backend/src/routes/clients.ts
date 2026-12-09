@@ -8,6 +8,7 @@ import { calculateClientBalance } from '../utils/balanceUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import { parseProspectSubject, buildProspectNotes } from '../utils/prospectUtils';
 import { sanitizeAsistenteResponse } from '../middleware/asistenteSanitizer';
+import { EvolutionApiService } from '../services/EvolutionApiService';
 import { TaxRegime, BillingFrequency, EntryType, BankAccount } from '@prisma/client';
 
 const router = Router();
@@ -704,6 +705,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       email,
       claveSri,
       claveFirma,
+      firmaFileUrl,
       firmaExpira,
       ultimaDeclaracion,
       claveSalar,
@@ -752,6 +754,7 @@ router.post('/:id/taxpayers', async (req: Request, res: Response): Promise<void>
       email: email ? email.trim() : null,
       claveSri: claveSri || null,
       claveFirma: claveFirma || null,
+      firmaFileUrl: firmaFileUrl || null,
       firmaExpira: firmaExpira ? new Date(firmaExpira) : null,
       ultimaDeclaracion: ultimaDeclaracion ? new Date(ultimaDeclaracion) : null,
       claveSalar: claveSalar || null,
@@ -859,6 +862,7 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
     if (body.email !== undefined) dataToUpdate.email = body.email ? body.email.trim() : null;
     if (body.claveSri !== undefined) dataToUpdate.claveSri = body.claveSri;
     if (body.claveFirma !== undefined) dataToUpdate.claveFirma = body.claveFirma;
+    if (body.firmaFileUrl !== undefined) dataToUpdate.firmaFileUrl = body.firmaFileUrl || null;
     if (body.firmaExpira !== undefined) {
       dataToUpdate.firmaExpira = body.firmaExpira ? new Date(body.firmaExpira) : null;
     }
@@ -1023,6 +1027,75 @@ router.put('/taxpayers/:taxpayerId', async (req: Request, res: Response): Promis
   } catch (error) {
     console.error('Error al actualizar taxpayer:', error);
     res.status(500).json({ success: false, message: 'Error interno al actualizar.' });
+  }
+});
+
+/**
+ * POST /api/clients/taxpayers/:taxpayerId/send-firma-tariff
+ * Envía el tarifario oficial de firma electrónica al WhatsApp del cliente.
+ * Disponible para Mayra y las asistentes (no requiere ticket de chat).
+ */
+router.post('/taxpayers/:taxpayerId/send-firma-tariff', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const taxpayerId = parseInt(req.params.taxpayerId as string, 10);
+    if (isNaN(taxpayerId)) {
+      res.status(400).json({ success: false, message: 'ID de empresa inválido.' });
+      return;
+    }
+
+    const taxpayer = await prisma.taxpayer.findUnique({
+      where: { id: taxpayerId },
+      include: {
+        clientOwner: { select: { fullName: true, whatsappPhone: true } },
+      },
+    });
+
+    if (!taxpayer) {
+      res.status(404).json({ success: false, message: 'Empresa no encontrada.' });
+      return;
+    }
+
+    const phone = taxpayer.clientOwner.whatsappPhone?.trim();
+    if (!phone) {
+      res.status(400).json({
+        success: false,
+        message: 'El cliente no tiene un número de WhatsApp registrado en su ficha.',
+      });
+      return;
+    }
+
+    const firstName = taxpayer.clientOwner.fullName?.trim().split(/\s+/)[0] || '';
+    const message =
+      `${firstName ? `Hola ${firstName}, ` : 'Hola, '}le comparto el tarifario oficial de firma electrónica del Estudio Contable Mayra Castillo:\n\n` +
+      `🔐 *Tarifario Oficial — Firma Electrónica (.p12)*\n` +
+      `_Estudio Contable Mayra Castillo_\n\n` +
+      `*Precios con IVA incluido:*\n` +
+      `• 1 mes: $15\n` +
+      `• 1 año: $21\n` +
+      `• 2 años: $32\n` +
+      `• 3 años: $47\n` +
+      `• 4 años: $67\n\n` +
+      `📍 *Oficina:* Calle Juan José Peña entre 10 de Agosto y José Antonio Eguiguren (Loja)\n` +
+      `📞 *Teléfono:* 099 627 4187\n\n` +
+      `_Requisitos Persona Natural: Foto de cédula ambos lados, selfie al mentón y correo._`;
+
+    const result = await EvolutionApiService.sendTextMessage({ number: phone, text: message });
+    if (!result.success) {
+      res.status(502).json({
+        success: false,
+        message: result.error || 'No se pudo enviar el tarifario por WhatsApp.',
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: `Tarifario enviado por WhatsApp a ${taxpayer.clientOwner.fullName}.`,
+      phone,
+    });
+  } catch (error: any) {
+    console.error('Error al enviar tarifario de firma:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error interno.' });
   }
 });
 

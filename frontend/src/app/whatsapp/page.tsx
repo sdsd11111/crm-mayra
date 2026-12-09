@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
+import { useActiveChatTicket } from '@/hooks/useActiveChatTicket';
 import { io } from 'socket.io-client';
 import {
   MessageSquare,
@@ -102,6 +103,8 @@ function WhatsAppView() {
   const [activeQueue, setActiveQueue] = useState<'ALL' | 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA' | 'COBRANZA'>('ALL');
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [selectedChat, setSelectedChat] = useState<ChatItem | null>(null);
+  // Informa al Service Worker qué chat está abierto para no notificar el que ya se ve.
+  useActiveChatTicket(selectedChat?.id ?? null, token);
   const [searchFilter, setSearchFilter] = useState('');
   const [showInfoSidebar, setShowInfoSidebar] = useState(false);
 
@@ -144,7 +147,7 @@ function WhatsAppView() {
   }>({ open: false, messageId: null, mediaUrl: null, fileName: null });
   const [bovedaForm, setBovedaForm] = useState({
     taxpayerId: '',
-    category: 'OTRO',
+    category: 'OTRO_DOCUMENTO',
     title: '',
     periodYear: String(new Date().getFullYear()),
     periodMonth: '',
@@ -1845,13 +1848,16 @@ function WhatsAppView() {
               >
                 <option value="DECLARACION_IVA">Declaración IVA</option>
                 <option value="DECLARACION_RENTA">Declaración Renta</option>
-                <option value="ANEXO">Anexo</option>
-                <option value="COMPROBANTE_RETENCION">Comprobante Retención</option>
-                <option value="FACTURA">Factura</option>
-                <option value="CONTRATO">Contrato</option>
-                <option value="FIRMA_ELECTRONICA">Firma Electrónica</option>
-                <option value="SRI_CLAVE">Clave SRI</option>
-                <option value="OTRO">Otro</option>
+                <option value="ANEXO_ATS">Anexo ATS</option>
+                <option value="DECLARACION_ICE">Declaración ICE</option>
+                <option value="SUPERCIAS_ESTADOS">Supercias</option>
+                <option value="RUC_CERTIFICADO">Certificado RUC</option>
+                <option value="NOMBRAMIENTO_ESCRITURA">Nombramiento / Escritura</option>
+                <option value="PLANILLA_IESS_SUT">IESS / SUT</option>
+                <option value="FACTURA_EMITIDA">Factura</option>
+                <option value="PROYECCION_RENTA">Proyección Renta</option>
+                <option value="FIRMA_ELECTRONICA_P12">Firma Electrónica (.p12)</option>
+                <option value="OTRO_DOCUMENTO">Otro documento / imagen</option>
               </select>
             </div>
 

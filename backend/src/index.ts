@@ -17,6 +17,7 @@ import settingsRoutes from './routes/settings';
 import { BillingCron } from './services/BillingCron';
 import { SriTaskCronService } from './services/SriTaskCronService';
 import { MayraVoiceTaskService } from './services/MayraVoiceTaskService';
+import { SuperciasPlanService } from './services/SuperciasPlanService';
 
 const app = express();
 const server = http.createServer(app);
@@ -92,10 +93,14 @@ if (runtimeDisabled) {
   // Iniciar Cronjob de facturación mensual
   BillingCron.init();
 
-  server.listen(PORT, () => {
-    console.log(`🚀 Backend corriendo en http://localhost:${PORT}`);
-    console.log(`📡 WebSocket listo en el puerto ${PORT}`);
-  });
+  // Cargar el Plan de Cuentas de Supercias si la tabla está vacía.
+  (async () => {
+    await SuperciasPlanService.ensureSeeded();
+    server.listen(PORT, () => {
+      console.log(`🚀 Backend corriendo en http://localhost:${PORT}`);
+      console.log(`📡 WebSocket listo en el puerto ${PORT}`);
+    });
+  })();
 }
 
 export { app, server };

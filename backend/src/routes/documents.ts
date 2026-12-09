@@ -12,6 +12,9 @@ import { DocCategory } from '@prisma/client';
 const router = Router();
 router.use(authenticateToken);
 
+/** Categorías válidas según el enum DocCategory de Prisma. */
+const VALID_DOC_CATEGORIES = Object.values(DocCategory) as string[];
+
 // Multer en memoria para procesar el archivo antes de subirlo a Bunny.net
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -118,6 +121,7 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       title,
       periodYear,
       periodMonth,
+      firmaExpira,
       sendByWhatsapp,
       taskId,
       serviceTag,
@@ -132,9 +136,26 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       return;
     }
 
+    const categoryValue = String(category);
+    if (!VALID_DOC_CATEGORIES.includes(categoryValue)) {
+      res.status(400).json({
+        success: false,
+        message: `Categoría inválida. Opciones: ${VALID_DOC_CATEGORIES.join(', ')}`,
+      });
+      return;
+    }
+
     const parsedTaxpayerId = parseInt(taxpayerId, 10);
     const parsedYear = parseInt(periodYear, 10);
     const parsedMonth = periodMonth ? parseInt(periodMonth, 10) : null;
+    const parsedFirmaExpira =
+      firmaExpira && String(firmaExpira).trim()
+        ? new Date(String(firmaExpira))
+        : null;
+    if (parsedFirmaExpira && Number.isNaN(parsedFirmaExpira.getTime())) {
+      res.status(400).json({ success: false, message: 'Fecha de expiración de firma inválida.' });
+      return;
+    }
 
     const taxpayer = await prisma.taxpayer.findUnique({
       where: { id: parsedTaxpayerId },
@@ -152,7 +173,7 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
     const uploadResult = await BunnyStorageService.uploadFile({
       ruc,
       year: parsedYear,
-      category: category as DocCategory,
+      category: categoryValue as DocCategory,
       fileName: file.originalname,
       fileBuffer: file.buffer,
       contentType: file.mimetype,
@@ -204,7 +225,7 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
       const createdDoc = await tx.document.create({
         data: {
           taxpayerId: parsedTaxpayerId,
-          category: category as DocCategory,
+          category: categoryValue as DocCategory,
           title: title.trim(),
           periodYear: parsedYear,
           periodMonth: parsedMonth,
@@ -217,6 +238,18 @@ router.post('/upload', upload.single('file'), async (req: Request, res: Response
           sentByWhatsapp: Boolean(sendByWhatsapp),
         },
       });
+
+      // Si el archivo subido es la firma electrónica (.p12), reflejarlo en la ficha
+      // de la empresa: guardar la URL del archivo y, si viene, la fecha de expiración.
+      if (categoryValue === 'FIRMA_ELECTRONICA_P12') {
+        await tx.taxpayer.update({
+          where: { id: parsedTaxpayerId },
+          data: {
+            firmaFileUrl: uploadResult.bunnyUrl,
+            ...(parsedFirmaExpira ? { firmaExpira: parsedFirmaExpira } : {}),
+          },
+        });
+      }
 
       if (parsedTaskId && shouldCompleteTask) {
         const completedTask = await tx.task.update({
@@ -288,41 +321,66 @@ router.post('/from-chat-media', async (req: Request, res: Response): Promise<voi
       });
       return;
     }
+    const chatMediaUrl: string = chatMsg.mediaUrl;
 
-    // Verificar que el category sea un DocCategory válido
-    const validCategories = [
-      'DECLARACION_IVA', 'DECLARACION_RENTA', 'ANEXO', 'COMPROBANTE_RETENCION',
-      'FACTURA', 'CONTRATO', 'FIRMA_ELECTRONICA', 'SRI_CLAVE', 'OTRO',
-    ];
-    if (!validCategories.includes(category)) {
-      res.status(400).json({ success: false, message: `Categoría inválida. Opciones: ${validCategories.join(', ')}` });
+    // Verificar que el category sea un DocCategory válido del esquema actual
+    const categoryValue = String(category);
+    if (!VALID_DOC_CATEGORIES.includes(categoryValue)) {
+      res.status(400).json({
+        success: false,
+        message: `Categoría inválida. Opciones: ${VALID_DOC_CATEGORIES.join(', ')}`,
+      });
       return;
     }
 
-    // Determinar fileType por extensión o mimeType
-    const rawExt = (chatMsg.fileName || chatMsg.mediaUrl).split('.').pop() || '';
-    const fileType = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    // Determinar fileType por nombre de archivo, extensión de la URL o mimeType
+    const pathFromUrl = (() => {
+      try {
+        return new URL(chatMediaUrl, 'http://local').pathname;
+      } catch {
+        return chatMediaUrl;
+      }
+    })();
+    const rawFileName = chatMsg.fileName || pathFromUrl.split('/').pop() || '';
+    const rawExt = rawFileName.includes('.') ? rawFileName.split('.').pop() || '' : '';
+    const mimeExt = chatMsg.mimeType ? String(chatMsg.mimeType).split('/')[1] : '';
+    const fileType =
+      rawExt.toLowerCase().replace(/[^a-z0-9]/g, '') ||
+      String(mimeExt).toLowerCase().replace(/[^a-z0-9]/g, '') ||
+      'bin';
 
     // Generar bunnyPath derivado desde la URL existente (sin reubicar el archivo)
     // El path es informativo; la URL real ya está en BunnyCDN bajo chat-media/
-    const bunnyPath = chatMsg.mediaUrl.startsWith('http')
-      ? chatMsg.mediaUrl.split('/').slice(3).join('/') // extrae path desde URL pública
-      : chatMsg.mediaUrl.replace(/^\/uploads\//, '');
+    const bunnyPath = chatMediaUrl.startsWith('http')
+      ? chatMediaUrl.split('/').slice(3).join('/') // extrae path desde URL pública
+      : chatMediaUrl.replace(/^\/uploads\//, '');
 
-    // Crear registro en Document apuntando a la URL de chat-media existente
-    const doc = await prisma.document.create({
-      data: {
-        taxpayerId: parsedTaxpayerId,
-        category: category as DocCategory,
-        title: title.trim(),
-        periodYear: parsedYear,
-        periodMonth: parsedMonth,
-        bunnyPath,
-        bunnyUrl: chatMsg.mediaUrl,
-        fileType,
-        uploadedById: req.user!.id,
-        sentByWhatsapp: false,
-      },
+    // Crear registro en Document apuntando a la URL de chat-media existente.
+    // Si es una firma .p12, reflejarla también en la ficha de la empresa.
+    const doc = await prisma.$transaction(async (tx) => {
+      const createdDoc = await tx.document.create({
+        data: {
+          taxpayerId: parsedTaxpayerId,
+          category: categoryValue as DocCategory,
+          title: title.trim(),
+          periodYear: parsedYear,
+          periodMonth: parsedMonth,
+          bunnyPath,
+          bunnyUrl: chatMediaUrl,
+          fileType,
+          uploadedById: req.user!.id,
+          sentByWhatsapp: false,
+        },
+      });
+
+      if (categoryValue === 'FIRMA_ELECTRONICA_P12') {
+        await tx.taxpayer.update({
+          where: { id: parsedTaxpayerId },
+          data: { firmaFileUrl: chatMediaUrl },
+        });
+      }
+
+      return createdDoc;
     });
 
     res.status(201).json({

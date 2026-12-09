@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { useActiveChatTicket } from '@/hooks/useActiveChatTicket';
 import Navbar from '@/components/Navbar';
 import { ClientOwnerItem, TaxpayerItem, TaxRegime, BillingFrequency } from '@/types/client';
 import {
@@ -263,6 +264,17 @@ function formatMoney(val: number | undefined | null): string {
   return val.toLocaleString('es-EC', { style: 'currency', currency: 'USD' });
 }
 
+const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+/** Convierte "2026-12" en "Dic 2026" para mostrarlo más humano. */
+function formatPeriodLabel(value?: string | null): string {
+  const raw = String(value || '').trim();
+  const match = /^(\d{4})-(\d{2})/.exec(raw);
+  if (!match) return raw;
+  const month = Number(match[2]) - 1;
+  return `${MONTHS_SHORT[month] || match[2]} ${match[1]}`;
+}
+
 function serializePrices(prices: Record<string, string>): string | null {
   const entries = Object.entries(prices)
     .map(([k, v]) => [k, Number(v)] as const)
@@ -324,6 +336,7 @@ interface TaxpayerFormFieldsProps {
   setClaveSri: (v: string) => void;
   claveFirma: string;
   setClaveFirma: (v: string) => void;
+  firmaFileUrl?: string | null;
   firmaExpira: string;
   setFirmaExpira: (v: string) => void;
   claveIess: string;
@@ -494,6 +507,7 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
   ultimaDeclaracion, setUltimaDeclaracion,
   claveSri, setClaveSri,
   claveFirma, setClaveFirma,
+  firmaFileUrl,
   firmaExpira, setFirmaExpira,
   claveIess, setClaveIess,
   claveSut, setClaveSut,
@@ -595,6 +609,16 @@ const TaxpayerFormFields = React.memo(function TaxpayerFormFields({
                 onChange={e => setFirmaExpira(e.target.value)}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
               />
+              {firmaFileUrl && (
+                <a
+                  href={firmaFileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#166BA3] hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3" /> Ver archivo .p12 en Bóveda
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -830,6 +854,14 @@ function ClientDetailView() {
   const [clientReplyText, setClientReplyText] = useState('');
   const [sendingClientReply, setSendingClientReply] = useState(false);
 
+  // Ticket que el usuario está viendo en la sub-pestaña Chat.
+  // Se informa al Service Worker para no notificar un mensaje que ya está en pantalla.
+  const activeChatTicketId =
+    activeSubTab === 'CHAT'
+      ? chatTickets.find((t) => t.id === selectedTicketId)?.id ?? chatTickets[0]?.id ?? null
+      : null;
+  useActiveChatTicket(activeChatTicketId, token);
+
   // ── Toast copiar clave ────────────────────────────────────────────────────
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -841,6 +873,17 @@ function ClientDetailView() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDeleteTpId, setConfirmDeleteTpId] = useState<number | null>(null);
+
+  // ── Edición de un cargo manual del detalle de cobros ─────────────────────
+  const [editingLedgerEntry, setEditingLedgerEntry] = useState<any | null>(null);
+  const [ledgerEditForm, setLedgerEditForm] = useState({
+    concept: '',
+    amount: '',
+    periodText: '',
+    entryDate: '',
+  });
+  const [savingLedgerEdit, setSavingLedgerEdit] = useState(false);
+  const [ledgerEditError, setLedgerEditError] = useState<string | null>(null);
 
   // ── Formulario Tab 1: Titular (Owner) ────────────────────────────────────
   const [ownerName, setOwnerName] = useState('');
@@ -863,6 +906,7 @@ function ClientDetailView() {
   const [editUltimaDeclaracion, setEditUltimaDeclaracion] = useState('');
   const [editClaveSri, setEditClaveSri] = useState('');
   const [editClaveFirma, setEditClaveFirma] = useState('');
+  const [editFirmaFileUrl, setEditFirmaFileUrl] = useState<string | null>(null);
   const [editFirmaExpira, setEditFirmaExpira] = useState('');
   const [editClaveIess, setEditClaveIess] = useState('');
   const [editClaveSut, setEditClaveSut] = useState('');
@@ -951,6 +995,7 @@ function ClientDetailView() {
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadYear, setUploadYear] = useState<string>(String(new Date().getFullYear()));
   const [uploadMonth, setUploadMonth] = useState<string>(String(new Date().getMonth() + 1));
+  const [uploadFirmaExpira, setUploadFirmaExpira] = useState<string>('');
   const [uploadTaxpayerId, setUploadTaxpayerId] = useState<string>('');
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -1031,6 +1076,68 @@ function ClientDetailView() {
       setLoading(false);
     }
   }, [token, clientId]);
+
+  // ── Editar un cargo manual (Mayra) ────────────────────────────────────────
+  const openLedgerEdit = (entry: any) => {
+    const rawPeriod = String(entry?.periodText || '');
+    const periodMatch = /^(\d{4}-\d{2})/.exec(rawPeriod);
+    setEditingLedgerEntry(entry);
+    setLedgerEditForm({
+      concept: String(entry?.concept || ''),
+      amount: String(entry?.amount ?? 0),
+      periodText: periodMatch ? periodMatch[1] : rawPeriod,
+      entryDate: entry?.entryDate ? String(entry.entryDate).slice(0, 10) : '',
+    });
+    setLedgerEditError(null);
+  };
+
+  const saveLedgerEdit = async () => {
+    if (!editingLedgerEntry || !token) return;
+
+    const cleanConcept = ledgerEditForm.concept.trim();
+    if (!cleanConcept) {
+      setLedgerEditError('El concepto no puede estar vacío.');
+      return;
+    }
+
+    const numAmount = Number(ledgerEditForm.amount);
+    if (!Number.isFinite(numAmount) || numAmount < 0) {
+      setLedgerEditError('El monto debe ser mayor o igual a 0.');
+      return;
+    }
+
+    setSavingLedgerEdit(true);
+    setLedgerEditError(null);
+
+    try {
+      const res = await fetch(`/api/ledger/entry/${editingLedgerEntry.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          concept: cleanConcept,
+          amount: numAmount,
+          periodText: ledgerEditForm.periodText.trim() || null,
+          entryDate: ledgerEditForm.entryDate
+            ? `${ledgerEditForm.entryDate}T12:00:00`
+            : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'No se pudo editar el cargo.');
+      }
+
+      setEditingLedgerEntry(null);
+      await fetchClient();
+    } catch (err: any) {
+      setLedgerEditError(err.message || 'No se pudo editar el cargo.');
+    } finally {
+      setSavingLedgerEdit(false);
+    }
+  };
 
   // Semáforo
   const fetchTaxAlert = useCallback(async () => {
@@ -1153,6 +1260,7 @@ function ClientDetailView() {
     setEditUltimaDeclaracion(tp.ultimaDeclaracion ? tp.ultimaDeclaracion.slice(0, 10) : '');
     setEditClaveSri(tp.claveSri || '');
     setEditClaveFirma(tp.claveFirma || '');
+    setEditFirmaFileUrl(tp.firmaFileUrl || null);
     setEditFirmaExpira(tp.firmaExpira ? tp.firmaExpira.substring(0, 10) : '');
     setEditClaveIess(tp.claveIess || '');
     setEditClaveSut(tp.claveSut || '');
@@ -1414,6 +1522,10 @@ function ClientDetailView() {
       setUploadError('El título del documento es obligatorio.');
       return;
     }
+    if (uploadCategory === 'FIRMA_ELECTRONICA_P12' && !uploadFirmaExpira) {
+      setUploadError('Indica la fecha de expiración de la firma electrónica.');
+      return;
+    }
 
     setUploadingDoc(true);
     setUploadError(null);
@@ -1425,6 +1537,9 @@ function ClientDetailView() {
       formData.append('title', uploadTitle.trim());
       formData.append('periodYear', uploadYear);
       if (uploadMonth) formData.append('periodMonth', uploadMonth);
+      if (uploadCategory === 'FIRMA_ELECTRONICA_P12' && uploadFirmaExpira) {
+        formData.append('firmaExpira', uploadFirmaExpira);
+      }
 
       const res = await fetch('/api/documents/upload', {
         method: 'POST',
@@ -1435,9 +1550,12 @@ function ClientDetailView() {
       if (!res.ok || !data.success) throw new Error(data.message || 'Error al subir documento a la bóveda.');
 
       await fetchVaultDocuments();
+      // Refrescar la ficha para que se vea la firma .p12 y su fecha de expiración.
+      await fetchClient();
       setIsUploadModalOpen(false);
       setUploadFile(null);
       setUploadTitle('');
+      setUploadFirmaExpira('');
     } catch (err: any) {
       setUploadError(err.message);
     } finally {
@@ -1939,7 +2057,24 @@ function ClientDetailView() {
                           }
                         } catch { /* ignore */ }
                       }
-                      if (services.length === 0) return null;
+                      // Facturación electrónica siempre está disponible, aunque
+                      // el cliente no la tenga configurada en sus servicios.
+                      const hasFacturacionElectronica = services.some(
+                        (s) =>
+                          String(s.code || '').toUpperCase() === 'FACTURACION_ELECTRONICA' ||
+                          normalizeServiceConcept(s.concepto).includes('facturacion electronica'),
+                      );
+                      if (!hasFacturacionElectronica) {
+                        services = [
+                          ...services,
+                          {
+                            id: 'facturacion-electronica-default',
+                            concepto: 'Facturación Electrónica',
+                            freq: 'POR EVENTO',
+                            code: 'FACTURACION_ELECTRONICA',
+                          },
+                        ];
+                      }
 
                       return (
                         <div key={tp.id}>
@@ -1978,10 +2113,21 @@ function ClientDetailView() {
                                     type="button"
                                     onClick={async () => {
                                       setServiceLogFeedback(null);
-                                      const fecha = window.prompt(
-                                        `Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`,
-                                        new Date().toISOString().slice(0, 10)
-                                      );
+                                      const isFacturacionElectronica =
+                                        String(sv.code || '').toUpperCase() === 'FACTURACION_ELECTRONICA' ||
+                                        normalizeServiceConcept(sv.concepto).includes('facturacion electronica');
+
+                                      let fecha: string | null;
+                                      if (isFacturacionElectronica) {
+                                        // Un solo clic: se registra con la fecha de hoy.
+                                        const now = new Date();
+                                        fecha = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                                      } else {
+                                        fecha = window.prompt(
+                                          `Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`,
+                                          new Date().toISOString().slice(0, 10)
+                                        );
+                                      }
                                       if (!fecha) return;
                                       try {
                                         const res = await fetch('/api/ledger/service-log', {
@@ -3214,6 +3360,7 @@ function ClientDetailView() {
                       ultimaDeclaracion={editUltimaDeclaracion} setUltimaDeclaracion={setEditUltimaDeclaracion}
                       claveSri={editClaveSri} setClaveSri={setEditClaveSri}
                       claveFirma={editClaveFirma} setClaveFirma={setEditClaveFirma}
+                      firmaFileUrl={editFirmaFileUrl}
                       firmaExpira={editFirmaExpira} setFirmaExpira={setEditFirmaExpira}
                       claveIess={editClaveIess} setClaveIess={setEditClaveIess}
                       claveSut={editClaveSut} setClaveSut={setEditClaveSut}
@@ -3251,6 +3398,7 @@ function ClientDetailView() {
                       ultimaDeclaracion={newUltimaDeclaracion} setUltimaDeclaracion={setNewUltimaDeclaracion}
                       claveSri={newClaveSri} setClaveSri={setNewClaveSri}
                       claveFirma={newClaveFirma} setClaveFirma={setNewClaveFirma}
+                      firmaFileUrl={null}
                       firmaExpira={newFirmaExpira} setFirmaExpira={setNewFirmaExpira}
                       claveIess={newClaveIess} setClaveIess={setNewClaveIess}
                       claveSut={newClaveSut} setClaveSut={setNewClaveSut}
@@ -3356,7 +3504,7 @@ function ClientDetailView() {
 
                         <div className="space-y-3">
                           {client.taxpayers.map((tp: any) => {
-                            let services: Array<{ concepto: string; monto: number; freq?: string; code?: string }> = [];
+                            let services: Array<{ concepto: string; monto: number; freq?: string; code?: string; isDefault?: boolean }> = [];
                             const raw = tp.servicesBreakdown || tp.declaDetalle;
                             if (raw && raw.trim().startsWith('[')) {
                               try {
@@ -3380,7 +3528,32 @@ function ClientDetailView() {
                                 freq: tp.autoBillFreq || 'MENSUAL',
                               }];
                             }
-                            const tpTotal = services.reduce((s, sv) => s + sv.monto, 0);
+
+                            // Facturación electrónica: servicio fijo de $1 por evento.
+                            // Se muestra para Mayra y asistentes, aunque el cliente
+                            // no lo tenga configurado en su desglose.
+                            const hasFacturacionElectronica = services.some(
+                              (s) =>
+                                String(s.code || '').toUpperCase() === 'FACTURACION_ELECTRONICA' ||
+                                normalizeServiceConcept(s.concepto).includes('facturacion electronica'),
+                            );
+                            if (!hasFacturacionElectronica) {
+                              services = [
+                                ...services,
+                                {
+                                  concepto: 'Facturación Electrónica',
+                                  monto: 1,
+                                  freq: 'POR EVENTO',
+                                  code: 'FACTURACION_ELECTRONICA',
+                                  isDefault: true,
+                                },
+                              ];
+                            }
+
+                            // El total periódico no incluye el $1 por evento.
+                            const tpTotal = services
+                              .filter((sv) => !sv.isDefault)
+                              .reduce((s, sv) => s + sv.monto, 0);
                             return (
                               <div key={tp.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
                                 <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-200">
@@ -3471,8 +3644,18 @@ function ClientDetailView() {
                                                 tabIndex={0}
                                                 onClick={async (e) => {
                                                   e.stopPropagation();
-                                                  const defaultDate = new Date().toISOString().slice(0, 10);
-                                                  const fecha = window.prompt(`Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`, defaultDate);
+                                                  const isFacturacionElectronica =
+                                                    String(sv.code || '').toUpperCase() === 'FACTURACION_ELECTRONICA' ||
+                                                    normalizeServiceConcept(sv.concepto).includes('facturacion electronica');
+
+                                                  let fecha: string | null;
+                                                  if (isFacturacionElectronica) {
+                                                    const now = new Date();
+                                                    fecha = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                                                  } else {
+                                                    const defaultDate = new Date().toISOString().slice(0, 10);
+                                                    fecha = window.prompt(`Registrar +1 "${sv.concepto}"\nFecha (YYYY-MM-DD):`, defaultDate);
+                                                  }
                                                   if (!fecha) return;
                                                   try {
                                                     const res = await fetch('/api/ledger/service-log', {
@@ -3482,6 +3665,7 @@ function ClientDetailView() {
                                                         clientOwnerId: client.id,
                                                         taxpayerId: tp.id,
                                                         concept: sv.concepto,
+                                                        code: sv.code,
                                                         periodText: fecha.slice(0, 7),
                                                         entryDate: `${fecha}T12:00:00`,
                                                       }),
@@ -3498,6 +3682,7 @@ function ClientDetailView() {
                                               >
                                                 +1
                                               </span>
+                                              {!sv.isDefault && (
                                               <span
                                                 role="button"
                                                 tabIndex={0}
@@ -3525,6 +3710,7 @@ function ClientDetailView() {
                                               >
                                                 <X className="w-3.5 h-3.5" />
                                               </span>
+                                              )}
                                               {isAssistant && (
                                       <button
                                         type="button"
@@ -3618,7 +3804,7 @@ function ClientDetailView() {
                                                         </span>
                                                         {ch.periodText && (
                                                           <span className="px-1.5 py-0.2 bg-white border border-slate-200 rounded text-[10px] font-mono text-slate-600">
-                                                            {ch.periodText}
+                                                            {formatPeriodLabel(ch.periodText)}
                                                           </span>
                                                         )}
                                                         <span className="truncate">{ch.concept}</span>
@@ -3657,7 +3843,19 @@ function ClientDetailView() {
                                       </button>
                                     )}
                                     {!isAssistant && (
-                                                        <span className="font-mono font-semibold text-slate-800 shrink-0">{formatMoney(ch.amount)}</span>
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                  <span className="font-mono font-semibold text-slate-800">{formatMoney(ch.amount)}</span>
+                                                  {!isAssistant && ch.entryType === 'CARGO_MANUAL' && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => openLedgerEdit(ch)}
+                                                      className="p-0.5 rounded text-slate-400 hover:text-[#166BA3] hover:bg-blue-50 transition-colors"
+                                                      title="Editar este cargo"
+                                                    >
+                                                      <Edit2 className="w-3 h-3" />
+                                                    </button>
+                                                  )}
+                                                </div>
                                                       )}
                                                     </div>
                                                   ))}
@@ -4023,8 +4221,26 @@ function ClientDetailView() {
                 </div>
               </div>
 
+              {uploadCategory === 'FIRMA_ELECTRONICA_P12' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Fecha de expiración de la firma *
+                  </label>
+                  <input
+                    type="date"
+                    value={uploadFirmaExpira}
+                    onChange={e => setUploadFirmaExpira(e.target.value)}
+                    required
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Se guarda en la ficha de la empresa y activa la alerta 30 días antes.
+                  </p>
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Archivo * (PDF, p12, ZIP, etc.)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Archivo * (PDF, p12, ZIP, imágenes, etc.)</label>
                 <input
                   type="file"
                   onChange={e => {
@@ -4726,6 +4942,23 @@ function ClientDetailView() {
                     } catch { }
                   }
 
+                  // Facturación electrónica siempre visible, aunque no esté configurada.
+                  const hasFacturacionElectronica = servicesList.some(
+                    (s) =>
+                      normalizeServiceConcept(s.concepto).includes('facturacion electronica') ||
+                      String((s as any).code || '').toUpperCase() === 'FACTURACION_ELECTRONICA',
+                  );
+                  if (!hasFacturacionElectronica) {
+                    servicesList = [
+                      ...servicesList,
+                      {
+                        concepto: 'Facturación Electrónica',
+                        monto: 1,
+                        freq: 'POR EVENTO',
+                      },
+                    ];
+                  }
+
                   return (
                     <div key={tp.id} className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
                       <div className="bg-slate-50/70 px-4 py-3 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
@@ -4832,12 +5065,24 @@ function ClientDetailView() {
                                                   </span>
                                                   {ch.periodText && (
                                                     <span className="px-1.5 py-0.2 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600">
-                                                      {ch.periodText}
+                                                      {formatPeriodLabel(ch.periodText)}
                                                     </span>
                                                   )}
                                                   <span className="truncate">{ch.concept}</span>
                                                 </div>
-                                                <span className="font-mono font-semibold text-slate-800 shrink-0">{formatMoney(ch.amount)}</span>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                  <span className="font-mono font-semibold text-slate-800">{formatMoney(ch.amount)}</span>
+                                                  {!isAssistant && ch.entryType === 'CARGO_MANUAL' && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => openLedgerEdit(ch)}
+                                                      className="p-0.5 rounded text-slate-400 hover:text-[#166BA3] hover:bg-blue-50 transition-colors"
+                                                      title="Editar este cargo"
+                                                    >
+                                                      <Edit2 className="w-3 h-3" />
+                                                    </button>
+                                                  )}
+                                                </div>
                                               </div>
                                             ))}
                                           </div>
@@ -4866,6 +5111,100 @@ function ClientDetailView() {
                 className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
               >
                 Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: EDITAR CARGO MANUAL ─────────────────────────────────────── */}
+      {editingLedgerEntry && (
+        <div className="fixed inset-0 z-[120] bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/60">
+              <div className="flex items-center gap-2">
+                <Edit2 className="w-4 h-4 text-[#166BA3]" />
+                <div>
+                  <h3 className="text-sm font-bold text-[#1E2A3C]">Editar cargo</h3>
+                  <p className="text-[10px] text-slate-400">Corrige concepto, monto, período o fecha.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLedgerEntry(null)}
+                className="text-slate-400 hover:text-slate-600"
+                title="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 text-xs">
+              {ledgerEditError && (
+                <div className="p-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg">
+                  {ledgerEditError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Concepto</label>
+                <input
+                  type="text"
+                  value={ledgerEditForm.concept}
+                  onChange={(e) => setLedgerEditForm((f) => ({ ...f, concept: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Monto ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={ledgerEditForm.amount}
+                    onChange={(e) => setLedgerEditForm((f) => ({ ...f, amount: e.target.value }))}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Período</label>
+                  <input
+                    type="text"
+                    placeholder="2026-12"
+                    value={ledgerEditForm.periodText}
+                    onChange={(e) => setLedgerEditForm((f) => ({ ...f, periodText: e.target.value }))}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  value={ledgerEditForm.entryDate}
+                  onChange={(e) => setLedgerEditForm((f) => ({ ...f, entryDate: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#166BA3]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 p-4 border-t border-slate-100 bg-slate-50/50">
+              <button
+                type="button"
+                onClick={() => setEditingLedgerEntry(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={saveLedgerEdit}
+                disabled={savingLedgerEdit}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#166BA3] hover:bg-[#135887] rounded-lg disabled:opacity-50"
+              >
+                {savingLedgerEdit ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
           </div>

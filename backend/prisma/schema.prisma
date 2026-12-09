@@ -150,6 +150,8 @@ model Taxpayer {
   ledgerEntries LedgerEntry[]
   devIvaRecords DevIvaRecord[]
   tasks         Task[]
+  superciasRecords SuperciasRecord[]
+  superciasCompanyData SuperciasCompanyData?
 }
 
 // ==========================================
@@ -388,4 +390,92 @@ model AppSetting {
   key       String   @id
   value     String   @db.Text
   updatedAt DateTime @updatedAt
+}
+
+// ==========================================
+// SUPERCIAS: PLAN DE CUENTAS Y REGISTRO ANUAL
+// ==========================================
+
+// Plan de Cuentas general de la Ing. Mayra Castillo.
+// Se carga desde "docs/supercias archivos/PLAN DE CUENTAS.xlsx".
+model ChartAccount {
+  id           Int      @id @default(autoincrement())
+  code         String   @unique
+  name         String
+  accountType  String?  // A = agrupador, M = movimiento
+  groupName    String?  // ACTIVO | PASIVO | PATRIMONIO | INGRESOS | COSTOS Y GASTOS
+  level        Int      @default(1)
+  parentCode   String?
+  allowsDebit  Boolean  @default(false)
+  allowsCredit Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([groupName, sortOrder])
+}
+
+// Datos societarios permanentes de la compañía (se reutilizan año tras año).
+model SuperciasCompanyData {
+  id                 Int      @id @default(autoincrement())
+  taxpayerId         Int      @unique
+  taxpayer           Taxpayer @relation(fields: [taxpayerId], references: [id], onDelete: Cascade)
+  objetoSocial       String?  @db.Text
+  fechaConstitucion  String?
+  expediente         String?
+  ciudadConstitucion String?
+  direccion          String?
+  ciudad             String?
+  provincia          String?
+  presidenteName     String?
+  secretarioName     String?
+  socios             Json?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// Snapshot de los datos usados para generar los 3 PDFs de Supercias
+// de una compañía en un año fiscal. Permite volver a generar o revisar.
+model SuperciasRecord {
+  id              Int      @id @default(autoincrement())
+  taxpayerId      Int
+  taxpayer        Taxpayer @relation(fields: [taxpayerId], references: [id], onDelete: Cascade)
+  year            Int
+
+  companyName     String?
+  ruc             String?
+  city            String?
+  province        String?
+  address         String?
+  gerenteName     String?
+  presidenteName  String?
+  secretaryName   String?
+  actaDate        DateTime?
+  tipoActa        String?
+  horaInicio      String?
+  horaFin         String?
+  fechaCorte      String?
+
+  capital         Float    @default(0)
+  bancos          Float    @default(0)
+  utilidadPerdida Float    @default(0)
+  resultado       String?  // UTILIDAD | PERDIDA
+
+  objetoSocial    String?  @db.Text
+  fechaConstitucion String?
+  expediente      String?
+
+  actaBody        String?  @db.Text
+  socios          Json?
+  agenda          Json?
+  resoluciones    Json?
+  notasCuentas    Json?
+
+  status          String   @default("BORRADOR")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([taxpayerId, year])
+  @@index([year, status])
 }

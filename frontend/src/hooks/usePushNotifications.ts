@@ -13,6 +13,15 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+/** Compara la clave VAPID actual con la de la suscripción existente. */
+function sameApplicationServerKey(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export function usePushNotifications(token: string | null, queueType?: string) {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('unsupported');
 
@@ -43,11 +52,44 @@ export function usePushNotifications(token: string | null, queueType?: string) {
       setPermission(perm);
       if (perm !== 'granted') return;
 
-      // 4. Suscribirse al push manager
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey).buffer as ArrayBuffer,
-      });
+      // 4. Suscribirse al push manager.
+      // Si ya existe una suscripción con OTRA clave VAPID (por ejemplo, porque
+      // se regeneraron las llaves), hay que cancelarla y volver a suscribir.
+      const applicationServerKey = urlBase64ToUint8Array(publicKey);
+      let subscription = await registration.pushManager.getSubscription();
+
+      if (subscription) {
+        const existingKey = subscription.options?.applicationServerKey;
+        if (
+          existingKey &&
+          !sameApplicationServerKey(new Uint8Array(existingKey), applicationServerKey)
+        ) {
+          await subscription.unsubscribe();
+          subscription = null;
+        }
+      }
+
+      if (!subscription) {
+        try {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey.buffer as ArrayBuffer,
+          });
+        } catch (err: any) {
+          if (err?.name !== 'InvalidStateError') throw err;
+          // Respaldo: quedó una suscripción vieja registrada en el navegador.
+          const stale = await registration.pushManager.getSubscription();
+          if (stale) await stale.unsubscribe();
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey.buffer as ArrayBuffer,
+          });
+        }
+      }
+
+      if (!subscription) {
+        throw new Error('No se pudo crear la suscripción push.');
+      }
 
       const sub = subscription.toJSON();
 

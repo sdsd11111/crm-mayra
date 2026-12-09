@@ -1,6 +1,7 @@
 import webpush = require('web-push');
 import { prisma } from '../lib/prisma';
 import { buildPushSubscriptionWhere } from './pushRouting';
+import { ActiveChatPresence } from './ActiveChatPresence';
 
 webpush.setVapidDetails(
   process.env.VAPID_SUBJECT || 'mailto:admin@estudiomayracastillo.com',
@@ -58,6 +59,20 @@ export class PushNotificationService {
   ): Promise<void> {
     if (subs.length === 0) return;
 
+    // WhatsApp: no enviar la push si ese dispositivo ya tiene el chat abierto
+    // y visible. Así no suena la notificación mientras el usuario lo está leyendo.
+    // Las tareas (TASK) se notifican siempre.
+    const isWhatsAppTicketPush =
+      (payload.type || 'WHATSAPP') !== 'TASK' &&
+      typeof payload.ticketId === 'number';
+    const targets = isWhatsAppTicketPush
+      ? subs.filter(
+          (sub) => !ActiveChatPresence.isViewing(sub.endpoint, payload.ticketId as number),
+        )
+      : subs;
+
+    if (targets.length === 0) return;
+
     const notification = JSON.stringify({
       title: payload.title,
       body: payload.body,
@@ -73,7 +88,7 @@ export class PushNotificationService {
     });
 
     const results = await Promise.allSettled(
-      subs.map((sub) =>
+      targets.map((sub) =>
         webpush.sendNotification(
           {
             endpoint: sub.endpoint,
@@ -90,7 +105,7 @@ export class PushNotificationService {
       if (result.status === 'rejected') {
         const err = result.reason as any;
         if (err?.statusCode === 410 || err?.statusCode === 404) {
-          expiredEndpoints.push(subs[idx].endpoint);
+          expiredEndpoints.push(targets[idx].endpoint);
         }
       }
     });

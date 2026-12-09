@@ -14,3 +14,6 @@ services:
       - PORT=4000
       - NODE_ENV=production
       - TZ=America/Guayaquil
+    volumes:
+      # Persistir el fallback local de la Bóveda aunque el contenedor se recree.
+      - ./backend/uploads:/app/backend/uploads

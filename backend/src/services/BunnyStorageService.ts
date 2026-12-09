@@ -39,9 +39,15 @@ export class BunnyStorageService {
   public static async uploadFile(options: UploadFileOptions): Promise<BunnyUploadResult> {
     const { ruc, year, category, fileName, fileBuffer, contentType } = options;
 
-    // Normalizar ruta interna
+    // Normalizar ruta interna.
+    // Se agrega un sufijo único para que dos archivos con el mismo nombre
+    // (por ejemplo "declaracion.pdf" de enero y febrero) NO se sobrescriban.
     const cleanRuc = ruc.replace(/[^a-zA-Z0-9]/g, '');
-    const cleanFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const rawCleanFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'archivo';
+    const originalExt = path.extname(rawCleanFileName);
+    const baseName = path.basename(rawCleanFileName, originalExt).slice(0, 80) || 'archivo';
+    const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const cleanFileName = `${baseName}_${uniqueSuffix}${originalExt}`;
     const relativePath = `clientes/${cleanRuc}/boveda-digital/${year}/${category}/${cleanFileName}`;
 
     // Si tenemos las credenciales de Bunny.net configuradas
@@ -69,7 +75,7 @@ export class BunnyStorageService {
         return {
           bunnyPath: relativePath,
           bunnyUrl: publicUrl,
-          fileType: path.extname(cleanFileName).replace('.', '').toLowerCase(),
+          fileType: path.extname(cleanFileName).replace('.', '').toLowerCase() || 'bin',
           isLocalFallback: false,
         };
       } catch (bunnyError) {
@@ -78,7 +84,10 @@ export class BunnyStorageService {
     }
 
     // Fallback Local Seguro: backend/uploads/...
-    const uploadsDir = path.join(process.cwd(), 'uploads', 'clientes', cleanRuc, 'boveda-digital', String(year), category);
+    // Usa la misma raíz que sirve Express en /uploads (backend/uploads),
+    // tanto en desarrollo (src/services) como compilado (dist/services).
+    const uploadsRoot = path.resolve(__dirname, '../../uploads');
+    const uploadsDir = path.join(uploadsRoot, 'clientes', cleanRuc, 'boveda-digital', String(year), category);
     fs.mkdirSync(uploadsDir, { recursive: true });
 
     const localFilePath = path.join(uploadsDir, cleanFileName);
@@ -87,7 +96,7 @@ export class BunnyStorageService {
     return {
       bunnyPath: relativePath,
       bunnyUrl: `/uploads/${relativePath}`,
-      fileType: path.extname(cleanFileName).replace('.', '').toLowerCase(),
+      fileType: path.extname(cleanFileName).replace('.', '').toLowerCase() || 'bin',
       isLocalFallback: true,
     };
   }
@@ -139,8 +148,9 @@ export class BunnyStorageService {
       }
     }
 
-    // Fallback local seguro
-    const uploadsDir = path.join(process.cwd(), 'uploads', 'clientes', folderKey, 'chat-media');
+    // Fallback local seguro (misma raíz que sirve Express en /uploads)
+    const uploadsRoot = path.resolve(__dirname, '../../uploads');
+    const uploadsDir = path.join(uploadsRoot, 'clientes', folderKey, 'chat-media');
     fs.mkdirSync(uploadsDir, { recursive: true });
     const localPath = path.join(uploadsDir, cleanFileName);
     fs.writeFileSync(localPath, fileBuffer);

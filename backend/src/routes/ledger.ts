@@ -111,6 +111,43 @@ function normalizeServiceConcept(value: string | null | undefined): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+/**
+ * La tabla LedgerEntry tiene un índice único por
+ * (taxpayerId, periodText, entryType). Para permitir varios cargos manuales
+ * del mismo servicio en el mismo mes, se agrega un sufijo humano (#2, #3...).
+ * La UI muestra solo el período (ej. "Dic 2026"), así que el sufijo no se ve.
+ */
+async function ensureUniqueManualPeriod(
+  taxpayerId: number | null,
+  periodText: string | null,
+  excludeEntryId?: number,
+): Promise<string | null> {
+  if (!taxpayerId || !periodText) return periodText;
+
+  const base = String(periodText).trim();
+  if (!base) return null;
+
+  let candidate = base;
+  let counter = 1;
+
+  for (;;) {
+    const existing = await prisma.ledgerEntry.findFirst({
+      where: {
+        taxpayerId,
+        periodText: candidate,
+        entryType: EntryType.CARGO_MANUAL,
+        ...(excludeEntryId ? { id: { not: excludeEntryId } } : {}),
+      },
+      select: { id: true },
+    });
+
+    if (!existing) return candidate;
+
+    counter += 1;
+    candidate = `${base} #${counter}`;
+  }
+}
+
 router.post(
   '/service-log',
   requireRole(['ADMIN_MAYRA', 'ASISTENTE']),
@@ -156,6 +193,15 @@ router.post(
       // ── Buscar el valor del servicio sin exponerlo a la asistente ──────────
       const cleanCode = code ? String(code).trim() : '';
       const cleanConcept = normalizeServiceConcept(concept);
+
+      // Facturación electrónica: precio fijo de $1 por cada factura emitida.
+      // No depende de que el cliente tenga el servicio configurado.
+      const FACTURACION_ELECTRONICA_PRICE = 1;
+      const isFacturacionElectronica =
+        cleanCode === 'FACTURACION_ELECTRONICA' ||
+        cleanConcept === 'facturacion electronica' ||
+        cleanConcept.includes('facturacion electronica');
+
       let unitPrice = 0;
       if (taxpayer) {
         const prices = parsePriceMap(taxpayer.servicePrices);
@@ -185,20 +231,16 @@ router.post(
         }
       }
 
-      let finalPeriodText = periodText ? String(periodText).trim() : null;
-      if (parsedTaxpayerId && finalPeriodText) {
-        const existingSamePeriod = await prisma.ledgerEntry.findFirst({
-          where: {
-            taxpayerId: parsedTaxpayerId,
-            periodText: finalPeriodText,
-            entryType: EntryType.CARGO_MANUAL,
-          },
-        });
-        if (existingSamePeriod) {
-          const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-          finalPeriodText = `${finalPeriodText} · ${String(concept).trim().slice(0, 24)} (${suffix})`;
-        }
+      // Facturación electrónica siempre vale $1, sin importar la configuración.
+      if (isFacturacionElectronica) {
+        unitPrice = FACTURACION_ELECTRONICA_PRICE;
       }
+
+      // El período se guarda limpio (ej. "2026-12"). Si el servicio se hace
+      // varias veces en el mes, el helper agrega un sufijo interno (#2, #3)
+      // para respetar el índice único; la UI muestra solo "Dic 2026".
+      let finalPeriodText = periodText ? String(periodText).trim() : null;
+      finalPeriodText = await ensureUniqueManualPeriod(parsedTaxpayerId, finalPeriodText);
 
       // Evitar doble cobro: si el mismo servicio ya fue cargado automáticamente
       // por una tarea completada en este período, no se duplica.
@@ -303,20 +345,7 @@ router.post(
 
       const parsedTaxpayerId = taxpayerId ? parseInt(taxpayerId, 10) : null;
       let finalPeriodText = periodText ? String(periodText).trim() : null;
-
-      // Evitar colisión P2002 en LedgerEntry_taxpayerId_periodText_entryType_key cuando se cobran varios servicios distintos en el mismo período
-      if (parsedTaxpayerId && finalPeriodText) {
-        const existingSamePeriod = await prisma.ledgerEntry.findFirst({
-          where: {
-            taxpayerId: parsedTaxpayerId,
-            periodText: finalPeriodText,
-            entryType: EntryType.CARGO_MANUAL,
-          },
-        });
-        if (existingSamePeriod) {
-          finalPeriodText = `${finalPeriodText} · ${concept.trim().slice(0, 24)} (${Date.now().toString().slice(-4)})`;
-        }
-      }
+      finalPeriodText = await ensureUniqueManualPeriod(parsedTaxpayerId, finalPeriodText);
 
       const entry = await prisma.ledgerEntry.create({
         data: {
@@ -343,6 +372,87 @@ router.post(
       res.status(500).json({ success: false, message: 'Error al registrar el cargo.' });
     }
   }
+);
+
+/**
+ * PATCH /api/ledger/entry/:id
+ * Permite a Mayra corregir un cargo manual (concepto, monto, período o fecha).
+ */
+router.patch(
+  '/entry/:id',
+  requireRole(['ADMIN_MAYRA']),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'ID de cargo inválido.' });
+        return;
+      }
+
+      const entry = await prisma.ledgerEntry.findUnique({ where: { id } });
+      if (!entry) {
+        res.status(404).json({ success: false, message: 'Cargo no encontrado.' });
+        return;
+      }
+
+      if (entry.entryType !== EntryType.CARGO_MANUAL) {
+        res.status(400).json({
+          success: false,
+          message: 'Solo se pueden editar cargos manuales.',
+        });
+        return;
+      }
+
+      const { concept, amount, periodText, entryDate } = req.body;
+      const data: any = {};
+
+      if (concept !== undefined) {
+        const cleanConcept = String(concept || '').trim();
+        if (!cleanConcept) {
+          res.status(400).json({ success: false, message: 'El concepto no puede estar vacío.' });
+          return;
+        }
+        data.concept = cleanConcept;
+      }
+
+      if (amount !== undefined) {
+        const numAmount = Number(amount);
+        if (!Number.isFinite(numAmount) || numAmount < 0) {
+          res.status(400).json({ success: false, message: 'El monto debe ser mayor o igual a 0.' });
+          return;
+        }
+        data.amount = numAmount;
+      }
+
+      if (periodText !== undefined) {
+        const cleanPeriod = periodText ? String(periodText).trim() : null;
+        data.periodText = await ensureUniqueManualPeriod(entry.taxpayerId, cleanPeriod, entry.id);
+      }
+
+      if (entryDate !== undefined) {
+        const parsedDate = entryDate ? new Date(entryDate) : new Date();
+        if (Number.isNaN(parsedDate.getTime())) {
+          res.status(400).json({ success: false, message: 'Fecha inválida.' });
+          return;
+        }
+        data.entryDate = parsedDate;
+      }
+
+      const updated = await prisma.ledgerEntry.update({
+        where: { id },
+        data,
+      });
+
+      res.json({
+        success: true,
+        message: 'Cargo actualizado correctamente.',
+        data: updated,
+      });
+    } catch (error) {
+      console.error('Error al editar cargo manual:', error);
+      res.status(500).json({ success: false, message: 'Error interno al editar el cargo.' });
+    }
+  },
 );
 
 /**

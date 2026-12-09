@@ -1116,10 +1116,9 @@ function TareasContent() {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Archivo (PDF, XML, Imagen) *</label>
+                <label className="font-bold text-slate-700 block mb-1">Archivo (PDF, XML, imagen, Word, ZIP o cualquier otro) *</label>
                 <input
                   type="file"
-                  accept=".pdf,image/*,.xml,.p12"
                   onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
                   className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#166BA3] hover:file:bg-blue-100 cursor-pointer border border-slate-200 rounded-xl p-1.5"
                 />
@@ -1185,11 +1184,10 @@ function TareasContent() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 block">
-                Comprobante / PDF del SRI (Opcional):
+                Comprobante / archivo del trámite (Opcional):
               </label>
               <input
                 type="file"
-                accept=".pdf,image/*,.xml"
                 onChange={(e) => setCompleteFile(e.target.files?.[0] || null)}
                 className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#166BA3] hover:file:bg-blue-100 cursor-pointer border border-slate-200 rounded-xl p-1.5"
               />

@@ -54,7 +54,7 @@ Antes de cualquier trámite, si el número **no está vinculado** a una ficha, e
 | **Facturación electrónica** | RUC/cédula del comprador, nombre o razón social, detalle, valor/subtotal y forma de pago | **Operativa** | Todos los datos para emitir la factura |
 | **Firma electrónica** (emisión/renovación) | Con RUC o sin RUC, persona natural o empresa, vigencia; luego documentos | **Mayra** (validación) + tarea | Datos, documentos, plan y comprobante |
 | **Asesoría societaria/laboral** (Supercias, IESS, SUT) | Tema, empresa/persona, qué necesita (consulta, trámite o revisión) | **Mayra** | Resumen del caso y datos de la empresa |
-| **Regularización tributaria / clausuras** | Qué pasó, empresa/RUC, fecha o número de notificación, si tiene el documento | **Mayra** | Resumen del problema y respaldo |
+| **Creación o liquidación de SAS** | Si es creación o liquidación, empresa/RUC (si ya existe), socios y documentos básicos | **Mayra** | Resumen del caso, tipo de trámite y datos de la sociedad |
 
 ---
 
@@ -221,29 +221,26 @@ Si el cliente ya está registrado, el bot no necesita pedir su propio RUC: lo to
 
 ---
 
-### 2.6 Regularización tributaria y levantamiento de clausuras
+### 2.6 Creación o liquidación de SAS
 
 **Qué debe preguntar el bot:**
 
-1. ¿Qué pasó?
-   - Clausura.
-   - Multa.
-   - Glosa.
-   - Requerimiento del SRI.
-2. ¿De qué empresa/RUC?
-3. ¿Tiene la **fecha o número de notificación**?
-4. ¿Tiene el documento o la notificación a la mano?
+1. ¿Es **creación** de una nueva SAS o **liquidación/cancelación** de una existente?
+2. Si es liquidación: ¿de qué empresa/RUC?
+3. Si es creación: ¿quiénes serían los socios y qué actividad tendría la compañía?
+4. ¿Tiene documentos básicos (cédulas, nombramientos, estados financieros, RUC)?
+5. ¿Para cuándo necesita el trámite?
 
-**A dónde va:** `GERENCIAL_MAYRA`.
+**A dónde va:** `GERENCIAL_MAYRA` (asesoría directa de la Ing. Mayra Castillo).
 
 **Qué recibe Mayra:**
-- Tipo de problema.
-- Empresa/RUC.
-- Fecha/número de notificación.
-- Si tiene respaldo.
+- Tipo de trámite (creación o liquidación).
+- Empresa/RUC si ya existe.
+- Socios y actividad (si es creación).
+- Documentos disponibles.
 - Resumen del caso.
 
-**No debe hacer el bot:** dar consejos de evasión, prometer resultados ni cotizar el trámite. Eso lo evalúa Mayra.
+**No debe hacer el bot:** cotizar el trámite, prometer plazos ni dar asesoría societaria detallada. Eso lo evalúa Mayra.
 
 ---
 
@@ -341,7 +338,7 @@ Para que el bot sea consistente, conviene dejar estas preguntas como **flujos gu
 2. Facturación → preguntas fijas y derivar a Operativa.
 3. Firmas → flujo guiado con requisitos y tarifario.
 4. Devolución IVA → derivar directo a Mayra.
-5. Asesoría/regularización → derivar directo a Mayra con resumen.
+5. Asesoría / creación o liquidación de SAS → derivar directo a Mayra con resumen.
 
 Así el cliente siempre recibe la misma atención y el equipo recibe la información completa.
 

@@ -452,18 +452,17 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
           data: { lastClientMessageAt: now, needsHumanAttention: true },
         });
 
-        // Buscar el ticket más antiguo esperando en esta cola (para deep-link en push)
-        const oldestTicket = await PushNotificationService.getOldestWaitingTicket(activeTicket.queueType);
-        const targetTicketId = oldestTicket?.id ?? activeTicket.id;
-
         // Nombre del cliente (senderName o teléfono)
         const clientName = body.data?.pushName || cleanPhone;
 
-        // Enviar push a los operadores de esta cola
+        // Enviar push a los operadores de esta cola.
+        // El ticketId debe ser el del mensaje real (no el más antiguo en espera):
+        // el Service Worker lo usa para no notificar si el operador ya tiene
+        // ese mismo chat abierto y visible en pantalla.
         PushNotificationService.sendToQueue(activeTicket.queueType, {
           title: `💬 Cliente esperando: ${clientName}`,
           body: messageContent?.substring(0, 100) || '📎 Archivo multimedia',
-          ticketId: targetTicketId,
+          ticketId: activeTicket.id,
           queueType: activeTicket.queueType,
         }).catch((e) => console.error('[Push] Error al enviar:', e));
 

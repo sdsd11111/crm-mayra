@@ -55,7 +55,7 @@ interface Client {
   whatsappPhone?: string;
   isVip?: boolean;
   saldoPendienteTotal?: number;
-  taxpayers?: { razonSocial: string; ruc?: string }[];
+  taxpayers?: { id: number; razonSocial: string; ruc?: string | null }[];
 }
 
 interface BankSummary {
@@ -84,8 +84,11 @@ interface TaxItem {
 }
 
 interface FirmaItem {
+  taxpayerId?: number;
   razonSocial: string;
+  ruc?: string | null;
   clientName?: string;
+  whatsappPhone?: string | null;
   daysLeft: number;
 }
 
@@ -227,6 +230,13 @@ function DashboardView() {
   // Modal Tarifario Oficial de Firmas Electrónicas (Flyer Oficial de Mayra)
   const [isFirmaPricesOpen, setIsFirmaPricesOpen] = useState(false);
   const [copiedFirmaPrices, setCopiedFirmaPrices] = useState(false);
+  const [firmaTargetTaxpayerId, setFirmaTargetTaxpayerId] = useState('');
+  const [sendingFirmaTariff, setSendingFirmaTariff] = useState(false);
+  const [sentFirmaTariffTaxpayerId, setSentFirmaTariffTaxpayerId] = useState<number | null>(null);
+  const [firmaTariffFeedback, setFirmaTariffFeedback] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
 
   // Buscador
   const [clientSearch, setClientSearch] = useState('');
@@ -447,6 +457,37 @@ function DashboardView() {
       // ignore
     }
   };
+
+  // Enviar tarifario de firma electrónica por WhatsApp al cliente
+  const handleSendFirmaTariff = async (taxpayerId: number) => {
+    if (!token || !taxpayerId) return;
+    setSendingFirmaTariff(true);
+    setFirmaTariffFeedback(null);
+    try {
+      const res = await fetch(`/api/clients/taxpayers/${taxpayerId}/send-firma-tariff`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'No se pudo enviar el tarifario.');
+      setSentFirmaTariffTaxpayerId(taxpayerId);
+      setFirmaTariffFeedback({ type: 'ok', text: data.message || 'Tarifario enviado por WhatsApp.' });
+      setTimeout(() => setSentFirmaTariffTaxpayerId(null), 3500);
+    } catch (err: any) {
+      setFirmaTariffFeedback({ type: 'error', text: err.message || 'No se pudo enviar el tarifario.' });
+    } finally {
+      setSendingFirmaTariff(false);
+    }
+  };
+
+  // Clientes/empresas disponibles para enviar el tarifario de firma
+  const firmaRecipients = clients.flatMap((c) =>
+    (c.taxpayers || []).map((t) => ({
+      id: t.id,
+      label: `${c.fullName} — ${t.razonSocial}`,
+      hasPhone: Boolean(c.whatsappPhone),
+    }))
+  );
 
   // Marcar promesa
   const handleMarkPromise = async (promiseId: number, status: 'CUMPLIDA' | 'CANCELADA') => {
@@ -1382,8 +1423,27 @@ function DashboardView() {
                   {taxAlerts.firmaAlerts.items.slice(0, 3).map((f, idx) => (
                     <div key={idx} className="p-2 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between text-xs">
                       <span className="font-semibold text-[#1E2A3C] truncate">{f.razonSocial}</span>
-                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 ml-2 shrink-0">
-                        {f.daysLeft <= 0 ? '¡Hoy!' : `${f.daysLeft}d`}
+                      <span className="flex items-center gap-1.5 ml-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={sendingFirmaTariff || !f.taxpayerId || !f.whatsappPhone}
+                          onClick={() => f.taxpayerId && handleSendFirmaTariff(f.taxpayerId)}
+                          title={
+                            !f.whatsappPhone
+                              ? 'El cliente no tiene WhatsApp registrado'
+                              : 'Enviar tarifario de firma por WhatsApp'
+                          }
+                          className="w-6 h-6 rounded-md bg-sky-50 hover:bg-sky-100 text-[#166BA3] border border-sky-200 flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {sentFirmaTariffTaxpayerId === f.taxpayerId ? (
+                            <CheckCheck size={12} className="text-emerald-600" />
+                          ) : (
+                            <Send size={12} />
+                          )}
+                        </button>
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">
+                          {f.daysLeft <= 0 ? '¡Hoy!' : `${f.daysLeft}d`}
+                        </span>
                       </span>
                     </div>
                   ))}
@@ -1930,7 +1990,6 @@ function DashboardView() {
                   <div>
                     <input
                       type="file"
-                      accept=".pdf,image/*,.xml,.p12"
                       onChange={(e) => setDashUploadFile(e.target.files?.[0] || null)}
                       className="w-full text-xs text-slate-600 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-[#166BA3] border border-blue-200 rounded-lg p-1 cursor-pointer"
                     />
@@ -2158,6 +2217,52 @@ function DashboardView() {
                   </p>
                   <span className="text-[10px] text-emerald-600 font-semibold block">● Emisión inmediata</span>
                 </div>
+              </div>
+
+              {/* Enviar tarifario directo por WhatsApp a un cliente/empresa */}
+              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2">
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                  Enviar tarifario por WhatsApp
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    value={firmaTargetTaxpayerId}
+                    onChange={(e) => {
+                      setFirmaTargetTaxpayerId(e.target.value);
+                      setFirmaTariffFeedback(null);
+                    }}
+                    className="flex-1 min-w-0 text-xs border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#166BA3] bg-white"
+                  >
+                    <option value="">Seleccionar cliente / empresa…</option>
+                    {firmaRecipients.map((r) => (
+                      <option key={r.id} value={r.id} disabled={!r.hasPhone}>
+                        {r.label}{!r.hasPhone ? ' (sin WhatsApp)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!firmaTargetTaxpayerId || sendingFirmaTariff}
+                    onClick={() => handleSendFirmaTariff(Number(firmaTargetTaxpayerId))}
+                    className="px-4 py-2 rounded-xl bg-[#166BA3] hover:bg-[#135887] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {sendingFirmaTariff ? (
+                      <>
+                        <span className="w-3 h-3 border-2 border-white/50 border-t-transparent rounded-full animate-spin" />
+                        Enviando
+                      </>
+                    ) : (
+                      <>
+                        <Send size={13} /> Enviar
+                      </>
+                    )}
+                  </button>
+                </div>
+                {firmaTariffFeedback && (
+                  <p className={`text-[11px] font-semibold ${firmaTariffFeedback.type === 'ok' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    {firmaTariffFeedback.text}
+                  </p>
+                )}
               </div>
 
               {/* Acciones: Copiar texto para WhatsApp */}

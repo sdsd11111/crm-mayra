@@ -15,6 +15,11 @@ const nextConfig = {
         source: '/api/:path*',
         destination: 'http://localhost:4000/api/:path*',
       },
+      {
+        // Fallback local de la Bóveda (cuando Bunny.net no está disponible).
+        source: '/uploads/:path*',
+        destination: 'http://localhost:4000/uploads/:path*',
+      },
     ];
   },
 };

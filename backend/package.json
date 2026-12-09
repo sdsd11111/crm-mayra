@@ -10,6 +10,7 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
+    "seed:supercias": "tsx prisma/seed_supercias.ts",
     "qa:bot": "tsx src/scripts/qa_bot_redteam_runner.ts",
     "qa:webhook": "tsx src/scripts/qa/webhook.e2e.ts",
     "qa:property": "tsx src/scripts/qa/property.suite.ts",

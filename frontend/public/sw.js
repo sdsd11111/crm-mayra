@@ -3,7 +3,7 @@
 //   1. PWA: instalación, caché de recursos estáticos y página sin conexión.
 //   2. Notificaciones push (WhatsApp y tareas).
 
-const CACHE_VERSION = 'crm-mayra-v1';
+const CACHE_VERSION = 'crm-mayra-v2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = '/offline.html';
 
@@ -110,6 +110,15 @@ self.addEventListener('fetch', (event) => {
 // Notificaciones push
 // ─────────────────────────────────────────────────────────────
 
+// El backend decide si la push se envía o no. Cuando el usuario ya tiene
+// abierto el chat de WhatsApp (en /whatsapp o en la ficha del cliente),
+// PushNotificationService simplemente no manda la push a ese dispositivo.
+//
+// No se debe "silenciar" aquí regresando sin mostrar notificación: Chrome
+// exige que toda push muestre una (userVisibleOnly) y, si no, muestra su
+// aviso genérico "This site has been updated in the background" y puede
+// llegar a bloquear las notificaciones del sitio.
+
 self.addEventListener('push', (event) => {
   if (!event.data) return;
 
@@ -121,36 +130,22 @@ self.addEventListener('push', (event) => {
   }
 
   const { title, body, icon, badge, data } = payload;
+  const isTaskNotification = data?.type === 'TASK';
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Las tareas siempre se notifican (aunque el usuario esté en el CRM).
-      // Los mensajes de WhatsApp se silencian si ya se está viendo el centro de WhatsApp.
-      const isTaskNotification = data?.type === 'TASK';
-      const isViewingWhatsApp =
-        !isTaskNotification &&
-        clientList.some(
-          (client) =>
-            client.focused &&
-            client.visibilityState === 'visible' &&
-            client.url.includes('/whatsapp')
-        );
-      if (isViewingWhatsApp) return;
-
-      return self.registration.showNotification(title || 'CRM Mayra Castillo', {
-        body: body || 'Tienes un mensaje nuevo.',
-        icon: icon || '/icon-192.png',
-        badge: badge || '/icon-72.png',
-        tag: isTaskNotification
-          ? `task-${data?.taskId || Date.now()}`
-          : data?.ticketId
-            ? `ticket-${data.ticketId}`
-            : 'crm-notification',
-        renotify: true,
-        requireInteraction: true, // No desaparece automáticamente
-        data: data || {},
-        vibrate: [200, 100, 200],
-      });
+    self.registration.showNotification(title || 'CRM Mayra Castillo', {
+      body: body || 'Tienes un mensaje nuevo.',
+      icon: icon || '/icon-192.png',
+      badge: badge || '/icon-72.png',
+      tag: isTaskNotification
+        ? `task-${data?.taskId || Date.now()}`
+        : data?.ticketId
+          ? `ticket-${data.ticketId}`
+          : 'crm-notification',
+      renotify: true,
+      requireInteraction: true, // No desaparece automáticamente
+      data: data || {},
+      vibrate: [200, 100, 200],
     })
   );
 });

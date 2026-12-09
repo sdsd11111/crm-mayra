@@ -1,0 +1,490 @@
+TRANSCRIPCIÓN COMPLETA - QUINTA CONVERSACIÓN / REUNIÓN
+Archivo fuente: Quinta conversacion-reunion.mp3 (59 min 24 seg)
+Participantes: Desarrollador, Ing. Mayra, Asistentes (incluye Anita / equipo de oficina)
+
+======================================================================
+[00:00 - 06:00] (Segmento 1)
+======================================================================
+
+Desarrollador: Claro.
+Mayra: ...chipeando cada rato, ¿no? Entonces claro, nosotros a veces le cambiamos, pero, por ejemplo, nos olvidamos de cambiarle acá arriba o por ahí se nos va vuelta de otra empresa, entonces es un problema.
+Desarrollador: Ah, ya. Entonces usted primero tiene que escoger el cliente al cual le quiere...
+Mayra: Exactamente, para que se llene todo con el cliente.
+Desarrollador: Ya.
+Mayra: Eso sería.
+Desarrollador: Ya, eso es una... pero son tres, si no estoy mal.
+Mayra: Sí, ya. Tenemos notas...
+Mayra: Este hay que abrirlo, ¿no es cierto?
+Desarrollador: Sí. No, ahí dele solo doble clic y ya se abre.
+Mayra: Mire, estas son las notas a los estados financieros.
+Mayra: Este, como es una empresa que casi no tiene movimiento, yo por ejemplo cojo algunas cuentas del plan de cuentas y las voy analizando.
+Desarrollador: Ya.
+Mayra: Eso sería.
+Desarrollador: ¿O sea, en ese me puedo basar?
+Mayra: Sí.
+Desarrollador: ¿Generalmente lo hace así?
+Mayra: En general sí, pero por ejemplo esta casi no tiene movimiento, pero hay otras en las que uso 10, 12, 14, 15 cuentas.
+Desarrollador: Ah, ya.
+Mayra: Todo depende del movimiento.
+Desarrollador: Ya.
+Mayra: Uso, por ejemplo, Caja; uso, por ejemplo, la cuenta Bancos; uso la cuenta Cuentas por Cobrar, Cuentas por Pagar... ajá... para detallar.
+Desarrollador: Ajá. O sea, esto va aumentando bastante, bastantes datos.
+Mayra: Sí, sí, depende. Hay unas en que solo cogeré dos, pero hay otras en que cogeré todas. Entonces, ahí por ejemplo lo que podríamos trabajar es con el plan de cuentas.
+Desarrollador: Plan de cuentas. Okay.
+Mayra: Para que quede, para yo poder escoger qué cuentas voy a usar.
+Desarrollador: Ah, ya. Ahí entonces me explica qué cuentas nomás debería agregar.
+Mayra: Aquí tengo el plan de cuentas general que yo uso.
+Mayra: Mire. Este es el plan de cuentas. Tiene el Activo, el Pasivo... Entonces por lo general yo cojo Caja General, Bancos, alguna de estas. Pues por ejemplo, si este todo estuviera subido...
+Desarrollador: Ya, usted solo escoge...
+Mayra: Yo lo que hago es escoger las que yo necesito y hago ya, chu chu chu.
+Desarrollador: Ya. Entonces sí. Sí le agregan según la... ¿cómo se llama esta? ¿Word?
+Mayra: Esto es para las notas a los estados financieros.
+Desarrollador: Okay.
+Mayra: Y por último tenemos el acta de la junta. El acta de asamblea. Que es esta de aquí. Es un acta de resoluciones. Se reúnen los socios, se verifica el capital presente, se enumeran los puntos del orden del día y se toma resoluciones y se llena el acta.
+Desarrollador: Ya.
+Mayra: Ajá.
+Desarrollador: ¿Solo esos tres?
+Mayra: Esos tres son.
+Desarrollador: ¿De cada cliente nada más?
+Mayra: Nada más.
+Desarrollador: Ah, bueno. Yo pensé que era mucho más largo, investigando hasta el día que eran muchísimas cosas.
+Mayra: No, no, no. Es que no, no es tanto.
+Desarrollador: Y solo ocupa que se descarguen los tres PDFs de cada cliente y de ahí ya termina ese... Ah, bueno. Entonces...
+Mayra: Ya, y eso es lo más largo, lo que yo más me demoro. Eso sí me ayuda bastante. Porque hay otro, pero yo tenía un programa para hacer los TXT. El que yo cojo el estado de situación financiera y lo transformo, y de ahí saco los TXT.
+Desarrollador: Ya. Pero ¿y esos archivos qué tienen? ¿Qué información tienen?
+Mayra: La de los estados financieros.
+Desarrollador: Ah, ¿y eso de dónde lo saca pues?
+Mayra: Eso elaboro yo. Eso en realidad elaboro yo. Entonces, por ejemplo, no sé si a futuro después podemos irlo mejorando...
+Desarrollador: Claro.
+Mayra: ...al CRM, ajá. Lo podemos ir mejorando, tal vez de pronto le podemos ya incluir eso. Obviamente yo sé que tiene otro costo.
+Desarrollador: Claro, ahí habría que ver si es que en realidad es... la dificultad del trabajo en realidad. Si no es muy difícil no pasa nada, en realidad.
+Mayra: Ajá.
+Desarrollador: Bueno, otra cosa... mire, le voy a pasar este mensaje. Que estas son toditas las automatizaciones del CRM. Mira, aquí... dele clic aquí, por favor.
+Desarrollador: Ah, es acá. Aquí le mostraría las tareas que tienen hoy día. Ejemplo... mire, ayer ya se mostró una, pero bueno. Póngale aquí, por favor.
+Desarrollador: Mire, aquí. Aquí a usted, y bájele un poquito. Aquí a usted se le mostró una tarea. Ahí póngale en detalle. Aquí le dice que hay tres obligaciones, que son de la devolución de IVA de tercera edad.
+Mayra: ¡Ay, qué buenazo!
+Desarrollador: Esas 13 tareas, pero no es por así decirlo para que lo haga usted, es para las asistentes en este caso, que ya le voy a mostrar cómo se muestra... cómo le aparece en el dashboard.
+Desarrollador: Mire.
+Desarrollador: Aquí le salían, pero eso era ayer. Eso era ayer... Entonces aquí le...
+
+======================================================================
+[06:00 - 12:00] (Segmento 2)
+======================================================================
+
+Desarrollador: ...mostraba. Las 13 tareas le salen aquí toditas. Pero como aquí en el dashboard es como un resumen, aquí le mostraba toditas lo que tenía que hacer del cliente y subir el archivo, por ejemplo aquí. Por ejemplo aquí aún las puede hacer. Aquí le dice.
+Desarrollador: Detalle le dice todito del cliente... Bueno, aquí como no hay número... Aquí lo que sí ocupo saber es cómo se les haría mucho más fácil hacer las tareas, o le dejo nada más como la información del cliente que tiene, qué tarea tiene que hacer y el subir el archivo.
+Mayra: Aquí... aquí solo socializa con ellas, que son las que hacen el trámite.
+Desarrollador: Ya.
+Mayra: Qué excelente así.
+Desarrollador: Okay. Ya, eso sería una cosa. Eso lo del WhatsApp... El WhatsApp, a eso también le quería comentar. El WhatsApp ¿quiere que lo conectemos ahora? Digo, por lo que no tiene los números agregados, entonces sí o sí el flujo del WhatsApp tiene que preguntar si son o no son clientes. Ajá, y eso bueno... eso se les haría como raro a los clientes en realidad. Entonces, lo que le quería preguntar es si lo conectamos ahorita... puede dejarlo que ya funcione. Entonces, una vez que un cliente le escribe, le pregunta si ya o no eres cliente; entonces él puede poner sí o no y de ahí le pregunta los datos como la razón social, el RUC y el nombre. Y de ahí se lo vincula a ese número. Le aparece el PIN, ese PIN que hablamos para que le devuelva los archivos.
+Desarrollador: Mire, por ejemplo... Ahí yo estoy conectado como si fuera mi papá. Mire, por ejemplo...
+Desarrollador: Aquí como César Reyes, tiene dos archivos. Bueno, eso ya le expliqué la otra vez. Si se acuerda, era de los datos del cliente y que se puede editar todo. Ya, entonces aquí tiene solo un archivo, tiene el de la declaración de IVA. Ejemplo, si yo le digo al bot...
+Desarrollador: Mire. Si yo le pido al bot, como a mí ya me reconoce —digamos, estoy aquí con el número, este es mi número—, entonces a mí ya me reconoce como César. Entonces me envía el archivo directamente a mí. Eso si le pido el que existe aquí, y si no hay, pues...
+Mayra: Pero ahí está el TXT...
+Desarrollador: Es que ese es uno subido por mí.
+Mayra: Ah, ya ya ya.
+Desarrollador: ¡Qué buenazo! Mira Anita.
+Mayra: ¿Mande?
+Mayra: Mira Anita. El cliente pide la declaración y el bot le manda.
+Asistente (Anita): ¿En serio?
+Desarrollador: Sí.
+Asistente (Anita): ¿Solo él le pide la declaración y lo reconoce al cliente?
+Mayra: Claro, tú ya la subiste, tú la dejaste ahí subida. Él cogió, le reconoció el cliente y ¡tac!, le mandó.
+Asistente (Anita): ¡Ah, es por el número!
+Asistente (Anita): O sea, pero... ¿del cliente?
+Desarrollador: Sí. Sí, pero eso necesita estar conectado con un número específico del cliente.
+Mayra: Ahí le suben, le dejan subido.
+Asistente (Anita): ¿Y cómo subimos la declaración?
+Desarrollador: Ya ahorita les voy a explicar cómo se hace. Un ratito ya les explico.
+Desarrollador: A ver... De ahí, de ahí está lo que le explicaba: el directorio y eso. Ah, sí, el bot tiene esto. Solo muestra esto.
+Desarrollador: Dice estos servicios que puede ofrecer. Entonces, digamos en declaración pide... pregunta qué tipo de empresa es o es persona natural. Sí. ¿Y qué tipo de negocio es?
+
+======================================================================
+[12:00 - 18:00] (Segmento 3)
+======================================================================
+
+Desarrollador: ¿Eso no?
+Mayra: ¿Qué yo le dije?
+Desarrollador: Sí, en el audio le he sacado. ¿Le quitas?
+Mayra: Regulación tributaria no. Está bien, mira: tenemos declaraciones de impuestos, devolución de IVA, facturación electrónica, emisión y renovación de firmas electrónicas, asesoría societaria y laboral en la Supercias y en el IESS... hasta ahí sería.
+Desarrollador: Ya.
+Mayra: Lo que podemos en vez de esa ponerle este... creación de una SAS. De SAS.
+Desarrollador: Ya. Como la que tiene su papi. Exacto. Esa es una compañía, yo creo compañías. ¿Que no le dije eso?
+Desarrollador: Mmm, no me acuerdo...
+Mayra: Puede ser creación o liquidación... liquidación SAS.
+Desarrollador: Ajá. Ya. ¿Y eso qué necesita? O sea, lo que hace el bot ahorita es... saca los datos del cliente, sea nuevo o ya registrado, le pregunta los datos y de ahí los deriva a usted o a usted. Entonces para que lo atiendan... usted asesora o... o los clientes todos... los clientes nuevos se van a usted, eso sí. Y de ahí si necesitan un archivo o algo así pues... Por eso, aquí ¿qué ocupa? Entonces para ponerle.
+Mayra: Necesitaría saber... No, le ponemos directo que quede en asesoría.
+Desarrollador: ¿Que vaya directo a usted?
+Mayra: Ajá. Que quede en asesoría, sí.
+Desarrollador: Okay. Sí, algo que le quería comentar era esto...
+Desarrollador: Digamos, en el de César...
+Desarrollador: Existen lo que son los servicios. Pero esto está conectado todito. Las tareas automáticas que le comenté aquí que estaban toditas... eh... se generan pues automáticamente, ¿no? Eh, se genera un día específico, un mes específico. Se generan las tareas; las tareas una vez completadas por... por... por usted sería en realidad... eh... una vez subido el archivo o marcadas como completadas, se genera aquí como... como el servicio completado. Digamos aquí. Se marca aquí como... se ha hecho la declaración del SRI. Y aquí se aumenta el tema de lo que es el cobro específico.
+Mayra: Se sube el costo.
+Desarrollador: Entonces, en cada cliente tiene...
+Asistente: Ah, entonces esto es lo que le falta cobrar, o sea, pagar al cliente.
+Desarrollador: Ajá. Exacto. Eso es, digamos: una vez que le salga la tarea, la marca como realizada, se aumenta aquí solito como que se ha hecho la tarea, digamos hoy día... que es 8, ¿creo? 8 de diciembre. Entonces se aumenta este valor a saldo a cobrar. Y pues si algún momento le pagan, nada más es aquí...
+Asistente: Registrar el abono.
+Desarrollador: Ajá. Y... bueno... Aquí le puede mandar si algún rato alguien le pregunta su...
+Mayra: ¿Cuánto estoy debiendo?
+Desarrollador: Cuánto está debiendo, ajá.
+Mayra: O incluso podemos enviar cada cinco, cada mes el estado de cuenta.
+Desarrollador: Sí. Eso ya está de hecho automático con el... con el cobrador. Pero bueno... ah, este no es. Digamos, ahí le puedes enviar por WhatsApp. Se envía así... Ah, este no es. Se envía así como PDF.
+Desarrollador: Ahí le aparece...
+Mayra: ¡Qué bien! Todo lo que se hizo.
+Desarrollador: Ajá, lo que se hizo y...
+Mayra: Y cuánto está debiendo. O sea que esto... esto se envía así... digamos que le envío yo aquí a... Se le envía al WhatsApp del cliente.
+Desarrollador: Sí. Ajá, o al correo también. Al correo.
+Desarrollador: No agarra. Está sin batería, creo.
+Mayra: No, es que tuve un problema y la voy a mandar a... Creo que se desprendió algo acá.
+Desarrollador: Ah, ¿el de la pantalla?
+Mayra: Sí. Ay, no sé. Algo pasó... Que les tengo que dar reiniciando y mandarlas a toditas a arreglar.
+Desarrollador: Está viejita también.
+Mayra: ¡Ay, no, ni me diga! Me... me estafaron.
+Desarrollador: ¿Cómo así? ¿Qué, recién la compró?
+Mayra: No hace... ¡ay! hace un año, no sé... ay, qué bestia. Viene un muérgano que me sabía arreglar las... las impresoras, y yo por no preguntarle a mi esposo, cojo y hago el negocio y así lo saqué.
+
+======================================================================
+[18:00 - 24:00] (Segmento 4)
+======================================================================
+
+Mayra: ...me pegaron la engañada.
+Desarrollador: No más con el Windows que le veía, está viejita ya.
+Mayra: Claro. Antes ya me va a comprar... Dos, dos clientes ya me compraron. Qué pendejada oye. Y ahí está. A ver. ¿Qué hago?
+Desarrollador: Ahí dele clic, que está ahí. A ver, voy a abrir... Ahí le pongo, ¿no es cierto?
+Desarrollador: Sí. Que le... se le coloca al cliente. En este caso es el mío.
+Mayra: A ver, ¿descargamos todo? Para así... no sé si mucho...
+Mayra: Déjeme... voy a... un amigo ahorita mismo decirle que me cotice una compu.
+Desarrollador: Nosotros tenemos una pero esa parece... está muy viejita ya. Muy, muy vieja.
+Mayra: [Llamada telefónica] Hola, mi Luisito, ¿cómo le va? Sí, ya, deme por favor un ratito que estoy... Como estábamos de feriado ayer me relajé.
+Desarrollador: Mire. Le llega así el correo. Le avisa que su estado de cuenta es este y un saludo y todo eso, y aquí el PDF. Ahí está.
+Desarrollador: Eso es del correo que me comentó que algunos solo revisan el correo. Es lo mismo con los archivos.
+Desarrollador: En los archivos es lo mismo, aquí le da solo o descargar o WhatsApp o correo y se le envía directo al cliente.
+Asistente: ¡Uh, buenazo!
+Desarrollador: Ya. ¿Qué más le iba...? Aquí es la... Esto no sé si le expliqué. ¿No? Pero aquí en configuración... ah, aquí sí tiene que cambiarle porque aquí está como César. Estos son como los perfiles de... de ellas.
+Mayra: Ah, ya.
+Desarrollador: Entonces aquí le... le cambia los nombres, los números de celular... y eso.
+Mayra: Ya.
+Mayra: ¿Y tu número de celular?
+Asistente: 0992 45 19 42.
+Mayra: ¿Todos, no es cierto?
+Desarrollador: Ajá.
+Desarrollador: Ah, este de acá también podría cambiarlo. Póngale... que este es el login y la contraseña. Pero si quiere déjelo ahí, está bien. Y la contraseña es del 1 al 6.
+Mayra: Ya, ¿y esto es para el dos, no es cierto?
+Desarrollador: Ajá.
+Mayra: Ya, este va a ser... mi esposo.
+Asistente: ¿Las de IVA dijo? ¿De Nelly?
+Desarrollador: ¿Qué buena está? Entonces les... les explico a ellas.
+Mayra: Sí, porfa.
+Mayra: Ya, entonces le paso esos archivos, ¿no es cierto?
+Desarrollador: Sí. Los cuatro archivos. Eran cuatro...
+Mayra: Claro. Este es el plan de cuentas, estas las notas... eh... ¿cómo es? El informe y el... Ajá.
+Mayra: Ya le reenvío. ¿Es al mismo?
+Desarrollador: Sí, al link... al mismo link.
+Mayra: Ah, sí, ya ahorita...
+Desarrollador: [Conversación de fondo / sobre compras por Amazon] ¿Usted ha comprado por Amazon? ¿Cuánto cuesta?
+Mayra: A veces que sale caro...
+Desarrollador: Sale caro el viaje.
+Mayra: ¿Muy caro es?
+Desarrollador: Sí. Sí, pero eso lo compré una vez y era... un equipo de la U en realidad. Me salió el 20% del viaje.
+Mayra: Oh, sí está muy caro.
+Desarrollador: Yo creo que compraré más en... en los chinos.
+
+======================================================================
+[24:00 - 30:00] (Segmento 5)
+======================================================================
+
+Desarrollador: [Explicando a las asistentes cómo usar la aplicación] ...Ya. Bueno, aquí está la aplicación. Entonces aquí ingresan...
+Asistente: ¿Es por internet, chicas? Parece que sí, porque no tiene... no tiene internet acá.
+Asistente 2: Ajá, se bajó el internet.
+Asistente: Ya está abierto, conéctate nomás.
+Asistente 2: ¿Eh, cuál es?
+Asistente: El maqui... Maqui.
+Asistente 2: ¿La contraseña?
+Desarrollador: Ya, ahora denle a la contraseña.
+Desarrollador: Maqui 2021.
+Asistente 2: ¿Con mayúscula la M?
+Asistente: Sí.
+Asistente: ¡Ah, ya!
+Asistente 2: Ni con mi laptop personal es tan difícil, porque no puedo poner la clave con...
+Asistente: ¿Qué pasó?
+Asistente 2: ¿No coge internet?
+Asistente: ¿Que si pagamos?
+Asistente 2: No, porque recién estamos 8.
+Asistente: ¡Ay! Voy a pagar ahorita.
+Asistente 2: ¡Ay, no! ¡Qué bestia!
+Desarrollador: Ya. A ver. Aquí en el... aquí les voy a explicar cómo funciona el tema de las notificaciones y las tareas en el caso...
+Desarrollador: Aquí les va a llegar las notificaciones de... del WhatsApp. Si es que en algún momento un cliente se deriva a ustedes —digamos, quieran hacer alguna actividad o necesiten un archivo o algo así— entonces aquí les va a aparecer la notificación. Igual les va a salir aquí.
+Desarrollador: Entonces, aquí... aquí les van a salir las... como tareas, por así decirlo. Son tareas de los clientes, digamos. Hay unas tareas automáticas que ya están ahí en el sistema, que les van a aparecer aquí como tareas... con los clientes que vencen el día... digamos que vencen mañana o así.
+Desarrollador: Es decir, ayer les mostraba... ayer salían lo que son las devoluciones de IVA de tercera edad o de discapacitados. Entonces les salía aquí como tareas y aquí les salía para subir el archivo y completarlas.
+Desarrollador: Entonces, digamos: cuando les salga una tarea, ustedes la realizan... no sé cómo la realicen... digamos que sacan un archivo y ahí lo suben. Y ese archivo que lo suben se guarda en el expediente de ese cliente. Que ya les voy a explicar cómo funciona.
+Asistente: Por ejemplo, en las... para hacer estas devoluciones nosotros tomamos captura de pantalla... ajá. ¿Se sube eso?
+Desarrollador: Se sube eso.
+Asistente: Ah, ya.
+Desarrollador: Entonces... bueno, aquí les salen todas las tareas. Entonces, esto que está aquí era lo que salía ayer.
+Desarrollador: Entonces aquí les sale "Subir", y ahí pues suben el archivo. Seleccionan el archivo y colocan lo que ocupen ahí: la pantalla, bueno... la captura de pantalla... o si quieren algún Word... le dan aquí "Completar" y ya está.
+Desarrollador: Entonces, ¿a dónde se sube eso? Aquí.
+Desarrollador: Aquí tienen toditos los archivos... bueno, este cliente casi no tiene archivos.
+Desarrollador: Bueno, digamos... cuando se completó la tarea de devolución... ahí se guarda en el expediente. Y ahí aparecen toditos los archivos de ese cliente.
+Desarrollador: También lo pueden subir aquí directamente sin necesidad de una tarea. Le ponen el título, la categoría y lo suben.
+Asistente: Ah, ¿y también cómo subir la firma?
+Desarrollador: Ajá, todo.
+Asistente: Y esas, por ejemplo, de las firmas caducadas... ¿es que sí les envía la alerta a los clientes que ya tienen que hacer...?
+Desarrollador: No, les envía automáticamente...
+
+======================================================================
+[30:00 - 36:00] (Segmento 6)
+======================================================================
+
+Desarrollador: ...un mes antes y ahí se sigue el flujo de que la compren la firma o no.
+Asistente: ¡Uh, qué chévere!
+Mayra: [Llamada telefónica] ...que me había olvidado de pagar el internet cortado que necesito para trabajar urgente y le paso el comprobante de pago que ya registré...
+Desarrollador: Y digamos si es que un cliente le pide este archivo —por ejemplo, la declaración de IVA—, le envían aquí como les mencionaba: por WhatsApp o por correo, le dan clic acá y se le envía directo al cliente. Cuando le dan clic acá, se le envía al WhatsApp, o por correo... Ya. O aquí si lo quieren descargar.
+Desarrollador: Eso es para cada cliente. Aquí en la parte de archivos van guardando toditos los archivos. Aquí no importa lo que sea: PDFs o Word o cualquier archivo.
+Asistente: ¿Y aquí se nos guardan las claves de las firmas?
+Desarrollador: Sí, todito se guarda ahí.
+Asistente: ¿Y cómo las buscamos?
+Asistente: Porque nosotras en esta compu tenemos un archivo así guardado, ¡ajá!, y ahí tengo todas las contraseñas del SRI y todo... y de sus firmas, pero yo me demoro así bastante...
+Desarrollador: Bueno, digamos... eso de buscar las claves, en realidad ingresas a este cliente —César Reyes— y le pones aquí en "Editar" y aquí está la firma del SRI, o sea, perdón, la clave del SRI... Aquí te aparece toda la información del cliente. Aquí está la firma también, la clave de la firma, la clave del SRI, todito lo que registren aquí.
+Desarrollador: Entonces aquí te sale si buscas el archivo de la firma... Aquí no tengo ninguno, entonces aquí debería estar el archivo. Depende de cómo lo hayas guardado. Digamos que esta sea una declaración... entonces te va a salir ahí. Y ahí te va mostrando. Si necesitas el archivo, buscas aquí "Claves" o "Firmas"...
+Asistente: ¿Y eso nosotras tenemos que subir? ¿O ya están?
+Desarrollador: ¿Las firmas? Sí, sí. Porque esas... ¿ah, las firmas? Sí, sí.
+Asistente: Ah, ya. ¿Y las claves también?
+Desarrollador: Las claves no. Del SRI están toditas las claves del SRI.
+Asistente: Pero, por ejemplo, mire: yo quiero esta firma...
+Desarrollador: Ya, eso sí tendría que subirla usted.
+Asistente: ¿Y cómo la hago?
+Desarrollador: Eso, aquí. Si se le da a "Editar"... entonces te vas aquí. Esto está dividido por razones sociales. Aquí digamos este solo tiene uno, que es como persona natural, que sería él. Entonces aquí le pones.
+Asistente: Ah, ya. Acá...
+Asistente 2: ¿Ya nos va a dejar poniendo lo de las actas, notas a los estados financieros e informe de gerente? ¿Ya nos va a dejar automatizado para que...? ¡Qué chévere!
+Asistente: Pero ella ya nos enseñó a hacer eso. Y ahora tenemos el doble de empresas.
+Asistente: Ah, y eso, por ejemplo, si es que viene un nuevo cliente, una nueva empresa, ¿cómo la... ajá, se la registra?
+Desarrollador: Ya, ya te explico eso. Bueno, pero aquí tienes todo. Entonces editas y aquí vas poniendo todito.
+Desarrollador: Esto de aquí... digamos si tiene IVA, le pones... no sé qué vaya aquí, la verdad. No sé si es un valor o son textos... es que esto yo me basé en el Excel que tenía. Pero sabía haber números, a veces letras, a veces un "sí" o "no".
+Asistente: ¡Ah, el Excel que enviamos!
+Desarrollador: Entonces, bueno... Aquí, es cierto, esto sí no te olvides de llenar: firma electrónica...
+Asistente: Ah, la fecha en que expira.
+Desarrollador: Si es que tienes la fecha en que expira para saber cuándo avisarle al cliente. Entonces todito esto tienes que ir llenando cliente por cliente.
+Asistente: ¡Ah, qué importante!
+Desarrollador: A ver... mire esto...
+Asistente: ¡Luis! ¿Cómo le va? Buenos días. Perdone, perdone... [saludo a alguien que entra]
+Desarrollador: Mire, aquí en "Servicios del cliente"... digamos, si en algún momento le hiciste algo manual ahí y no está... no había la tarea, no se hizo todo el flujo que te dije ese de... ese de que se genera la tarea, se la marca como realizada y se muestra acá...
+Asistente: Ah, ya.
+Desarrollador: Entonces aquí nomás le agregas aquí como: puedes decir "se le hizo la declaración de IVA". Le marcas la fecha y ya se le aumenta uno más. Una vez más. Ya, digamos ahí se va registrando las veces que se le ha realizado y la fecha que se la ha realizado. Entonces ahí tú tienes que subirlo manualmente pues al archivo o lo que sea. ¿Ya?
+Desarrollador: Ahora, para agregar un nuevo cliente es aquí: "Nuevo cliente".
+Asistente: Ahí me lo reenvía...
+Desarrollador: Entonces colocas el nombre del cliente...
+
+======================================================================
+[36:00 - 42:00] (Segmento 7)
+======================================================================
+
+Desarrollador: ...ponle Andrés Rodríguez.
+Desarrollador: Ya, ahí tenemos algunos.
+Desarrollador: De aquí pones el número. Pon si quieres el tuyo para ver si te reconoce.
+Desarrollador: Ya, y le sigues. Ajá.
+Desarrollador: Entonces, ahí tienes que colocarle la razón social. Si es persona natural, pues le colocas el nombre... y le vas colocando todo... todos los datos.
+Asistente: Ah, claro, que tiene firma electrónica.
+Asistente: Aquí digamos si tiene lo que es... la Supercias y la patente, le marco todo lo que...
+Desarrollador: Ajá.
+Asistente: Si tiene IVA... Ah, ya.
+Desarrollador: Todo lo viejito...
+Asistente: Sí. No es... sí.
+Desarrollador: Entonces ahí le...
+Asistente: ¿Y guardar?
+Desarrollador: Y guardar.
+Desarrollador: Entonces le... le vas llenando todito. Y te aparece vuelta ahí como uno más, así como el que te mostré de César Reyes.
+Asistente: Buen día.
+Desarrollador: Entonces le tienes que subir los archivos que sean de ese cliente.
+Asistente: Ajá... Me podría llegar como notificación de... de WhatsApp.
+Desarrollador: Ya, pero hasta ahí vas... sí vas entendiéndole, ¿no?
+Asistente: Sí, sí, sí.
+Asistente 2: De pronto para unos jabones artesanales...
+Desarrollador: Ya vamos. Entonces hasta ahí tienes claro esto.
+Desarrollador: Acá... Mira, una vez que... aquí te dije que te iban a salir las notificaciones del WhatsApp. Entonces tú le das clic aquí a una notificación y se te va a abrir aquí directamente digamos como cliente.
+Desarrollador: Mira, este soy yo.
+Asistente: Ah, ya.
+Desarrollador: Se registra el número. Entonces aquí nomás pues... hablar.
+Desarrollador: Mira, eh... y llega... directamente.
+Asistente: ¿Llega al cliente?
+Desarrollador: Ajá.
+Asistente: ¿Y eso... y eso tienen este WhatsApp, por ejemplo, tienen que tenerlo el cliente?
+Desarrollador: No.
+Asistente: ¿No?
+Desarrollador: No. El cliente soy yo mismo en este momento.
+Desarrollador: Entonces vos me contestas... contestas cualquier cosa y llega ahí. Y mira, ahí te sale una notificación.
+Asistente: A ver... di que necesitas...
+Desarrollador: Necesito un archivo.
+Asistente 2: [Atendiendo a cliente de jabones en oficina] Unos jabones artesanales. ¿De cuántos usted nos podría ayudar con eso?
+Desarrollador: Ya, algo así.
+Asistente: Ah, ya. Entonces yo voy acá... ¿no?
+Asistente 2: ¿Qué les parece? Está genial.
+Asistente: Sí, sí. Exacto.
+Asistente 2: Hola, buenos días.
+Asistente: ¿Y... ay, cómo, dónde era? ¿De enviar aquí?
+Desarrollador: No, en Bóveda.
+Desarrollador: Ajá. Y ahí ya me llegó.
+Desarrollador: Ajá.
+Asistente: ¡Wow!
+Desarrollador: Entonces... eso... pues así nomás.
+Asistente: Ah, ya, ya. Ya entendí.
+Desarrollador: Y si necesitas, digamos, aquí...
+Desarrollador: ...en el WhatsApp, puedes subirle aquí también archivos directos de lo que ocupes, si es que no está subido aquí.
+Asistente: Ah, ya, ya.
+Desarrollador: Entonces también puedes mandarle audios.
+Asistente: Ah...
+Desarrollador: Y aquí, en este de aquí, puedes ver los documentos que se han mandado. Que él te ha mandado y que pues le has mandado, o enlaces o datos. Ah, los datos de aquí, esto es cuando es un...
+Desarrollador: Bueno, aquí puedes ver lo que quiere en realidad, pero ese es un breve resumen digamos.
+Asistente: Ah, ya, ya.
+Desarrollador: Y ya. Eso.
+Desarrollador: Eso... esto de aquí lo voy a automatizar, que es lo que dijo...
+Desarrollador: Y ya... ah, esto...
+Desarrollador: Bueno, aquí va a aparecer las alertas en realidad. Este es un tipo resumen. Aquí también de informes y... bueno, esto es de las firmas electrónicas, los valores que tiene... que mantiene.
+Asistente: Eso sí.
+Asistente: ¿Y ese... a eso se le envía a los nuevos clientes? Digo, por ejemplo a los que quieren hacer una firma electrónica.
+Desarrollador: Sí, se le puede enviar. Pero bueno, eso aún no... no está como un botón para enviarlo en realidad.
+Asistente: Ah, ya, solo tú solo...
+Desarrollador: Sino para copiar el texto ahorita tienes en realidad. Pero lo puedo dejar para enviarlo al cliente, no... no pasa nada.
+Asistente: Sí, a los que necesitan el... una firma electrónica.
+Desarrollador: Ajá.
+Asistente: ¿De cuántos años? Y ahí se le envía.
+Desarrollador: Sí, y aquí te van a salir alertas de en el momento de que un... una firma se vaya a caducar.
+Asistente: Eso, sí, sí.
+Desarrollador: Y ya. Bueno, en realidad...
+Asistente: Ya.
+Desarrollador: Aquí puedes ver todas las de hoy día, digamos. Todas las de hoy día y estas son las que vienen mañana.
+Asistente: Ah, ya.
+Asistente: ¿Las... pero me... me dice las declaraciones?
+Desarrollador: No, las tareas. Las tareas automatizadas que te comentaba. También te van a llegar al WhatsApp a las 8 de la mañana.
+Asistente: Ah, ya. ¡A las 8 de la mañana! [Risas]
+Desarrollador: Sí, sí. Bueno, ahí sí me... sí me comprendiste, ¿no?
+Asistente: Sí, sí, sí.
+Desarrollador: Ya.
+
+======================================================================
+[42:00 - 48:00] (Segmento 8)
+======================================================================
+
+Desarrollador: ...pero uno tiene que ser Business y el otro no... normal.
+Mayra: Claro, déjalo ahí.
+Desarrollador: No, da igual. Eso da igual. O sea, yo le digo para que tenga dos WhatsApp en su celular: uno del negocio y otro personal.
+Mayra: Ay, es que lo que pasa es que yo no quiero... que me molesten ni enterarme que estoy con notificaciones...
+Desarrollador: Ah. Entonces ahí sí, si quiere desinstálelo este. Ah, no, no. No, es mejor que sí lo tenga porque ahí se pierde el chip, en realidad. Pero le puede quitar las notificaciones.
+Mayra: No entendí, ¿cómo?
+Desarrollador: O sea, me refiero a que... digamos, yo tengo aquí dos WhatsApp. Mira. Por ejemplo, aquí tengo el mío personal, que este es el mío, y aquí tengo el WhatsApp Business, que es de... por así decirlo, el del negocio.
+Mayra: Yo tuve el WhatsApp Business, ajá.
+Desarrollador: Este es el que ocupo yo para los bots en realidad. Entonces, lo que le... lo que le digo es: este de aquí puede ser el del negocio. Lo tiene aquí y le quita toditas las notificaciones de esto... para que no... no le muestre nada. Y este lo deja como viene.
+Mayra: ¡Ah, ya! Entonces sí podemos hacer eso.
+Desarrollador: Ya.
+Mayra: Para que no...
+Desarrollador: Ah, pero necesita un chip.
+Mayra: No sé... Tengo... ¡Ay, yo compré! O sea, tengo este plan hace tanto tiempo. En el 2025... ¿Me hackearon la cuenta oiga en el 2025?
+Mayra: Sí. Cuando me hackearon a mí la cuenta, y yo este... compré este nuevo chip y el celular y dije: voy a cambiar de una vez al... al Business para que no me vuelva a pasar. O sea, como una forma de seguridad compré un chip, por ahí está... nunca lo...
+Desarrollador: ¿Se le hackearon el WhatsApp?
+Mayra: Sí. ¡Sí! ¿Por qué? ¿No le conté?
+Desarrollador: ¿Y cómo?
+Mayra: Es que me entra un mensaje con el ícono de un grupo de contadores en que yo sé estar. Y como justo era el cierre fiscal, me dicen que ahí están haciendo un curso de cierre fiscal y que... dele... le dé clic ahí para pasar directo a ese grupo. Y yo le doy clic y me pedían un... un código... y me llega ¡y cojo y lo mando!
+Desarrollador: ¡Ah, el link de WhatsApp directo!
+Mayra: ¡Claro! Me quitaron el control.
+Desarrollador: No, pero eso le... bueno, no sé si le haya llegado una notificación: "Están intentando entrar a tu WhatsApp".
+Mayra: ¡Nada! Nada, hijo... y mi esposo me dice: "¿Con quién hablas tanto? ¡Qué injusto!" Y en verdad ya no tenía dominio sobre el WhatsApp y me... y ya me empezaron a llamar los clientes que qué pasa que están pidiendo a nombre mío plata y yo: "¡Ay, me muero!". Pero a algunos les habían sacado...
+Desarrollador: ¿Sí?
+Mayra: Sí.
+Asistente: Disculpe, aquí ya nos toca ir... de abrir esto...
+Desarrollador: Sí, sí, como las dos... [indicando usuario/contraseña] ...el nombre...
+Asistente: Asistente uno... Todo...
+Desarrollador: ¿Qué?
+Asistente: Uno... Y abajo 1 2 3 4 5 6.
+Desarrollador: También lo puedes tener en el celular, pero no sé...
+Asistente: ¿En serio?
+Desarrollador: Sí, en el celular... como tú quieras.
+Asistente: Me consta... Me consta que ya no es tan comprometida. [Risas]
+Asistente: Ah, ya. Ah, ya.
+Asistente: Ya, entonces aquí es lo mismo, ¿no?
+Desarrollador: Sí, es lo mismo.
+Desarrollador: Bueno, pero igual y... antes de hasta el fin de semana, le van a ir agregando los números de cada cliente.
+Asistente: ¿Ah, de... de celular?
+Desarrollador: Sí, de celular.
+Mayra: Porque yo... la única que tiene esos contactos... Ah... Es que esa era la traba que teníamos. Abelito venía: "Mire..." "Chicas, hagan factura tal, tal..." y ya.
+Desarrollador: Ya, eh... Entonces, eso. Me avisa si quiere... si necesita ayuda para... para colocarle el WhatsApp. Porque y también... tengo que instalarle sí o sí la aplicación a usted porque usted sí... sí necesita... pues le va a avisar cuando llegue cualquier cliente nuevo.
+Asistente: Ahí está.
+Mayra: Ahí está. Ahí le...
+Asistente: ¿A todos comprando el chip?
+Mayra: Sí, ve, comprando un chip. ¿Dónde compramos?
+Asistente: En la 10 de Agosto, donde tres...
+Mayra: De paso viene de una vez a almorzar. Ah no, espérese, ya...
+Mayra: Oye, ¿cuánto vale un chip?
+Asistente: Como 3 dólares, creo.
+Mayra: ¿No tienes dos que me prestes? Tengo... ¿tienes billete?
+Asistente: Sí.
+Mayra: Ya, ya te... ya te devuelvo.
+Desarrollador: Tiene...
+
+======================================================================
+[48:00 - 54:00] (Segmento 9)
+======================================================================
+
+Mayra: No, si yo me dejo hackear el WhatsApp, imagine... me dejo descargar todo lo que sale.
+Desarrollador: Eso del WhatsApp sí está raro, porque es muy difícil...
+Mayra: No, horrible. O sea, y estábamos en Catamayo y estábamos almorzando y me entra la llamada, y era el ícono del grupo de contadores... el ícono. Y me llaman y me dicen... o sea, todo coincidía porque justo estábamos en época de declaraciones y me dice que están haciendo un curso de cierre fiscal y de actualización y que si me gustaría pasarme directamente... que para pasar a ese grupo tenía que darle clic en ese link. Y yo le di clic ahí y el chico estaba por el teléfono y me dice: "Ya", dice, "ahora por favor páseme el código que le salió ahí". Y de lo más bruta cojo y le...
+Desarrollador: ¡Ah, le llamaron!
+Mayra: Era por llamada.
+Desarrollador: ¡Ah! Entonces es alguien que tenía los datos de usted que hacía todo.
+Mayra: Es que yo me imagino que estaba en el grupo de contadores este tipo. Claro. Entonces empezó a llamar a los contactos...
+Desarrollador: A ver si alguien salía.
+Mayra: ...y soy la mensa que cayó.
+Desarrollador: Qué dolor.
+Mayra: O sea, un amigo mío incluso estuvo chateando de los Estados Unidos... ¿de Estados Unidos? Le deposita 300 dólares. Pero me da una rabia con eso porque le dice... él le dice que le pase una cuenta de PayPal o algo así y le dice: "No tengo". Ah, le dice: "Pero estoy en el exterior, no te puedo hacer esa cuenta". Y le da con otro nombre la cuenta de PayPal y le deposita. Pero si usted sabe cuál es mi nombre, además nunca le he pedido plata. Y ¿cómo decirle?, o sea... pero ¿en serio?
+Desarrollador: No es muy... no es nada común que alguien con el que trabajas te pida plata, ¿cierto?
+Mayra: Claro, o sea... y esa es la rabia que me daba porque tengo un cliente ¡qué bestia, que es más hueso para pagar! Y ese día estábamos chateando por algo que me estaba preguntando y coge y les deposita también 300 dólares. Y para pagarme sus problemas al hueso... y a esos ya les deposita los 300 dólares. Y después me amenazaba, me decía: "La voy a demandar". "La voy a demandar", me decía. Y yo: "Demándeme, pero ¿qué puedo hacer?" Pero yo le decía, pero yo le digo que la demanda le va a salir más caro que los 300 dólares.
+Desarrollador: Sí, es carísimo demandar.
+Mayra: Claro.
+Desarrollador: Bueno, ya está instalado. Lo que sí le digo es que el WhatsApp sí o sí lo tiene que mantener digamos aquí, en su celular, porque se pierde. Sí. ¿Y usted puede tener dos... dos SIMs, por así decirlo, o solo uno?
+Mayra: Creo que este es solo para uno.
+Desarrollador: ¿Solo para uno? Claro.
+Mayra: Eso fue lo que me dijeron cuando lo compré yo.
+Desarrollador: Ya... ya voy a hablar con mi papá para sacarle lo que es la API mejor.
+Mayra: ¿Para sacar qué?
+Desarrollador: Eh, la API de WhatsApp. O sea, la API de WhatsApp es como sacarle del WhatsApp Business... se le saca como...
+Mayra: ¿La aplicación?
+Desarrollador: No, es una aplicación... es como una entrada al WhatsApp, y ahí se pierde el número en sí. Se pierde el WhatsApp del celular, pero te queda todo registrado así como un WhatsApp Business tipo API. O sea, no sé cómo explicarle, pero digamos... [ininteligible / sonido de fondo] ...la cosa es que ya no va a tener que tenerlo aquí, nada más. No lo va a tener que tener aquí y no se le va a perder el número. Entonces es bueno eso.
+Mayra: Ah, ya, ya. Bueno, ustedes son los que saben ahí...
+Desarrollador: Porque si no, sí o sí tiene que mantener cada cierto tiempo colocarlo a su chip en su celular o si no se le pierde. Sí. A mí se me perdió el que tenía antes de la... antes tenía otro número como de empresa que lo ocupaba para los bots y todo lo demás, pero se perdió. Es como que le dan de baja al chip de ahí por falta de uso y de ahí...
+Mayra: Claro, por eso le digo, ese que está por ahí debe estar perdido, que no... dos años creo. Nunca lo puse en ningún dispositivo.
+Desarrollador: Entonces ya así se perdió.
+Mayra: ¿Qué le iba a comentar? Sí, igual tengo pensado, planificado comprar un celular para la oficina, entonces... voy a ver si es...
+Desarrollador: Si hace eso ya se soluciona ese problema en realidad.
+Mayra: Sí, sí, sí voy a comprar eso. Sí.
+Desarrollador: ¿Entonces quiere que le ayude con eso del chip ahorita o...?
+Mayra: No, ya vine... ya me voy a comprar el chip. Ya. Porfa.
+Mayra: [Nota de voz / llamada] Este... tenía que... me va a pagar hasta el viernes, ya le hago otro abono, ¿ya? Ya. Déjeme ver qué dice. Si ya me paga hoy día mismo ya le paso.
+
+======================================================================
+[54:00 - 59:24] (Segmento 10)
+======================================================================
+
+Desarrollador: ¿Cuánto le vale aquí arrendar?
+Mayra: 250.
+Desarrollador: ¿250? Está bien, ¿o es caro?
+Mayra: ¿Que si es barato o es caro? Es caro.
+Desarrollador: ¿Caro?
+Mayra: Porque es pequeño.
+Desarrollador: Sí, está chiquitico... está bien chiquitico.
+Mayra: Bueno, está bien para nosotros, por la actividad que hacemos está bien, es suficiente. Sí. Pero sí es caro. Es costoso.
+Desarrollador: Claro, pero bueno, aquí está... está chévere su ubicación. Eso sí.
+Mayra: Sí, sí, eso sí. Sí es bonito. Es clarito, está afuera. Este... sí me gusta, pero sí es un poquito costoso. Pero bueno, sabe que al final estoy planificando comprar una oficina.
+Desarrollador: ¿Sí?
+Mayra: Ajá. Me resulta más práctico porque... ¿y dónde? ...en vez de pagar 250 dólares mensuales... mensuales pago 250 al banco y me queda la oficina al final.
+Desarrollador: Sí.
+Mayra: Sí, pero por ahí sale una oferta... algún ratito que ya tengamos una entrada ya... ya lo vamos a hacer. Eso de estar pagando todo el tiempo, todo el tiempo...
+Desarrollador: Se le saca bastante.
+Mayra: Al final me quedo... [Suena teléfono] Aló, ¿Danielita? ¿Cómo está mi Danielita hermosa? Qué gusto saludarle.
+Mayra: Ya está subido mi... ya está subido mi Danielita. Ya le tengo también su documentación. ¿Sí vio la que le dije a su esposo? Sí, sí, sí, la suya es igualita, es idéntica.
+Mayra: Estoy en... estoy en eso Danielita, no ve que estoy ahorita aquí con un jovencito que me está haciendo una aplicación para automatizar todos los procesos de la oficina. Entonces ando en eso con él, pero ya termino y le paso ya, porque ya le tengo, está adelantadito, sí.
+Mayra: Déjeme terminar de sacarle porque me faltan unos dos... unos tres mesecitos y ya le paso. Ya.
+Mayra: Claro, pues bastante, porque bastante tiempo no han pagado.
+Mayra: Ya. Ya, sí, sí ya le paso Danielita. Ya. Ya Danielita, sí no se preocupe, ya le paso. Ya. Ya Danielita, ya. No, solo dijo muchas gracias. Ya sabe cómo es el tema.
+Mayra: ¿Así dijo? Ah, entonces...
+Mayra: Mmm... es que no le afloja. No le afloja Danielita porque las oficinas en primer lugar son súper lindas, modernas y tienen hartísimo espacio. Mire Danielita, esta oficina chiquitita que tengo aquí me cuesta 250 el arriendo. Obviamente la ventaja es que está a la calle, ¿no? Que eso a mí me tiene feliz. Pero la que él tiene... o sea, el espacio que yo tengo es solo hasta la oficina de él, es más grande que esto, la que él usa. Y de ahí, y un baño independiente. Y de ahí todo el resto de espacio usted les alquila por 500, o sea... no va a aflojar.
+Mayra: Lo que pasa es que no... todavía eso debería definirse ya en estos días, en todo caso...
+
+[Fin de la grabación - 59:24]
