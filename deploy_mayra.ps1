@@ -94,6 +94,11 @@ $remoteScript = $remoteScript.Replace('__APP_FOLDER__', $appFolder)
 $remoteScript = $remoteScript.Replace('__CONTAINER__', $container)
 $remoteScript = $remoteScript.Replace('__BUILD__', $buildCommand)
 
+# El script se envía por SSH a bash. En Windows el here-string tiene CRLF;
+# si viaja con \r, bash falla con "cd: $'/root/crm-mayra\r'" y "set: invalid option".
+# Se normaliza a LF antes de enviarlo.
+$remoteScript = $remoteScript.Replace("`r", "")
+
 if ($DryRun) {
     Write-Host "=== DRY RUN: comando remoto que se ejecutaria ===" -ForegroundColor Cyan
     Write-Host $remoteScript
@@ -143,7 +148,14 @@ if (-not $SkipEnvSync) {
 }
 
 Write-Host "`nActualizando repositorio, construyendo y reiniciando..." -ForegroundColor Yellow
-& ssh -i $key -o StrictHostKeyChecking=no $vpsHost $remoteScript
+# Enviar el script en base64 evita que PowerShell/SSH se coman las comillas,
+# paréntesis o saltos de línea del script remoto.
+$remoteBase64 = [Convert]::ToBase64String(
+    [System.Text.Encoding]::UTF8.GetBytes($remoteScript)
+)
+$remoteCommand = "echo $remoteBase64 | base64 -d | bash"
+
+& ssh -i $key -o StrictHostKeyChecking=no $vpsHost $remoteCommand
 
 if ($LASTEXITCODE -ne 0) {
     throw "El deploy falló con código $LASTEXITCODE."
