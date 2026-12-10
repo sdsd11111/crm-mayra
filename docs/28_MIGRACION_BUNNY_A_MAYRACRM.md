@@ -98,9 +98,33 @@ Los archivos originales siguen intactos en `mvps`.
 
 ---
 
-## 6. Pendientes
+## 6. Producción (VPS) — verificado 2026-12-10
 
-- [ ] Actualizar `.env` del VPS y reiniciar backend.
-- [ ] Verificar una subida real desde producción (Bóveda y WhatsApp) y confirmar que aparece en `mayracrm`.
+- `.env` del VPS actualizado: `BUNNY_*` → `mayracrm`; antigua zona guardada como `BUNNY_LEGACY_*`.
+- Base de datos de producción: `crm_mayra_prod` (MySQL local del VPS).
+- 26 URLs de producción actualizadas de `mvps` → `mayracrm`:
+  - 20 `Document.bunnyUrl`
+  - 3 `ChatMessage.mediaUrl`
+  - 1 `OutboundQueueJob.mediaUrl`
+  - 2 `Task.fileUrl`
+- Se copió 1 archivo que faltaba en `mayracrm` (subido a `mvps` después de la primera migración).
+- Comparación de las zonas: **52/52 archivos del CRM** en `clientes/`, mismos tamaños, **0 faltantes**.
+- Prueba de escritura real en producción: crear carpeta, subir, descargar, CDN y borrar → **8/8 OK**, sin residuos en Bunny.
+- `https://crm.ingmayracastillo.com/documentos` responde `200`.
+- Reporte: `backups/prod_bunny_audit_final_20261210_105702.json`.
+- Respaldo de URLs anteriores: `backups/prod_bunny_urls_apply_20261210_105536.json`.
+
+> **Nota importante:** producción usa su propia base `crm_mayra_prod`; el entorno local usa `crmmayra-313931fe4c` (StackCP). Son bases separadas. Las carpetas de prueba creadas en local no aparecen en producción, y viceversa.
+
+> **Pendiente externo:** `api-crm.ingmayracastillo.com` apunta a `216.198.79.1` y falla el SSL; no apunta al VPS (`178.238.238.158`). El frontend funciona porque usa `/api` del dominio principal, pero la URL de webhook que imprime el deploy no funcionaría hasta corregir ese DNS.
+
+---
+
+## 7. Pendientes
+
+- [x] Actualizar `.env` del VPS y reiniciar backend.
+- [x] Verificar una subida real desde producción y confirmar que aparece en `mayracrm`.
+- [x] Implementar el módulo "Mis Documentos" en `mayracrm`.
+- [ ] Corregir DNS/SSL de `api-crm.ingmayracastillo.com` si se va a usar como webhook.
 - [ ] Cuando todo esté estable, decidir si se elimina `mvps` (hoy se conserva como respaldo).
-- [ ] Implementar el módulo "Mis Documentos" en `mayracrm`.
+- [ ] Limpiar de `mayracrm` las carpetas de prueba creadas desde local (`prueba`, `probando`).

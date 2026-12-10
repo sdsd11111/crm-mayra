@@ -1204,7 +1204,7 @@ function ClientesView() {
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-gray-700 mb-1">
-                          WhatsApp de Cobro y Bot *
+                          Número de cliente *
                         </label>
                         <input
                           type="text"
@@ -1997,7 +1997,7 @@ function ClientesView() {
 
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    WhatsApp de Cobro *
+                    Número de cliente *
                   </label>
                   <input
                     type="text"
