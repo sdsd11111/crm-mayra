@@ -4513,9 +4513,26 @@ function ClientDetailView() {
                       setUploadTitle(f.name.replace(/\.[^/.]+$/, ''));
                     }
                   }}
-                  required
+                  required={!uploadFile}
                   className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#166BA3] hover:file:bg-blue-100 cursor-pointer"
                 />
+                {uploadFile && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-emerald-800">{uploadFile.name}</p>
+                      <p className="text-[10px] text-emerald-700/70">
+                        {Math.max(1, Math.round(uploadFile.size / 1024))} KB · listo para subir
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setUploadFile(null)}
+                      className="shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
