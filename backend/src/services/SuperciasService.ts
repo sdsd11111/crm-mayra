@@ -636,7 +636,7 @@ export class SuperciasService {
           ? 'ACCIONISTA PRESIDENTE'
           : key === secretaryKey
             ? 'ACCIONISTA SECRETARIO'
-            : 'ACCIONISTA';
+            : 'ACCIONISTA FUNDADOR';
       return this.signature(partner.name, role);
     });
     const left = signatures.filter((_, index) => index % 2 === 0);
