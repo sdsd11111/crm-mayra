@@ -97,7 +97,10 @@ function normalizeData(raw: any): SuperciasFormData {
     ? raw.partners
         .map((p: any) => ({
           name: String(p?.name || '').trim(),
+          cedula: p?.cedula ? String(p.cedula).trim() : undefined,
           percentage: p?.percentage !== undefined ? toNumber(p.percentage) : undefined,
+          capital: p?.capital !== undefined ? toNumber(p.capital) : undefined,
+          shares: p?.shares !== undefined ? toNumber(p.shares) : undefined,
         }))
         .filter((p: any) => p.name)
     : [];

@@ -211,8 +211,9 @@ function SuperciasView() {
   const [province, setProvince] = useState('Loja');
   const [address, setAddress] = useState('');
   const [actaDate, setActaDate] = useState(todayISO());
-  // El Acta usa siempre la plantilla de disolución/liquidación enviada por Mayra.
-  const tipoActa = 'DISOLUCION' as const;
+  // La plantilla principal es el Acta de Asamblea Universal y Ordinaria
+  // (aprobación anual de EEFF). La disolución queda como opción secundaria.
+  const [tipoActa, setTipoActa] = useState<'APROBACION' | 'DISOLUCION'>('APROBACION');
   const [horaInicio, setHoraInicio] = useState('10:00');
   const [horaFin, setHoraFin] = useState('10:30');
   const [fechaCorte, setFechaCorte] = useState(todayISO());
@@ -231,9 +232,9 @@ function SuperciasView() {
   const [fechaConstitucion, setFechaConstitucion] = useState('');
   const [expediente, setExpediente] = useState('');
 
-  const [partners, setPartners] = useState<{ name: string; percentage: string }[]>([
-    { name: '', percentage: '100' },
-  ]);
+  const [partners, setPartners] = useState<
+    { name: string; cedula: string; percentage: string; capital: string; shares: string }[]
+  >([{ name: '', cedula: '', percentage: '100', capital: '', shares: '' }]);
   const [agendaText, setAgendaText] = useState('');
   const [resolutionsText, setResolutionsText] = useState('');
   const [actaBodyText, setActaBodyText] = useState('');
@@ -355,7 +356,10 @@ function SuperciasView() {
             setPartners(
               companyData.socios.map((p: any) => ({
                 name: String(p?.name || ''),
+                cedula: String(p?.cedula || ''),
                 percentage: p?.percentage != null ? String(p.percentage) : '',
+                capital: p?.capital != null ? String(p.capital) : '',
+                shares: p?.shares != null ? String(p.shares) : '',
               })),
             );
           }
@@ -369,6 +373,9 @@ function SuperciasView() {
         if (record.province) setProvince(record.province);
         if (record.address) setAddress(record.address);
         if (record.actaDate) setActaDate(String(record.actaDate).slice(0, 10));
+        if (record.tipoActa === 'APROBACION' || record.tipoActa === 'DISOLUCION') {
+          setTipoActa(record.tipoActa);
+        }
         if (record.horaInicio) setHoraInicio(record.horaInicio);
         if (record.horaFin) setHoraFin(record.horaFin);
         if (record.fechaCorte) setFechaCorte(String(record.fechaCorte).slice(0, 10));
@@ -392,7 +399,10 @@ function SuperciasView() {
           setPartners(
             record.socios.map((p: any) => ({
               name: String(p?.name || ''),
+              cedula: String(p?.cedula || ''),
               percentage: p?.percentage != null ? String(p.percentage) : '',
+              capital: p?.capital != null ? String(p.capital) : '',
+              shares: p?.shares != null ? String(p.shares) : '',
             })),
           );
         }
@@ -453,7 +463,10 @@ function SuperciasView() {
     const first = client.taxpayers?.[0];
     setTaxpayerId(first ? String(first.id) : '');
     setGerenteName(client.fullName || '');
-    setPartners([{ name: client.fullName || '', percentage: '100' }]);
+    setPartners([
+      { name: client.fullName || '', cedula: '', percentage: '100', capital: '', shares: '' },
+    ]);
+    setTipoActa('APROBACION');
     setSelectedAccounts({});
     setObjetoSocial('');
     setFechaConstitucion('');
@@ -572,7 +585,13 @@ function SuperciasView() {
     fechaConstitucion: fechaConstitucion || undefined,
     expediente: expediente.trim() || undefined,
     partners: partners
-      .map((p) => ({ name: p.name.trim(), percentage: Number(p.percentage) || 0 }))
+      .map((p) => ({
+        name: p.name.trim(),
+        cedula: p.cedula.trim() || undefined,
+        percentage: Number(p.percentage) || 0,
+        capital: Number(p.capital) || 0,
+        shares: Number(p.shares) || 0,
+      }))
       .filter((p) => p.name),
     agenda: agendaText.split('\n').map((s) => s.trim()).filter(Boolean),
     resolutions: resolutionsText.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -615,26 +634,62 @@ function SuperciasView() {
     return { agenda, body };
   };
 
+  const buildAnnualTemplate = () => {
+    const yearLabel = Number(year) || new Date().getFullYear() - 1;
+    const isLoss = resultado === 'PERDIDA' || Number(utilidadPerdida) === 0;
+    const agenda = [
+      `Conocer y resolver sobre el Informe del Gerente General por el ejercicio económico ${yearLabel}.`,
+      `Conocer y resolver sobre el conjunto completo de los Estados Financieros del ejercicio económico ${yearLabel}.`,
+      'Resolver sobre la Distribución de beneficios sociales.',
+      'Clausura de la Sesión.',
+    ];
+    const body = [
+      `1. El informe presentado por el Gerente General de la Compañía por el periodo económico ${yearLabel} y lo aprueba en su totalidad.`,
+      `2. Pasa a conocer los estados financieros cortados al 31 de diciembre del ${yearLabel} los cuales los aprueba en su totalidad.`,
+      isLoss
+        ? `3. Al no haberse obtenido utilidades en el ejercicio Fiscal ${yearLabel}, no se puede realizar distribución de las mismas.`
+        : `3. La Asamblea conoce y resuelve sobre la distribución de las utilidades del ejercicio fiscal ${yearLabel}, conforme a lo aprobado por los accionistas.`,
+    ].join('\n\n');
+    return { agenda, body };
+  };
+
   const regenerateActaTemplate = () => {
-    const template = buildDisolucionTemplate();
+    const template = tipoActa === 'APROBACION' ? buildAnnualTemplate() : buildDisolucionTemplate();
     setAgendaText(template.agenda.join('\n'));
     setActaBodyText(template.body);
     setResolutionsText('');
   };
 
-  // Si el acta está vacía, cargar automáticamente la plantilla de disolución
-  // con los datos de la compañía seleccionada.
+  const changeActaType = (next: 'APROBACION' | 'DISOLUCION') => {
+    setTipoActa(next);
+    const template = next === 'APROBACION' ? buildAnnualTemplate() : buildDisolucionTemplate();
+    setAgendaText(template.agenda.join('\n'));
+    setActaBodyText(template.body);
+    setResolutionsText('');
+    if (next === 'APROBACION') {
+      setFechaCorte(`${Number(year) || new Date().getFullYear()}-12-31`);
+    }
+  };
+
+  // Si el acta está vacía, cargar automáticamente la plantilla del tipo elegido.
   useEffect(() => {
     if (activeTab !== 'ACTA') return;
     if (!companyName.trim()) return;
     if (agendaText.trim() || actaBodyText.trim()) return;
 
-    const template = buildDisolucionTemplate();
+    const template = tipoActa === 'APROBACION' ? buildAnnualTemplate() : buildDisolucionTemplate();
     setAgendaText(template.agenda.join('\n'));
     setActaBodyText(template.body);
     setResolutionsText('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, companyName, partners, fechaCorte]);
+  }, [activeTab, companyName, partners, fechaCorte, tipoActa, year, resultado, utilidadPerdida]);
+
+  // El acta anual siempre corta al 31 de diciembre del año fiscal.
+  useEffect(() => {
+    if (tipoActa === 'APROBACION') {
+      setFechaCorte(`${Number(year) || new Date().getFullYear()}-12-31`);
+    }
+  }, [tipoActa, year]);
 
   const canPreview = (type: DocType): boolean => {
     if (!taxpayerId) return false;
@@ -1246,6 +1301,27 @@ function SuperciasView() {
                   <h2 className="text-sm font-bold text-[#1E2A3C]">Datos del Acta de Asamblea</h2>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                  <div>
+                    <label className={labelClass}>Tipo de acta</label>
+                    <select
+                      value={tipoActa}
+                      onChange={(e) => changeActaType(e.target.value as 'APROBACION' | 'DISOLUCION')}
+                      className={inputClass}
+                    >
+                      <option value="APROBACION">Asamblea anual (aprobación de EEFF)</option>
+                      <option value="DISOLUCION">Disolución / liquidación</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <p className="text-[10.5px] text-slate-500 leading-snug">
+                      {tipoActa === 'APROBACION'
+                        ? 'Incluye cuadro de accionistas, los 4 puntos fijos y firmas de todos los accionistas.'
+                        : 'Plantilla de disolución/liquidación con balance final y cuadro de haber social.'}
+                    </p>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 text-xs">
                   <div>
                     <label className={labelClass}>Hora de inicio</label>
@@ -1256,7 +1332,11 @@ function SuperciasView() {
                     <input type="time" value={horaFin} onChange={(e) => setHoraFin(e.target.value)} className={inputClass} />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className={labelClass}>Fecha de corte del balance final</label>
+                    <label className={labelClass}>
+                      {tipoActa === 'APROBACION'
+                        ? 'Fecha de corte de los estados financieros'
+                        : 'Fecha de corte del balance final'}
+                    </label>
                     <input type="date" value={fechaCorte} onChange={(e) => setFechaCorte(e.target.value)} className={inputClass} />
                   </div>
                 </div>
@@ -1311,7 +1391,12 @@ function SuperciasView() {
                     <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Socios / Accionistas</p>
                     <button
                       type="button"
-                      onClick={() => setPartners((prev) => [...prev, { name: '', percentage: '' }])}
+                      onClick={() =>
+                        setPartners((prev) => [
+                          ...prev,
+                          { name: '', cedula: '', percentage: '', capital: '', shares: '' },
+                        ])
+                      }
                       className="text-[11px] font-semibold text-[#166BA3] flex items-center gap-1 hover:underline"
                     >
                       <Plus size={12} /> Agregar socio
@@ -1319,7 +1404,21 @@ function SuperciasView() {
                   </div>
 
                   {partners.map((partner, index) => (
-                    <div key={index} className="grid grid-cols-1 sm:grid-cols-[1fr_120px_32px] gap-2 text-xs items-end">
+                    <div key={index} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Accionista {index + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPartners((prev) => prev.filter((_, i) => i !== index))}
+                          disabled={partners.length === 1}
+                          className="h-7 w-7 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 disabled:opacity-40 flex items-center justify-center"
+                          title="Quitar socio"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
                       <div>
                         <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Nombre completo</label>
                         <input
@@ -1333,59 +1432,136 @@ function SuperciasView() {
                           className="w-full px-2.5 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#166BA3]"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">% capital</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={partner.percentage}
-                          onChange={(e) =>
-                            setPartners((prev) =>
-                              prev.map((p, i) => (i === index ? { ...p, percentage: e.target.value } : p)),
-                            )
-                          }
-                          className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-[#166BA3]"
-                        />
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div>
+                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Cédula</label>
+                          <input
+                            type="text"
+                            value={partner.cedula}
+                            onChange={(e) =>
+                              setPartners((prev) =>
+                                prev.map((p, i) => (i === index ? { ...p, cedula: e.target.value } : p)),
+                              )
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-[#166BA3]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">% participación</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={partner.percentage}
+                            onChange={(e) =>
+                              setPartners((prev) =>
+                                prev.map((p, i) => (i === index ? { ...p, percentage: e.target.value } : p)),
+                              )
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-[#166BA3]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Capital suscrito</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={partner.capital}
+                            onChange={(e) =>
+                              setPartners((prev) =>
+                                prev.map((p, i) => (i === index ? { ...p, capital: e.target.value } : p)),
+                              )
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-[#166BA3]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">No. acciones</label>
+                          <input
+                            type="number"
+                            step="1"
+                            value={partner.shares}
+                            onChange={(e) =>
+                              setPartners((prev) =>
+                                prev.map((p, i) => (i === index ? { ...p, shares: e.target.value } : p)),
+                              )
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-[#166BA3]"
+                          />
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setPartners((prev) => prev.filter((_, i) => i !== index))}
-                        disabled={partners.length === 1}
-                        className="h-9 w-8 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 disabled:opacity-40 flex items-center justify-center"
-                        title="Quitar socio"
-                      >
-                        <X size={14} />
-                      </button>
                     </div>
                   ))}
+
+                  <div className="flex flex-wrap justify-end gap-4 border-t border-slate-200 pt-2 text-[11px] text-slate-600">
+                    <span>
+                      Total %:{' '}
+                      <b>
+                        {Number(
+                          partners.reduce((sum, p) => sum + (Number(p.percentage) || 0), 0).toFixed(2),
+                        )}
+                        %
+                      </b>
+                    </span>
+                    <span>
+                      Total capital:{' '}
+                      <b>
+                        $
+                        {partners
+                          .reduce((sum, p) => sum + (Number(p.capital) || 0), 0)
+                          .toFixed(2)}
+                      </b>
+                    </span>
+                    <span>
+                      Total acciones:{' '}
+                      <b>
+                        {partners
+                          .reduce((sum, p) => sum + (Number(p.shares) || 0), 0)
+                          .toLocaleString('es-EC')}
+                      </b>
+                    </span>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                <div className={tipoActa === 'DISOLUCION' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs' : 'space-y-3 text-xs'}>
                   <ExpandableTextarea
                     label="Orden del día (una línea por punto)"
                     value={agendaText}
                     onChange={setAgendaText}
                     rows={5}
-                    placeholder={`Conocimiento y aprobación del Informe del Gerente General correspondiente al ejercicio fiscal ${year}.\nConocimiento y aprobación del Balance General, Estado de Resultados y Notas a los Estados Financieros del ejercicio fiscal ${year}.\nResolución sobre el destino de los resultados del ejercicio económico ${year}.`}
+                    placeholder={
+                      tipoActa === 'APROBACION'
+                        ? `Conocer y resolver sobre el Informe del Gerente General por el ejercicio económico ${year}.\nConocer y resolver sobre el conjunto completo de los Estados Financieros del ejercicio económico ${year}.\nResolver sobre la Distribución de beneficios sociales.\nClausura de la Sesión.`
+                        : `Conocimiento y aprobación del Informe del Gerente General correspondiente al ejercicio fiscal ${year}.\nConocimiento y aprobación del Balance General, Estado de Resultados y Notas a los Estados Financieros del ejercicio fiscal ${year}.\nResolución sobre el destino de los resultados del ejercicio económico ${year}.`
+                    }
                     hint="Si se deja vacío se usa el orden del día estándar."
                   />
-                  <ExpandableTextarea
-                    label="Resoluciones (una línea por resolución)"
-                    value={resolutionsText}
-                    onChange={setResolutionsText}
-                    rows={5}
-                    placeholder={`Aprobar sin observaciones el Informe presentado por la Gerencia General.\nAprobar en su totalidad los Estados Financieros y Notas explicativas del ejercicio ${year}.\nDejar constancia del resultado del ejercicio.`}
-                    hint="Si se deja vacío se usan las resoluciones estándar."
-                  />
+                  {tipoActa === 'DISOLUCION' && (
+                    <ExpandableTextarea
+                      label="Resoluciones (una línea por resolución)"
+                      value={resolutionsText}
+                      onChange={setResolutionsText}
+                      rows={5}
+                      placeholder={`Aprobar sin observaciones el Informe presentado por la Gerencia General.\nAprobar en su totalidad los Estados Financieros y Notas explicativas del ejercicio ${year}.\nDejar constancia del resultado del ejercicio.`}
+                      hint="Si se deja vacío se usan las resoluciones estándar."
+                    />
+                  )}
                 </div>
 
                 <ExpandableTextarea
-                  label="Detalle del acta (editable)"
+                  label={tipoActa === 'APROBACION' ? 'Desarrollo de los puntos del acta (editable)' : 'Detalle del acta (editable)'}
                   value={actaBodyText}
                   onChange={setActaBodyText}
                   rows={6}
-                  placeholder="Pega aquí párrafos adicionales del acta (por ejemplo, el detalle de una disolución o liquidación)."
-                  hint="Se inserta después del orden del día y antes de las resoluciones."
+                  placeholder={
+                    tipoActa === 'APROBACION'
+                      ? `1. El informe presentado por el Gerente General de la Compañía por el periodo económico ${year} y lo aprueba en su totalidad.\n\n2. Pasa a conocer los estados financieros cortados al 31 de diciembre del ${year} los cuales los aprueba en su totalidad.\n\n3. Al no haberse obtenido utilidades en el ejercicio Fiscal ${year}, no se puede realizar distribución de las mismas.`
+                      : 'Pega aquí párrafos adicionales del acta (por ejemplo, el detalle de una disolución o liquidación).'
+                  }
+                  hint={
+                    tipoActa === 'APROBACION'
+                      ? 'Se inserta después del orden del día. Puedes ajustar el punto 3 si hubo utilidades.'
+                      : 'Se inserta después del orden del día y antes de las resoluciones.'
+                  }
                 />
               </>
             )}

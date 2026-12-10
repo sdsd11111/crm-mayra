@@ -23,7 +23,10 @@ export interface SuperciasAccountEntry {
 
 export interface SuperciasPartner {
   name: string;
+  cedula?: string;
   percentage?: number;
+  capital?: number;
+  shares?: number;
 }
 
 export interface SuperciasFormData {
@@ -406,6 +409,23 @@ export class SuperciasService {
     const isSinglePartner = partners.length === 1;
     const timePrefix = horaInicio ? `, siendo las ${horaInicio}` : '';
 
+    // Acta de Asamblea Universal y Ordinaria (aprobación anual de EEFF).
+    // Es la plantilla que Mayra usa normalmente para Supercias.
+    if (data.tipoActa !== 'DISOLUCION') {
+      return this.generateAnnualActa(
+        data,
+        partners,
+        city,
+        province,
+        address,
+        actaDate,
+        horaInicio,
+        horaFin,
+        president,
+        secretary,
+      );
+    }
+
     const opening = isSinglePartner
       ? `En la ciudad de ${city}, provincia de ${province}, ${place}, a los ${actaDate}${timePrefix} se reúne el señor(a) ${partnerNames}, titular del 100% del capital suscrito y pagado y por lo tanto accionista único de la sociedad ${data.companyName}, actúa como Presidente(a) ${president} y como secretario(a) de la asamblea el gerente ${secretary}.`
       : `En la ciudad de ${city}, provincia de ${province}, ${place}, a los ${actaDate}${timePrefix} se reúnen los señores accionistas ${partnerNames}, quienes representan el 100% del capital suscrito y pagado de la sociedad ${data.companyName}; actúa como Presidente(a) ${president} y como secretario(a) de la asamblea el gerente ${secretary}.`;
@@ -486,6 +506,210 @@ export class SuperciasService {
             president,
             data.tipoActa === 'DISOLUCION' ? 'PRESIDENTE AD-HOC' : 'PRESIDENTE(A)',
           ),
+        ],
+      },
+    ];
+
+    return this.render(this.baseDoc(content));
+  }
+
+  private static normalizePersonName(value?: string): string {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+      .sort()
+      .join(' ');
+  }
+
+  private static formatPercent(value?: number): string {
+    const n = Number(value || 0);
+    return `${Number.isInteger(n) ? n : n.toFixed(2)}%`;
+  }
+
+  private static partnerTable(partners: SuperciasPartner[]) {
+    const totalPct = partners.reduce((sum, p) => sum + Number(p.percentage || 0), 0);
+    const totalCapital = partners.reduce((sum, p) => sum + Number(p.capital || 0), 0);
+    const totalShares = partners.reduce((sum, p) => sum + Number(p.shares || 0), 0);
+    const headerStyle = { bold: true, fontSize: 8, fillColor: '#EEF3FA' };
+    const body: any[] = [
+      [
+        { text: 'Accionista', ...headerStyle },
+        { text: 'Cédula', ...headerStyle },
+        { text: '% Participación', ...headerStyle, alignment: 'center' },
+        { text: 'Capital Suscrito y Pagado', ...headerStyle, alignment: 'right' },
+        { text: 'No. Acciones', ...headerStyle, alignment: 'right' },
+      ],
+      ...partners.map((partner) => [
+        { text: partner.name || '', fontSize: 8 },
+        { text: partner.cedula || '', fontSize: 8 },
+        { text: this.formatPercent(partner.percentage), fontSize: 8, alignment: 'center' },
+        { text: formatMoney(partner.capital), fontSize: 8, alignment: 'right' },
+        { text: Number(partner.shares || 0).toLocaleString('es-EC'), fontSize: 8, alignment: 'right' },
+      ]),
+      [
+        { text: 'TOTAL', bold: true, fontSize: 8, colSpan: 2 },
+        {},
+        { text: this.formatPercent(totalPct), bold: true, fontSize: 8, alignment: 'center' },
+        { text: formatMoney(totalCapital), bold: true, fontSize: 8, alignment: 'right' },
+        { text: totalShares.toLocaleString('es-EC'), bold: true, fontSize: 8, alignment: 'right' },
+      ],
+    ];
+
+    return {
+      table: {
+        headerRows: 1,
+        widths: ['*', 72, 64, 96, 64],
+        body,
+      },
+      layout: 'lightHorizontalLines',
+      margin: [0, 0, 0, 12],
+    };
+  }
+
+  /**
+   * Acta de Asamblea Universal y Ordinaria para aprobación anual de EEFF.
+   * Replica la estructura del acta de PASCAL TECH enviada por Mayra:
+   * cuadro de accionistas, 4 puntos fijos, desarrollo y firmas de todos.
+   */
+  private static async generateAnnualActa(
+    data: SuperciasFormData,
+    partners: SuperciasPartner[],
+    city: string,
+    province: string,
+    address: string | undefined,
+    actaDate: string,
+    horaInicio: string,
+    horaFin: string,
+    president: string,
+    secretary: string,
+  ): Promise<Buffer> {
+    const year = data.year;
+    const annualAgenda =
+      Array.isArray(data.agenda) && data.agenda.length > 0
+        ? data.agenda
+        : [
+            `Conocer y resolver sobre el Informe del Gerente General por el ejercicio económico ${year}.`,
+            `Conocer y resolver sobre el conjunto completo de los Estados Financieros del ejercicio económico ${year}.`,
+            'Resolver sobre la Distribución de beneficios sociales.',
+            'Clausura de la Sesión.',
+          ];
+
+    const result = getResultLabel(data);
+    const defaultBody = [
+      `1. El informe presentado por el Gerente General de la Compañía por el periodo económico ${year} y lo aprueba en su totalidad.`,
+      `2. Pasa a conocer los estados financieros cortados al 31 de diciembre del ${year} los cuales los aprueba en su totalidad.`,
+      result.noun === 'pérdida' || result.amount === 0
+        ? `3. Al no haberse obtenido utilidades en el ejercicio Fiscal ${year}, no se puede realizar distribución de las mismas.`
+        : `3. La Asamblea conoce y resuelve sobre la distribución de las utilidades del ejercicio fiscal ${year}, conforme a lo aprobado por los accionistas.`,
+    ];
+    const bodyParagraphs = String(data.actaBody || '').trim()
+      ? String(data.actaBody).split(/\n{2,}/)
+      : defaultBody;
+
+    const office = address?.trim()
+      ? `la oficina de la compañía ubicada en ${address.trim()}`
+      : 'las oficinas de la compañía';
+
+    // Orden de firmas como en el acta modelo: presidente, secretario y demás accionistas.
+    const presidentKey = this.normalizePersonName(president);
+    const secretaryKey = this.normalizePersonName(secretary);
+    const byName = new Map(partners.map((p) => [this.normalizePersonName(p.name), p]));
+    const ordered: SuperciasPartner[] = [];
+    const presidentPartner = byName.get(presidentKey);
+    if (presidentPartner) ordered.push(presidentPartner);
+    else if (president.trim()) ordered.push({ name: president });
+    const secretaryPartner = byName.get(secretaryKey);
+    if (secretaryPartner && !ordered.includes(secretaryPartner)) ordered.push(secretaryPartner);
+    else if (!secretaryPartner && secretary.trim()) ordered.push({ name: secretary });
+    for (const partner of partners) {
+      if (!ordered.includes(partner)) ordered.push(partner);
+    }
+
+    const signatures = ordered.map((partner) => {
+      const key = this.normalizePersonName(partner.name);
+      const role =
+        key === presidentKey
+          ? 'ACCIONISTA PRESIDENTE'
+          : key === secretaryKey
+            ? 'ACCIONISTA SECRETARIO'
+            : 'ACCIONISTA';
+      return this.signature(partner.name, role);
+    });
+    const left = signatures.filter((_, index) => index % 2 === 0);
+    const right = signatures.filter((_, index) => index % 2 === 1);
+
+    const content: any[] = [
+      {
+        text: `ACTA DE ASAMBLEA UNIVERSAL Y ORDINARIA DE LA COMPAÑÍA ${String(data.companyName || '').toUpperCase()}`,
+        fontSize: 11,
+        bold: true,
+        alignment: 'center',
+        color: '#1E2A3C',
+        margin: [0, 0, 0, 14],
+      },
+      {
+        text: `En la provincia de ${province}, en la ciudad de ${city}, a los ${actaDate}, siendo las ${horaInicio}; en ${office}, se encuentran presentes los siguientes accionistas de la compañía ${data.companyName}:`,
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      this.partnerTable(partners),
+      {
+        text: 'Los accionistas comparecen por sus propios y personales derechos y se constituye la Asamblea de Accionistas.',
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      {
+        text: `El Sr./Sra. ${president}, actúa como presidente, mientras que el/la ${secretary}, actúa como secretario(a).`,
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      {
+        text: `Presidencia solicita a secretaría que certifique la hora y el quórum con el que se instala esta Asamblea, frente a la cual la secretaría manifiesta que son las ${horaInicio} y que se encuentra la totalidad del capital pagado que representa el 100% de las acciones, por lo que se resuelve por unanimidad instalarse la Asamblea Universal y Ordinaria según lo señalado por el Art. 34 del Reglamento de las Sociedades por Acciones Simplificadas, para conocer los puntos del orden del día:`,
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      {
+        ol: annualAgenda.map((item) => ({ text: item, margin: [0, 0, 0, 3] })),
+        margin: [0, 0, 0, 10],
+      },
+      {
+        text: 'Habiéndose constatado la instalación de esta Asamblea con el quórum necesario, la secretaría informa a los intervinientes que se identifiquen cada vez que toman la palabra.',
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      {
+        text: `El presidente declara instalada la Asamblea a las ${horaInicio} y solicita a la secretaría se dé lectura de la Orden del Día, por lo que los asistentes expresan su conformidad y se procede al desarrollo de los siguientes puntos:`,
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      ...bodyParagraphs.map((paragraph) => ({
+        text: paragraph.trim(),
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      })),
+      {
+        text: 'Habiéndose tratado todos los puntos del orden del día el presidente de la asamblea dispone un receso de 20 minutos para la elaboración del acta.',
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      {
+        text: `Se reinstala la asamblea y se procede con la lectura del acta, la cual, por estar de acuerdo en su contenido, los accionistas proceden a aprobarla en su totalidad. Siendo las ${horaFin}, el presidente de la asamblea procede a clausurarla, para lo cual como constancia firma con el secretario.`,
+        alignment: 'justify',
+        margin: [0, 0, 0, 8],
+      },
+      {
+        text: 'A continuación, se aprueba por unanimidad el punto del orden del día.',
+        alignment: 'justify',
+        margin: [0, 0, 0, 16],
+      },
+      {
+        columns: [
+          { width: '*', stack: left },
+          { width: '*', stack: right },
         ],
       },
     ];
