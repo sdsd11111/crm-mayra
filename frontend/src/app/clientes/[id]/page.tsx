@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveChatTicket } from '@/hooks/useActiveChatTicket';
 import Navbar from '@/components/Navbar';
+import BovedaExplorer from '@/components/boveda/BovedaExplorer';
 import { ClientOwnerItem, TaxpayerItem, TaxRegime, BillingFrequency } from '@/types/client';
 import {
   ArrowLeft,
@@ -1078,6 +1079,7 @@ function ClientDetailView() {
   // ─── Estado de la Bóveda Digital (Unificada por Cliente) ──────────────────
   const [documents, setDocuments] = useState<any[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
+  const [vaultView, setVaultView] = useState<'explorer' | 'table'>('explorer');
   const [vaultSearch, setVaultSearch] = useState('');
   const [vaultFilterCategory, setVaultFilterCategory] = useState<string>('ALL');
   const [vaultFilterTaxpayer, setVaultFilterTaxpayer] = useState<string>('ALL');
@@ -1689,6 +1691,77 @@ function ClientDetailView() {
       setUploadError(err.message);
     } finally {
       setUploadingDoc(false);
+    }
+  };
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Acciones del explorador de la Bóveda
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const openUploadForVault = (
+    file: File | null,
+    context?: { taxpayerId?: string; year?: string; category?: string },
+  ) => {
+    const fallbackTaxpayerId = activeTaxpayer?.id
+      ? String(activeTaxpayer.id)
+      : client?.taxpayers?.[0]?.id
+        ? String(client.taxpayers[0].id)
+        : '';
+    setUploadError(null);
+    setUploadFile(file);
+    setUploadTitle(file ? file.name.replace(/\.[^/.]+$/, '') : '');
+    setUploadTaxpayerId(context?.taxpayerId || fallbackTaxpayerId);
+    setUploadYear(context?.year || String(new Date().getFullYear()));
+    setUploadCategory(context?.category || 'DECLARACION_IVA');
+    setUploadMonth(String(new Date().getMonth() + 1));
+    setUploadFirmaExpira('');
+    setIsUploadModalOpen(true);
+  };
+
+  const openVaultEmailModal = (doc: any) => {
+    setSelectedDocForEmail(doc);
+    setEmailRecipient(doc.taxpayer?.email || client?.email || client?.taxpayers?.[0]?.email || '');
+    setEmailNotes('');
+    setEmailStatus(null);
+    setIsEmailModalOpen(true);
+  };
+
+  const sendVaultWhatsApp = async (doc: any) => {
+    if (!client?.whatsappPhone || client.whatsappPhone.startsWith('PENDING_')) {
+      alert('Este cliente no tiene número de WhatsApp registrado.');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/send-whatsapp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ phone: client.whatsappPhone }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.message || 'Error al enviar.');
+      alert(`✅ Documento enviado por WhatsApp a ${client.fullName}`);
+    } catch (err: any) {
+      alert(err.message || 'Error al enviar por WhatsApp.');
+    }
+  };
+
+  const handleVaultDownload = async (doc: any) => {
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/download`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('No se pudo descargar el documento.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.title || doc.fileName || 'documento';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err.message || 'Error al descargar el documento.');
     }
   };
 
@@ -2486,43 +2559,77 @@ function ClientDetailView() {
         {activeSubTab === 'BOVEDA' && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 flex flex-col gap-5">
             {/* Header de la Bóveda */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <div className="flex items-center gap-2">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-[#166BA3]" />
                   <h2 className="text-lg font-bold text-[#1E2A3C]">Bóveda Digital Unificada</h2>
-                  <span className="text-xs bg-blue-100 text-[#166BA3] font-semibold px-2 py-0.5 rounded-full">
+                  <span className="hidden xl:inline text-xs bg-blue-100 text-[#166BA3] font-semibold px-2 py-0.5 rounded-full">
                     Expediente completo del Cliente
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1 max-w-2xl">
                   Repositorio compartido de documentos, declaraciones, anexos y contratos de todas las razones sociales vinculadas a {client.fullName}.
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 xl:gap-3">
+                <div className="flex overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  <button
+                    type="button"
+                    onClick={() => setVaultView('explorer')}
+                    className={`px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                      vaultView === 'explorer' ? 'bg-[#166BA3] text-white' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    Explorador
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVaultView('table')}
+                    className={`px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                      vaultView === 'table' ? 'bg-[#166BA3] text-white' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    Lista
+                  </button>
+                </div>
                 <button
-                  onClick={() => {
-                    setUploadError(null);
-                    setUploadFile(null);
-                    setUploadTitle('');
-                    setUploadTaxpayerId(activeTaxpayer?.id ? String(activeTaxpayer.id) : '');
-                    setIsUploadModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-[#166BA3] text-white text-xs md:text-sm font-semibold rounded-lg hover:bg-[#125989] transition-colors shadow-sm"
+                  onClick={() => openUploadForVault(null)}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-[#166BA3] text-white text-xs font-semibold rounded-lg hover:bg-[#125989] transition-colors shadow-sm"
                 >
                   <Upload className="w-4 h-4" /> Subir Documento
                 </button>
-                <div className="hidden sm:flex text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 items-center gap-2">
+                <div className="hidden xl:flex text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 items-center gap-2">
                   <Building2 className="w-4 h-4 text-slate-400" />
                   <span>{client.taxpayers.length} empresa(s)</span>
                 </div>
               </div>
             </div>
 
+            {vaultView === 'explorer' ? (
+              <BovedaExplorer
+                documents={documents}
+                taxpayers={client.taxpayers}
+                loading={loadingDocs}
+                search={vaultSearch}
+                onSearchChange={setVaultSearch}
+                filterTaxpayer={vaultFilterTaxpayer}
+                onFilterTaxpayerChange={setVaultFilterTaxpayer}
+                filterCategory={vaultFilterCategory}
+                onFilterCategoryChange={setVaultFilterCategory}
+                filterYear={vaultFilterYear}
+                onFilterYearChange={setVaultFilterYear}
+                onUpload={openUploadForVault}
+                onEmail={openVaultEmailModal}
+                onWhatsApp={sendVaultWhatsApp}
+                onDownload={handleVaultDownload}
+              />
+            ) : (
+              <>
             {/* Barra de Búsqueda Inteligente y Filtros */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-5 relative">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <div className="lg:col-span-5 relative">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -2533,7 +2640,7 @@ function ClientDetailView() {
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="lg:col-span-3">
                 <select
                   value={vaultFilterTaxpayer}
                   onChange={e => setVaultFilterTaxpayer(e.target.value)}
@@ -2546,7 +2653,7 @@ function ClientDetailView() {
                 </select>
               </div>
 
-              <div className="md:col-span-2">
+              <div className="lg:col-span-2">
                 <select
                   value={vaultFilterCategory}
                   onChange={e => setVaultFilterCategory(e.target.value)}
@@ -2567,7 +2674,7 @@ function ClientDetailView() {
                 </select>
               </div>
 
-              <div className="md:col-span-2">
+              <div className="lg:col-span-2">
                 <select
                   value={vaultFilterYear}
                   onChange={e => setVaultFilterYear(e.target.value)}
@@ -2740,6 +2847,8 @@ function ClientDetailView() {
                 </div>
               );
             })()}
+              </>
+            )}
           </div>
         )}
 
