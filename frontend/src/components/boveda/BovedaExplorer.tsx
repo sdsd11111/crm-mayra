@@ -19,6 +19,7 @@ import {
   Send,
   SlidersHorizontal,
   Tag,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -78,6 +79,8 @@ interface Props {
   onEmail: (doc: VaultDocument) => void;
   onWhatsApp: (doc: VaultDocument) => void;
   onDownload: (doc: VaultDocument) => void;
+  onDelete: (doc: VaultDocument) => void;
+  canDelete: (doc: VaultDocument) => boolean;
 }
 
 function fileVisual(doc: VaultDocument, size = 38): React.ReactNode {
@@ -120,6 +123,8 @@ export default function BovedaExplorer({
   onEmail,
   onWhatsApp,
   onDownload,
+  onDelete,
+  canDelete,
 }: Props) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -362,6 +367,16 @@ export default function BovedaExplorer({
               >
                 <Send size={13} />
               </button>
+              {canDelete(doc) ? (
+                <button
+                  type="button"
+                  onClick={() => onDelete(doc)}
+                  className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  title="Eliminar documento"
+                >
+                  <Trash2 size={13} />
+                </button>
+              ) : null}
             </div>
           </div>
         );

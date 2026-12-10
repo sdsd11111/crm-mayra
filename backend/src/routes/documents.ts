@@ -585,5 +585,70 @@ router.get('/:id/download', async (req: Request, res: Response): Promise<void> =
   }
 });
 
+/**
+ * DELETE /api/documents/:id
+ * Elimina un documento de la Bóveda (registro + archivo físico si no está compartido).
+ * Mayra (ADMIN) puede borrar cualquiera; una asistente solo los que ella subió.
+ */
+router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = parseInt(req.params.id as string, 10);
+    if (isNaN(id)) {
+      res.status(400).json({ success: false, message: 'ID de documento inválido.' });
+      return;
+    }
+
+    const doc = await prisma.document.findUnique({ where: { id } });
+    if (!doc) {
+      res.status(404).json({ success: false, message: 'Documento no encontrado en la bóveda.' });
+      return;
+    }
+
+    const isAdmin = req.user!.role === 'ADMIN_MAYRA';
+    if (!isAdmin && doc.uploadedById !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: 'Solo puedes eliminar documentos que tú hayas subido.',
+      });
+      return;
+    }
+
+    // Si era la firma electrónica, limpiar la referencia en la ficha de la empresa.
+    if (doc.category === 'FIRMA_ELECTRONICA_P12') {
+      await prisma.taxpayer.update({
+        where: { id: doc.taxpayerId },
+        data: { firmaFileUrl: null, firmaExpira: null },
+      });
+    }
+
+    // No borrar el archivo físico si otro registro lo está usando.
+    const [otherDocs, chatRefs, queueRefs, taskRefs, ledgerRefs, userRefs] = await Promise.all([
+      prisma.document.count({ where: { bunnyUrl: doc.bunnyUrl, id: { not: doc.id } } }),
+      prisma.chatMessage.count({ where: { mediaUrl: doc.bunnyUrl } }),
+      prisma.outboundQueueJob.count({ where: { mediaUrl: doc.bunnyUrl } }),
+      prisma.task.count({ where: { fileUrl: doc.bunnyUrl } }),
+      prisma.ledgerEntry.count({ where: { receiptUrl: doc.bunnyUrl } }),
+      prisma.user.count({ where: { avatarUrl: doc.bunnyUrl } }),
+    ]);
+    const isShared = otherDocs + chatRefs + queueRefs + taskRefs + ledgerRefs + userRefs > 0;
+    const isChatMedia = /\/chat-media\/|whatsapp-media\//i.test(doc.bunnyPath || '');
+
+    await prisma.document.delete({ where: { id } });
+
+    if (!isShared && !isChatMedia && doc.bunnyPath) {
+      try {
+        await BunnyStorageService.deleteDriveObject(doc.bunnyPath);
+      } catch (fileError) {
+        console.error('No se pudo borrar el archivo físico de la Bóveda:', fileError);
+      }
+    }
+
+    res.json({ success: true, message: 'Documento eliminado de la Bóveda.' });
+  } catch (error: any) {
+    console.error('Error eliminando documento:', error);
+    res.status(500).json({ success: false, message: 'No se pudo eliminar el documento.' });
+  }
+});
+
 export default router;
 

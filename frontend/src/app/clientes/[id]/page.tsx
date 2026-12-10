@@ -1765,6 +1765,37 @@ function ClientDetailView() {
     }
   };
 
+  const canDeleteVaultDoc = (doc: any) =>
+    user?.role === 'ADMIN_MAYRA' || (Boolean(user?.id) && doc?.uploadedById === user?.id);
+
+  const deleteVaultDocument = async (doc: any) => {
+    if (!token) return;
+    if (!canDeleteVaultDoc(doc)) {
+      alert('Solo puedes eliminar documentos que tú hayas subido.');
+      return;
+    }
+    const label = doc.title || 'este documento';
+    const taskWarning = doc.taskId
+      ? '\n\n⚠️ Este documento está vinculado a una tarea. La tarea y su cobro NO se revertirán automáticamente.'
+      : '';
+    if (!window.confirm(`¿Eliminar “${label}” de la Bóveda?\n\nEsta acción no se puede deshacer.${taskWarning}`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/documents/${doc.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo eliminar el documento.');
+      await fetchVaultDocuments();
+      await fetchClient();
+      alert('Documento eliminado de la Bóveda.');
+    } catch (err: any) {
+      alert(err.message || 'Error al eliminar el documento.');
+    }
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
   // Registrar Abono / Pago
   // ─────────────────────────────────────────────────────────────────────────
@@ -2624,6 +2655,8 @@ function ClientDetailView() {
                 onEmail={openVaultEmailModal}
                 onWhatsApp={sendVaultWhatsApp}
                 onDownload={handleVaultDownload}
+                onDelete={deleteVaultDocument}
+                canDelete={canDeleteVaultDoc}
               />
             ) : (
               <>
@@ -2838,6 +2871,16 @@ function ClientDetailView() {
                               >
                                 <Download className="w-3 h-3" /> Descargar
                               </button>
+                              {canDeleteVaultDoc(doc) && (
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteVaultDocument(doc)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold rounded-lg transition-colors border border-red-200"
+                                  title="Eliminar documento de la Bóveda"
+                                >
+                                  <Trash2 className="w-3 h-3" /> Eliminar
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
