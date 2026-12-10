@@ -1,0 +1,162 @@
+TRANSCRIPCIÓN COMPLETA - SEXTA REUNIÓN
+Archivo fuente: sexta reunion.mp3 (26 min 24 seg)
+Participantes: Desarrollador, Ing. Mayra, Asistentes
+
+======================================================================
+[00:00 - 06:00] (Segmento 1)
+======================================================================
+
+Desarrollador: ...usted ahí sería año fiscal 2025, ¿no? Si ya en 2027 sería 2026.
+Mayra: Ajá.
+Desarrollador: Entonces, esto ya queda como automatizado. Lo que sí no puede es esto de aquí, que sí se tiene que... El monto, supongo que le decimos. Gerente, también depende de la empresa... de la persona, ¿no? Ciudad... esto... ¿Ciudad siempre son de Loja o son de cualquier lado?
+Mayra: La mayoría son de Loja.
+Desarrollador: Ya. ¿Y esto, fecha de constitución? ¿Y qué más?
+Mayra: Eso depende de cada empresa.
+Desarrollador: ¿De cada empresa?
+Mayra: Sí, le podemos colocar nosotros, no hay problema.
+Desarrollador: Ya. ¿Y el objeto social? Esto sí...
+Mayra: Eso pensaba dejarlo... se puede dejar digamos en cada cliente, cada razón social, que se describa un objeto social. ¿Es que tiene uno general por así decirlo?
+Desarrollador: Es que depende de la actividad, cada uno hace de acuerdo a la actividad.
+Mayra: [Llamada telefónica] Aló, buenas tardes... ¡buenos días! Doña Natalia, ¿cómo le va?
+Mayra: A ver, verá. La carpetita de ley hay que hacerla, pero los del Municipio me dijeron que este año ya no... Lo que pasa es que la abogada me dijo a mí que se necesita el pago de las alcabalas para poder hacer la donación. Pero para poder hacer el pago de las alcabalas dicen que hay que generar un expediente, los del Municipio. Toda esa carpeta con todo eso que está ahí... para ellos recogen la carpeta y generan los comprobantes de pago. Una vez que está generado, se va hacia el Municipio y se paga, y con eso ya le entregan el tema del pago de las alcabalas.
+Mayra: O sea, no está... el valor no es mucho porque son de utilidad 27 con 10, alcabalas 3 con 10...
+Mayra: ...la cuestión es que hay que juntar todos los expedientes.
+Mayra: Ajá.
+Mayra: Creía... o sea, yo puedo, pero algunas cosas sí tienen que enviarme ustedes. Por ejemplo el certificado... este, este de aquí tenemos que sacar aquí... es un historial del lindero... ya no es solo un lindero, sino un historial y lindero.
+Mayra: Ajá. Este... aquí también dice... eh, bueno, los documentos de la donación y eso... aquí dice: donación, acta de insinuación notarial.
+Mayra: Ajá.
+Mayra: ...claro, gananciales, derechos y acciones... dice, eso también creo que le da la misma notaria, le hace el tema de los gananciales. Ajá.
+Mayra: Sí. Certificado de habitabilidad también dice... Entonces, o sea, sí está un poquito... Ajá. Son bastantes documentos. Y dice que es hasta hoy. O sea, si no...
+Mayra: Claro. Si no presentamos hasta hoy, ya se queda para... de aquí a abril del 15, por ahí de enero... porque los días de... todavía no está habilitado el sistema, no... todavía no se actualiza... Entonces, por lo menos hasta mediados de enero.
+Mayra: Ya. Entonces...
+
+======================================================================
+[06:00 - 12:00] (Segmento 2)
+======================================================================
+
+Mayra: [Continúa llamada con Doña Natalia] ...no, ya no, porque hay cosas que no...
+Mayra: Claro, claro.
+Mayra: Ya. Entonces voy a ir sacando y le voy comentando lo que necesito de parte de ustedes, ¿ya?
+Mayra: Ya. Listo. Ajá. La carpetita sí, pues porque... es complicado. Yo le diría a partir del 2 de enero. ¡No! Funcionan... esas páginas son una vaina, o sea: va uno el 3, no está habilitado; va el 4, todavía no; va el 10, todavía no hay la... en fin, está todavía... Eso es una cosa terrible todo... Ajá. Por eso mejor ni me comprometo a hacer así flash porque uno depende de estas entidades, así...
+Mayra: Claro, claro, claro que sí. Ya Doña Natalia, entonces vamos haciéndole así, por favor.
+Mayra: Sí. Ya, ya listo. Entonces voy solicitando el lindero actualizado, el historial de linderos... voy solicitando eso. Ajá. Ya. Ya, ya listo. Entonces como estaba su correo y todo eso, a usted mismo le ha de llegar. Igual le voy a poner todo como... como ustedes nos indican, ¿ya? Ajá. Ya, ya listo Doña Natalia. Ya, un gusto pasar muy bien.
+Mayra: [Cuelga] ...que todavía sabe que el padre de ella se va a morir y quiere...
+Mayra: [A su equipo] Yo le voy a preguntar a la Vicky... ya le dije...
+Mayra: ...en primera semana de octubre y pagó.
+Mayra: A ver, vamos... perdón... para no quitarle su tiempo.
+Desarrollador: No vea, no vea. Si ya... ya... mi esposa me dijo que acompañara...
+Mayra: Ah, ya. [Risas]
+Desarrollador: Ah, este... aquí este es el...
+Mayra: Sí, porque quiere que... [Risas]
+Desarrollador: A ver. Eso es lo que me mandó el Excel y las notas de los estados financieros. Entonces... de casi nada... digamos: usted busca el cliente y aquí se le marca como...
+Mayra: Ya...
+Desarrollador: Ahora eso... necesito que me explique si esto es por la razón social o es por el cliente... Bueno, ahí está por razón social en realidad, esto no...
+Mayra: Ajá.
+Desarrollador: Entonces, si es por razón social, queda así y se le va agregando todo el detalle...
+Mayra: A ver, déjeme ver... Sí, son bastantes, pero no lo uso todo.
+Desarrollador: Pero no importa. Mire, aquí se le detalla lo que es el... como valor y el total, nada más. Pero ¿en alguno es distinto o no?
+Mayra: Sí, a ver, por ejemplo...
+Mayra: ...un estado de cuenta, un estado de... Plan de cuentas para cada empresa. Es que no todas las empresas... por ejemplo las de solo de servicio...
+Desarrollador: Ajá.
+Mayra: En cambio otras tienen productos. Y ahí sí se maneja inventario. Por eso yo prefiero el general porque al final yo lo voy cogiendo: este me conviene y este no. Por eso mejor le envié el general.
+Desarrollador: Ya.
+Mayra: Ah, en todo caso si es que de pronto hubiese alguna cosa yo le molestaría que por ejemplo me añada una cuentita. ¿Se puede hacer eso o no?
+Desarrollador: Sí, pero ahí me especifica más o menos de cómo le agrego... o sea, lo agrego aquí para que usted lo pueda seleccionar y de ahí lo...
+Mayra: Ajá, ajá.
+Desarrollador: Lo agrega. Pero es solo así, ¿no? Detalle... detalle abajo lo que se escogió y el total, nada más. ¿O eso va cambiando?
+Mayra: Eh, pero yo sí puedo poner los valores, ¿no es cierto?
+Desarrollador: Claro. Sí, sí va cambiando, mire. Mire, digamos... aquí va cambiando.
+Mayra: [Risas] No me di cuenta que estaba ahí... está tan jodido ahí. Ah, ya, chévere.
+Desarrollador: Aquí va cambiando. Va el valor, el valor y aquí la nota que usted vaya escribiendo ahí.
+Mayra: ¿Y puedo escribir ahí?
+Desarrollador: Claro, aquí... aquí escribe.
+Mayra: Mmm, la nota explicativa. Ya, buenazo.
+Desarrollador: Ahí se va actualizando. ¿Ya?
+Mayra: Eso está genial.
+Desarrollador: Eso sí le... eso sí le sirve, ¿no? Entonces aquí va escogiendo todo, así los puede buscar de acuerdo a la que usted quiera. Y aquí va arrastrando esto de aquí y buscando la que haya escogido. ¿Ya? Nada más. Y esto es para cambiar el... bueno... Contador. ¿O ese siempre sería usted?
+Mayra: Yo, siempre yo.
+Desarrollador: ¿Siempre es usted?
+Mayra: Solo que a veces le ayudo a un colega que está ahí...
+Desarrollador: Ah, ya.
+Mayra: ...porque es medio lenteja entonces... [Risas]
+Desarrollador: Bueno. De ahí este de Acta de Asamblea sí no... no la comprendí, la verdad. [Risas] Este sí nada... no sé, no supe cómo automatizarla más de cambiarle los nombres, porque estaba media larga... no... no entendí bien.
+Mayra: Es un poco feíto eso.
+Desarrollador: ¿Y cómo funciona esta más o menos? Esta de acta, porque eran tres páginas... sí, tres páginas del PDF, no me acuerdo. Estaba muy largo. O sea, ahí más o menos ¿cómo le hacen?
+Mayra: Lo que... lo que yo necesito por ejemplo es esto: en la ciudad de... escoger... provincia de Loja, ta ta... la fecha, la hora, este... la dirección —poderle digitar la dirección— y los socios.
+Desarrollador: Ya.
+Mayra: Es que no sé si le vio en esa que yo le envié a usted, por ejemplo hay un cuadro de socios.
+Desarrollador: Mmm... claro: hay gerente, presidente y secretario, o eso es aparte?
+Mayra: Verá...
+Mayra: [Pausa revisando archivos] ...no se abre... que se abra esto...
+
+======================================================================
+[12:00 - 18:00] (Segmento 3)
+======================================================================
+
+Mayra: ...uno que le he mandado otro...
+Desarrollador: Este me mandó.
+Mayra: Ajá. Este es un acta de... de disolución de compañía.
+Desarrollador: Ah...
+Mayra: Pero al final esa no me interesa tanto...
+Desarrollador: ¿No?
+Mayra: Sí, esta... Perdón, a ver... he estado...
+Mayra: [Buscando en la computadora] ...no, esta no...
+Mayra: ...la del... aquí está... es este...
+Mayra: Mire. Se reúnen ta ta tá, tales socios, con tal porcentaje de acciones...
+Desarrollador: Ya.
+Mayra: Y por lo general es para estos cuatro puntos: Informe de gerente, Conocer sobre los estados financieros, Resolver sobre la distribución y... Clausura de la sesión. Siempre para estas son estos cuatro... cuatro puntos.
+Desarrollador: Ya.
+Mayra: Entonces eso creo que sí hay como automatizar porque siempre va a ser general. Y de ahí se hace un desarrollo de los puntos: punto uno, ta ta tá; punto dos, pasó tal cosa; punto tres, pasó tal cosa...
+Desarrollador: Ah, eso lo tiene que...
+Mayra: Y cerramos. Exactamente. Esta le paso entonces.
+Desarrollador: Ya, entonces esa me pasa. ¿Y la otra le quito o le dejo?
+Mayra: Déjemela ahí por si acaso me sirve para...
+Desarrollador: Ya.
+Mayra: ...para cuando hago disoluciones.
+Desarrollador: Okay. Entonces ya le agrego esa.
+Desarrollador: Pero... ¿y de ahí de Supercias solo esos son esos tres archivos?
+Mayra: Sí. A futuro le voy a molestar para que me ayude incrementando a ver si puedo poner ahí los estados financieros y transformarlos en TXT. Ya creo que sea muy complicado, pero...
+Desarrollador: Bueno, ahí veremos en qué... lo que... Eh... algo así, algo así que le iba a mostrar era...
+Desarrollador: Mire. Al momento de que usted coloca estos de aquí y los genera, le da aquí a "Guardar" y ya se guarda en su... en su perfil, por así decirlo, del cliente. Su bóveda de... de archivos. Entonces se guarda este, este también y este también.
+Mayra: Ah, ya, buenazo.
+Desarrollador: Y aquí los pueden descargar nada más. Solo esa cosa.
+Mayra: Ajá. Ya.
+Desarrollador: Y ya. Entonces le hago ese... ese cambio.
+Mayra: ¿Me envía el archivo?
+Mayra: Todo eso también quiero —modelos que yo tengo para así proformas y todo eso— quiero poner en ese... que le digo "Archivo", porque tengo una meta: quiero ya no llevar trabajo a mi casa y entonces quiero tener en la nube por si acaso una emergencia.
+Desarrollador: Ah, ya. Sí, ahí puede subirle todo, todo lo que... lo que quiera.
+Mayra: Ponga "necesito algo tan tan", tengo ahí, ya no tengo que andar cargando porque... porque a veces voy con mi mochila full y...
+Desarrollador: Lo que sí ahí tiene que como descargarlos, en realidad. Pero también le puedo poner vista previa del archivo.
+Mayra: ¿Ah, para poder revisarlos?
+Desarrollador: Ajá, sin necesidad de descargar.
+Mayra: Eso sí.
+Desarrollador: Bueno, entonces ahí me dice cualquier cosa... Ahí estamos.
+Mayra: Muchísimas gracias.
+Desarrollador: Sí me avisa.
+Mayra: Sí, sí, si necesito algo le molesto.
+Asistente: Yo un ratito... [Risas]
+Asistente: Mira. Por ejemplo, eh... quiero... de clientes... pero aquí me dice "el WhatsApp de cobro" y "el bot". Y eso de aquí no entiendo.
+Desarrollador: Ese es solo el número de...
+Asistente: O sea, pero solo tengo que poner el número nada más, ¿y del bot no?
+Desarrollador: No, del bot no.
+Asistente: Ah, ya, okay. Solo eso.
+Desarrollador: Es solo para dejarlo automatizado ahí.
+Asistente: Ah, ¿de pasado, no?
+Desarrollador: Nada más.
+Asistente: Ya, gracias. Chao.
+Desarrollador: Chao.
+
+======================================================================
+[18:00 - 24:00] (Segmento 4)
+======================================================================
+
+[La reunión en la oficina ha finalizado. Solo se escuchan pasos, sonido de calle, tráfico, vehículos y motos pasando, y murmullos de ambiente sin diálogo de la reunión.]
+
+======================================================================
+[24:00 - 26:24] (Segmento 5)
+======================================================================
+
+[Continúa audio de ambiente tras salir de la oficina: pasos, puerta que se abre/cierra, sonido de bolsas/papeles y murmullos breves de fondo.]
+Voz de fondo (ininteligible / parcial): ...de ahorita ya no me espante... [continúa ruido de ambiente y pasos hasta el cierre].
+
+[Fin de la grabación - 26:24]
