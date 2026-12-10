@@ -456,6 +456,63 @@ router.patch(
 );
 
 /**
+ * DELETE /api/ledger/entry/:id
+ * Elimina un cargo registrado por error en la cuenta corriente.
+ * Solo ADMIN_MAYRA. Las comisiones de Devolución de IVA deben anularse desde
+ * su propio módulo para mantener sincronizado el registro del trámite.
+ */
+router.delete(
+  '/entry/:id',
+  requireRole(['ADMIN_MAYRA']),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const id = parseInt(req.params.id as string, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'ID de cargo inválido.' });
+        return;
+      }
+
+      const entry = await prisma.ledgerEntry.findUnique({ where: { id } });
+      if (!entry) {
+        res.status(404).json({ success: false, message: 'Cargo no encontrado.' });
+        return;
+      }
+
+      if (entry.entryType === EntryType.CARGO_COMISION_DEV) {
+        res.status(400).json({
+          success: false,
+          message:
+            'Para anular una comisión de Devolución de IVA usá el módulo de Devolución de IVA.',
+        });
+        return;
+      }
+
+      if (
+        entry.entryType !== EntryType.CARGO_MANUAL &&
+        entry.entryType !== EntryType.CARGO_AUTOMATICO
+      ) {
+        res.status(400).json({
+          success: false,
+          message: 'Solo se pueden eliminar cargos de la cuenta corriente.',
+        });
+        return;
+      }
+
+      await prisma.ledgerEntry.delete({ where: { id } });
+
+      res.json({
+        success: true,
+        message: 'Cargo eliminado correctamente de la cuenta corriente.',
+        data: { id },
+      });
+    } catch (error) {
+      console.error('Error al eliminar cargo:', error);
+      res.status(500).json({ success: false, message: 'Error interno al eliminar el cargo.' });
+    }
+  },
+);
+
+/**
  * POST /api/ledger/payment
  * Registra un Abono/Pago clasificado con uno de los 3 Bancos obligatorios.
  */

@@ -14,6 +14,7 @@ import {
   User,
   MessageSquare,
   FileCheck,
+  FolderOpen,
   Settings,
   CheckSquare,
   ChevronRight,
@@ -57,6 +58,9 @@ export default function Sidebar() {
     { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
     { href: '/tareas', label: 'Tareas y Calendario', icon: <CheckSquare size={18} /> },
     { href: '/clientes', label: 'Directorio Clientes', icon: <Users size={18} /> },
+    ...(user.role === 'ADMIN_MAYRA'
+      ? [{ href: '/documentos', label: 'Mis Documentos', icon: <FolderOpen size={18} /> }]
+      : []),
     { href: '/whatsapp', label: 'Centro WhatsApp', icon: <MessageSquare size={18} /> },
     { href: '/supercias', label: 'Informes Supercias', icon: <FileCheck size={18} /> },
     ...(user.role === 'ADMIN_MAYRA'
@@ -71,6 +75,9 @@ export default function Sidebar() {
     { href: '/dashboard', label: 'Inicio', icon: <LayoutDashboard size={18} /> },
     { href: '/tareas', label: 'Tareas', icon: <CheckSquare size={18} /> },
     { href: '/clientes', label: 'Clientes', icon: <Users size={18} /> },
+    ...(user.role === 'ADMIN_MAYRA'
+      ? [{ href: '/documentos', label: 'Docs', icon: <FolderOpen size={18} /> }]
+      : []),
     { href: '/whatsapp', label: 'WhatsApp', icon: <MessageSquare size={18} /> },
     { href: '/supercias', label: 'Supercias', icon: <FileCheck size={18} /> },
     ...(user.role === 'ADMIN_MAYRA'

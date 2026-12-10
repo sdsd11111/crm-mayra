@@ -8,6 +8,7 @@ import path from 'path';
 import authRoutes from './routes/auth';
 import clientRoutes from './routes/clients';
 import documentRoutes from './routes/documents';
+import docDriveRoutes from './routes/docDrive';
 import ledgerRoutes from './routes/ledger';
 import whatsappRoutes from './routes/whatsapp';
 import superciasRoutes from './routes/supercias';
@@ -72,6 +73,7 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/doc-drive', docDriveRoutes);
 app.use('/api/ledger', ledgerRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/supercias', superciasRoutes);

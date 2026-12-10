@@ -43,6 +43,7 @@ import {
   FileIcon,
   RefreshCw,
   Send,
+  Trash2,
 } from 'lucide-react';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -185,6 +186,107 @@ const normalizeServiceConcept = (value: string | null | undefined): string =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+
+// ─── Vinculación cargo ↔ servicio ───────────────────────────────────────────
+// Los cargos se guardan con textos que agregan período, razón social o sufijos
+// (ej. "Declaración SRI julio 2026", "Declaración SRI (2026-12) - PINCAY...").
+// Para que la ficha muestre el detalle real de cobros, comparamos conceptos de
+// forma tolerante y asignamos cada cargo a un único servicio (el más específico).
+
+type LedgerChargeLike = {
+  id?: number | string;
+  entryType?: string | null;
+  concept?: string | null;
+  amount?: number | string | null;
+  taxpayerId?: number | null;
+  periodText?: string | null;
+  entryDate?: string | null;
+};
+
+const LEDGER_CHARGE_TYPES = ['CARGO_AUTOMATICO', 'CARGO_MANUAL', 'CARGO_COMISION_DEV'];
+
+/** Clave de comparación: sin tildes, mayúsculas, sin signos y con espacios simples. */
+const normalizeConceptKey = (value: string | null | undefined): string =>
+  String(value || '')
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Extrae el código de servicio de la clave `SVC-<taxpayer>-<CODE>-<YYYY>-<MM>`. */
+const extractServiceCodeFromPeriod = (
+  periodText: string | null | undefined,
+  taxpayerId: number | null | undefined,
+): string | null => {
+  const raw = String(periodText || '');
+  const regex = taxpayerId
+    ? new RegExp(`^SVC-${taxpayerId}-([A-Z0-9_]+)-\\d{4}-\\d{2}$`)
+    : /^SVC-\d+-([A-Z0-9_]+)-\d{4}-\d{2}$/;
+  const match = regex.exec(raw);
+  return match ? match[1].toUpperCase() : null;
+};
+
+/** ¿Este cargo corresponde a este servicio de la razón social? */
+const chargeMatchesService = (
+  charge: LedgerChargeLike,
+  service: { concepto?: string | null; code?: string | null },
+  taxpayerId: number,
+): boolean => {
+  const serviceCode = String(service.code || '').trim().toUpperCase();
+  if (serviceCode) {
+    const chargeCode = extractServiceCodeFromPeriod(charge.periodText, taxpayerId);
+    if (chargeCode && chargeCode === serviceCode) return true;
+  }
+
+  const serviceKey = normalizeConceptKey(service.concepto);
+  if (!serviceKey) return false;
+
+  const chargeKey = normalizeConceptKey(charge.concept);
+  if (!chargeKey) return false;
+
+  // Igualdad exacta o el cargo empieza con el concepto del servicio seguido de
+  // un espacio (período, razón social, etc.). Evita falsos positivos parciales.
+  return chargeKey === serviceKey || chargeKey.startsWith(`${serviceKey} `);
+};
+
+/**
+ * Distribuye los cargos del cliente entre los servicios de una razón social.
+ * Cada cargo cuenta una sola vez y se asigna al servicio cuyo concepto coincide
+ * más específicamente. Los que no encajan se devuelven aparte para no ocultarlos.
+ */
+const assignChargesToServices = <T extends { concepto?: string | null; code?: string | null }>(
+  charges: LedgerChargeLike[] | null | undefined,
+  services: T[],
+  taxpayerId: number,
+): { buckets: LedgerChargeLike[][]; unassigned: LedgerChargeLike[] } => {
+  const buckets: LedgerChargeLike[][] = services.map(() => []);
+  const unassigned: LedgerChargeLike[] = [];
+
+  for (const charge of charges || []) {
+    if (!LEDGER_CHARGE_TYPES.includes(String(charge.entryType || ''))) continue;
+    if (charge.taxpayerId && charge.taxpayerId !== taxpayerId) continue;
+
+    let bestIndex = -1;
+    let bestLength = -1;
+
+    services.forEach((service, index) => {
+      if (!chargeMatchesService(charge, service, taxpayerId)) return;
+      const length = normalizeConceptKey(service.concepto).length;
+      if (length > bestLength) {
+        bestLength = length;
+        bestIndex = index;
+      }
+    });
+
+    if (bestIndex >= 0) buckets[bestIndex].push(charge);
+    else unassigned.push(charge);
+  }
+
+  return { buckets, unassigned };
+};
 
 const OBLIGACIONES = [
   { key: 'checkDecla', detalleKey: 'declaDetalle', label: 'DECLA' },
@@ -1033,6 +1135,8 @@ function ClientDetailView() {
   const [quickBillServices, setQuickBillServices] = useState<BillServiceItem[]>([]);
   const [savingQuickServices, setSavingQuickServices] = useState(false);
   const [quickServicesError, setQuickServicesError] = useState<string | null>(null);
+  const [quickExpandedServiceId, setQuickExpandedServiceId] = useState<string | null>(null);
+  const [quickRegisteringId, setQuickRegisteringId] = useState<string | null>(null);
 
   // Modales de detalle rápido (Ficha de Razón Social y Desglose de Cobros)
   const [taxpayerDetailModalOpen, setTaxpayerDetailModalOpen] = useState(false);
@@ -1136,6 +1240,31 @@ function ClientDetailView() {
       setLedgerEditError(err.message || 'No se pudo editar el cargo.');
     } finally {
       setSavingLedgerEdit(false);
+    }
+  };
+
+  // ── Eliminar un cargo registrado por error (Mayra) ────────────────────────
+  const deleteLedgerEntry = async (entry: any) => {
+    if (!token || !entry?.id) return;
+
+    const detail = `${entry.concept || 'Cargo'}${entry.amount != null ? ` (${formatMoney(Number(entry.amount))})` : ''}`;
+    const confirmed = window.confirm(
+      `¿Eliminar este cargo de la cuenta corriente?\n\n${detail}\n\nEsta acción no se puede deshacer.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      const res = await fetch(`/api/ledger/entry/${entry.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'No se pudo eliminar el cargo.');
+      }
+      await fetchClient();
+    } catch (err: any) {
+      alert(err.message || 'No se pudo eliminar el cargo.');
     }
   };
 
@@ -1669,6 +1798,8 @@ function ClientDetailView() {
       ];
     }
     setQuickBillServices(parsedSv);
+    setQuickExpandedServiceId(null);
+    setQuickRegisteringId(null);
     setQuickServicesModalOpen(true);
   };
 
@@ -2076,18 +2207,19 @@ function ClientDetailView() {
                         ];
                       }
 
+                      // Cargos reales agrupados por servicio (+ los que no encajan).
+                      const chargeAssignment = assignChargesToServices(
+                        (client.serviceLogs as any[]) || [],
+                        services,
+                        tp.id,
+                      );
+
                       return (
                         <div key={tp.id}>
                           <p className="text-xs font-bold text-slate-700 mb-2">{tp.razonSocial}</p>
                           <div className="space-y-1.5">
                             {services.map((sv, idx) => {
-                              const logs = (client.serviceLogs || []).filter(
-                                (log) =>
-                                  log.taxpayerId === tp.id &&
-                                  log.entryType === 'CARGO_MANUAL' &&
-                                  normalizeServiceConcept(log.concept) ===
-                                    normalizeServiceConcept(sv.concepto),
-                              );
+                              const logs = chargeAssignment.buckets[idx] || [];
                               const lastLog = logs[0];
 
                               return (
@@ -2103,7 +2235,7 @@ function ClientDetailView() {
                                     {logs.length > 0 && (
                                       <span className="text-[10px] text-emerald-600 font-semibold block">
                                         Registrado {logs.length} {logs.length === 1 ? 'vez' : 'veces'}
-                                        {lastLog
+                                        {lastLog?.entryDate
                                           ? ` · último ${new Date(lastLog.entryDate).toLocaleDateString('es-EC')}`
                                           : ''}
                                       </span>
@@ -3554,6 +3686,15 @@ function ClientDetailView() {
                             const tpTotal = services
                               .filter((sv) => !sv.isDefault)
                               .reduce((s, sv) => s + sv.monto, 0);
+
+                            // Cargos reales agrupados por servicio (+ los que no encajan).
+                            const chargeAssignment = assignChargesToServices(
+                              client.ledgerEntries || [],
+                              services,
+                              tp.id,
+                            );
+                            const totalChargedAll = [...chargeAssignment.buckets.flat(), ...chargeAssignment.unassigned]
+                              .reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
                             return (
                               <div key={tp.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
                                 <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-200">
@@ -3570,6 +3711,21 @@ function ClientDetailView() {
                                       <span className="px-2.5 py-0.5 bg-[#166BA3] text-white text-xs font-bold rounded-full font-mono">
                                         {formatMoney(tpTotal)}
                                       </span>
+                                    )}
+                                    {!isAssistant && totalChargedAll > 0 && (
+                                      <span className="px-2.5 py-0.5 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-full font-mono" title="Total cargado en la cuenta corriente">
+                                        Cargado: {formatMoney(totalChargedAll)}
+                                      </span>
+                                    )}
+                                    {!isAssistant && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openQuickServicesModal(tp)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#166BA3] text-white text-[11px] font-bold hover:bg-[#135887] transition-colors"
+                                        title="Editar servicios, tarifas y cobros de esta razón social"
+                                      >
+                                        <Edit2 className="w-3 h-3" /> Editar
+                                      </button>
                                     )}
                                     {isAssistant && (
                                       <button
@@ -3611,14 +3767,7 @@ function ClientDetailView() {
                                     {services.map((sv, i) => {
                                       const svcKey = `card-${tp.id}-${i}`;
                                       const isExpanded = expandedServiceKey === svcKey;
-                                      const svUpper = (sv.concepto || '').trim().toUpperCase();
-                                      const matchingCharges = (client.ledgerEntries || []).filter((e: any) => {
-                                        const isCharge = e.entryType === 'CARGO_AUTOMATICO' || e.entryType === 'CARGO_MANUAL' || e.entryType === 'CARGO_COMISION_DEV';
-                                        if (!isCharge) return false;
-                                        if (e.taxpayerId && e.taxpayerId !== tp.id) return false;
-                                        const cUpper = (e.concept || '').trim().toUpperCase();
-                                        return cUpper === svUpper || cUpper.startsWith(svUpper + ' (') || cUpper.startsWith(svUpper + ' -') || cUpper.startsWith(svUpper + ' ·');
-                                      });
+                                      const matchingCharges = chargeAssignment.buckets[i] || [];
                                       const totalCharged = matchingCharges.reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
 
                                       return (
@@ -3845,16 +3994,6 @@ function ClientDetailView() {
                                     {!isAssistant && (
                                                         <div className="flex items-center gap-1.5 shrink-0">
                                                   <span className="font-mono font-semibold text-slate-800">{formatMoney(ch.amount)}</span>
-                                                  {!isAssistant && ch.entryType === 'CARGO_MANUAL' && (
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => openLedgerEdit(ch)}
-                                                      className="p-0.5 rounded text-slate-400 hover:text-[#166BA3] hover:bg-blue-50 transition-colors"
-                                                      title="Editar este cargo"
-                                                    >
-                                                      <Edit2 className="w-3 h-3" />
-                                                    </button>
-                                                  )}
                                                 </div>
                                                       )}
                                                     </div>
@@ -3877,6 +4016,21 @@ function ClientDetailView() {
                                     >
                                       + Agregar servicios y configurar cobro
                                     </button>
+                                  </div>
+                                )}
+                                {chargeAssignment.unassigned.length > 0 && (
+                                  <div className="px-4 py-2.5 border-t border-slate-100 bg-amber-50/60 text-[11px] flex items-center justify-between gap-2 text-amber-800">
+                                    <span>
+                                      Otros cargos sin servicio asignado ({chargeAssignment.unassigned.length})
+                                    </span>
+                                    <span className="font-mono font-semibold">
+                                      {formatMoney(
+                                        chargeAssignment.unassigned.reduce(
+                                          (acc: number, e: any) => acc + Number(e.amount || 0),
+                                          0,
+                                        ),
+                                      )}
+                                    </span>
                                   </div>
                                 )}
                               </div>
@@ -4481,13 +4635,25 @@ function ClientDetailView() {
       {/* ════════════════════════════════════════════════════════════════════
           MODAL RÁPIDO — EDITAR COBRO Y SERVICIOS DE EMPRESA
       ════════════════════════════════════════════════════════════════════ */}
-      {quickServicesModalOpen && quickTp && (
+      {quickServicesModalOpen && quickTp && (() => {
+        const quickCharges = (client.ledgerEntries || []) as any[];
+        const quickAssignment = assignChargesToServices(
+          quickCharges,
+          quickBillServices as any[],
+          quickTp.id,
+        );
+        const quickTotalCharged = [...quickAssignment.buckets.flat(), ...quickAssignment.unassigned]
+          .reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
+        const quickChargeCount = quickAssignment.buckets.reduce((acc, bucket) => acc + bucket.length, 0)
+          + quickAssignment.unassigned.length;
+
+        return (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
           onClick={e => { if (e.target === e.currentTarget) setQuickServicesModalOpen(false); }}
         >
-          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 bg-[#1E2A3C] text-white">
+          <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#1E2A3C] text-white flex-shrink-0">
               <div className="flex items-center gap-2.5">
                 <DollarSign className="w-5 h-5 text-amber-400" />
                 <div>
@@ -4510,7 +4676,17 @@ function ClientDetailView() {
               </div>
             )}
 
-            <form onSubmit={handleSaveQuickServices} className="p-6 space-y-4">
+            <form onSubmit={handleSaveQuickServices} className="p-6 space-y-4 overflow-y-auto min-h-0">
+              {/* Resumen de cargos reales ya registrados en la cartera */}
+              <div className="flex items-center justify-between text-xs bg-slate-100 px-3 py-2.5 rounded-xl border border-slate-200">
+                <span className="text-slate-700 font-bold">
+                  Cargos registrados en cartera ({quickChargeCount})
+                </span>
+                <span className="font-mono font-black text-sm text-red-600">
+                  {formatMoney(quickTotalCharged)}
+                </span>
+              </div>
+
               {/* Lista dinámica de servicios con botón + */}
               <div className="space-y-2">
                 <datalist id="predefined-services-list">
@@ -4551,6 +4727,12 @@ function ClientDetailView() {
                     const comisionTipo: 'PORCENTAJE' | 'FIJO' = service.comisionTipo || 'PORCENTAJE';
                     const comisionPct = service.comisionPct ?? '10';
                     const valorSolicitado = service.valorSolicitado ?? '';
+                    const svcCharges = quickAssignment.buckets[index] || [];
+                    const svcCharged = svcCharges.reduce(
+                      (acc: number, e: any) => acc + Number(e.amount || 0),
+                      0,
+                    );
+                    const svcExpanded = quickExpandedServiceId === service.id;
 
                     return (
                     <div
@@ -4659,6 +4841,149 @@ function ClientDetailView() {
                       )}
                       </div>
 
+                      {!isAssistant && (
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setQuickExpandedServiceId(svcExpanded ? null : service.id)}
+                              className="flex items-center gap-1.5 text-[11px] text-slate-600 hover:text-[#166BA3] transition-colors"
+                              title="Ver y editar los cobros de este servicio"
+                            >
+                              <ChevronRight className={`w-3.5 h-3.5 transition-transform ${svcExpanded ? 'rotate-90' : ''}`} />
+                              <span className="font-semibold">
+                                {svcCharges.length} {svcCharges.length === 1 ? 'vez' : 'veces'}
+                              </span>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono">Cobrado: {formatMoney(svcCharged)}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={quickRegisteringId === service.id || !service.concepto.trim()}
+                              onClick={async () => {
+                                if (!token || !quickTp) return;
+                                const normalizedConcept = normalizeServiceConcept(service.concepto);
+                                const isFacturacionElectronica =
+                                  String(service.code || '').toUpperCase() === 'FACTURACION_ELECTRONICA' ||
+                                  normalizedConcept.includes('facturacion electronica');
+
+                                let fecha: string | null;
+                                if (isFacturacionElectronica) {
+                                  const now = new Date();
+                                  fecha = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                                } else {
+                                  fecha = window.prompt(
+                                    `Registrar +1 "${service.concepto}"\nFecha (YYYY-MM-DD):`,
+                                    new Date().toISOString().slice(0, 10),
+                                  );
+                                }
+                                if (!fecha) return;
+
+                                setQuickRegisteringId(service.id);
+                                try {
+                                  const res = await fetch('/api/ledger/service-log', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                    body: JSON.stringify({
+                                      clientOwnerId: client.id,
+                                      taxpayerId: quickTp.id,
+                                      concept: service.concepto,
+                                      code: service.code,
+                                      periodText: fecha.slice(0, 7),
+                                      entryDate: `${fecha}T12:00:00`,
+                                    }),
+                                  });
+                                  const json = await res.json();
+                                  if (!res.ok || !json.success) throw new Error(json.message || 'Error al registrar.');
+
+                                  await fetchClient();
+                                  setQuickExpandedServiceId(service.id);
+                                  if (json.amountConfigured === false) {
+                                    setQuickServicesError(
+                                      json.message || 'Servicio registrado. Falta configurar el valor del servicio.',
+                                    );
+                                  }
+                                } catch (err: any) {
+                                  setQuickServicesError(err.message || 'Error al registrar servicio.');
+                                } finally {
+                                  setQuickRegisteringId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors disabled:opacity-50"
+                              title="Registrar +1 cobro de este servicio"
+                            >
+                              {quickRegisteringId === service.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Plus className="w-3 h-3" />
+                              )}
+                              +1
+                            </button>
+                          </div>
+
+                          {svcExpanded && (
+                            <div className="mt-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-[11px] space-y-1">
+                              <div className="flex items-center justify-between text-slate-500 font-semibold pb-1 border-b border-slate-100">
+                                <span>
+                                  Detalle de cobros ({svcCharges.length} {svcCharges.length === 1 ? 'vez' : 'veces'})
+                                </span>
+                                <span className="font-mono text-slate-800">
+                                  Total cobrado: {formatMoney(svcCharged)}
+                                </span>
+                              </div>
+                              {svcCharges.length === 0 ? (
+                                <p className="text-slate-400 italic py-1">
+                                  Aún no se han registrado cargos para este servicio.
+                                </p>
+                              ) : (
+                                <div className="space-y-1 max-h-40 overflow-y-auto">
+                                  {svcCharges.map((ch: any, idx: number) => (
+                                    <div key={ch.id || idx} className="flex items-center justify-between text-slate-600 py-0.5">
+                                      <div className="flex items-center gap-2 truncate pr-2">
+                                        <span className="text-slate-400 font-mono text-[10px]">
+                                          {new Date(ch.entryDate).toLocaleDateString('es-EC')}
+                                        </span>
+                                        {ch.periodText && (
+                                          <span className="px-1.5 py-0.2 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-600">
+                                            {formatPeriodLabel(ch.periodText)}
+                                          </span>
+                                        )}
+                                        <span className="truncate">{ch.concept}</span>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="font-mono font-semibold text-slate-800">
+                                          {formatMoney(Number(ch.amount))}
+                                        </span>
+                                        {ch.entryType === 'CARGO_MANUAL' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openLedgerEdit(ch)}
+                                            className="p-0.5 rounded text-slate-400 hover:text-[#166BA3] hover:bg-blue-50 transition-colors"
+                                            title="Editar este cargo"
+                                          >
+                                            <Edit2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                        {(ch.entryType === 'CARGO_MANUAL' || ch.entryType === 'CARGO_AUTOMATICO') && (
+                                          <button
+                                            type="button"
+                                            onClick={() => deleteLedgerEntry(ch)}
+                                            className="p-0.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                            title="Eliminar este cargo"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {isDevIva && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200 bg-amber-50/60 p-2 rounded-lg">
                           <div>
@@ -4755,6 +5080,54 @@ function ClientDetailView() {
                     ${quickBillServices.reduce((acc, s) => acc + (Number(s.monto) || 0), 0).toFixed(2)}
                   </span>
                 </div>
+
+                {quickAssignment.unassigned.length > 0 && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-[11px] text-amber-800">
+                    <div className="flex items-center justify-between gap-2 font-semibold">
+                      <span>
+                        Otros cargos sin servicio asignado ({quickAssignment.unassigned.length})
+                      </span>
+                      <span className="font-mono">
+                        {formatMoney(
+                          quickAssignment.unassigned.reduce(
+                            (acc: number, e: any) => acc + Number(e.amount || 0),
+                            0,
+                          ),
+                        )}
+                      </span>
+                    </div>
+                    <div className="mt-1 space-y-0.5 max-h-32 overflow-y-auto">
+                      {quickAssignment.unassigned.map((ch: any, idx: number) => (
+                        <div key={ch.id || idx} className="flex items-center justify-between text-amber-900/80">
+                          <span className="truncate pr-2">{ch.concept}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="font-mono">{formatMoney(Number(ch.amount))}</span>
+                            {ch.entryType === 'CARGO_MANUAL' && (
+                              <button
+                                type="button"
+                                onClick={() => openLedgerEdit(ch)}
+                                className="p-0.5 rounded text-amber-700/70 hover:text-[#166BA3] hover:bg-blue-50 transition-colors"
+                                title="Editar este cargo"
+                              >
+                                <Edit2 className="w-3 h-3" />
+                              </button>
+                            )}
+                            {(ch.entryType === 'CARGO_MANUAL' || ch.entryType === 'CARGO_AUTOMATICO') && (
+                              <button
+                                type="button"
+                                onClick={() => deleteLedgerEntry(ch)}
+                                className="p-0.5 rounded text-amber-700/70 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                title="Eliminar este cargo"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
@@ -4781,7 +5154,8 @@ function ClientDetailView() {
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ── MODAL: DETALLE COMPLETO DE RAZÓN SOCIAL ── */}
       {taxpayerDetailModalOpen && selectedTaxpayerDetail && (
@@ -4934,7 +5308,7 @@ function ClientDetailView() {
                 </h4>
 
                 {client.taxpayers.map(tp => {
-                  let servicesList: Array<{ concepto: string; monto: number; freq?: string }> = [];
+                  let servicesList: Array<{ concepto: string; monto: number; freq?: string; code?: string }> = [];
                   if (tp.servicesBreakdown) {
                     try {
                       const parsed = JSON.parse(tp.servicesBreakdown);
@@ -4955,9 +5329,19 @@ function ClientDetailView() {
                         concepto: 'Facturación Electrónica',
                         monto: 1,
                         freq: 'POR EVENTO',
+                        code: 'FACTURACION_ELECTRONICA',
                       },
                     ];
                   }
+
+                  // Cargos reales agrupados por servicio (+ los que no encajan).
+                  const chargeAssignment = assignChargesToServices(
+                    client.ledgerEntries || [],
+                    servicesList,
+                    tp.id,
+                  );
+                  const totalChargedAll = [...chargeAssignment.buckets.flat(), ...chargeAssignment.unassigned]
+                    .reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
 
                   return (
                     <div key={tp.id} className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
@@ -4973,6 +5357,11 @@ function ClientDetailView() {
                           <span className="text-xs font-mono font-bold text-[#166BA3] bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
                             Total: {formatMoney(tp.autoBillAmount)}
                           </span>
+                          {totalChargedAll > 0 && (
+                            <span className="text-xs font-mono font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-lg border border-red-200">
+                              Cargado: {formatMoney(totalChargedAll)}
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -4992,14 +5381,7 @@ function ClientDetailView() {
                               {servicesList.map((svc, sIdx) => {
                                 const modalKey = `modal-${tp.id}-${sIdx}`;
                                 const isExpanded = expandedServiceKey === modalKey;
-                                const svUpper = (svc.concepto || '').trim().toUpperCase();
-                                const matchingCharges = (client.ledgerEntries || []).filter((e: any) => {
-                                  const isCharge = e.entryType === 'CARGO_AUTOMATICO' || e.entryType === 'CARGO_MANUAL' || e.entryType === 'CARGO_COMISION_DEV';
-                                  if (!isCharge) return false;
-                                  if (e.taxpayerId && e.taxpayerId !== tp.id) return false;
-                                  const cUpper = (e.concept || '').trim().toUpperCase();
-                                  return cUpper === svUpper || cUpper.startsWith(svUpper + ' (') || cUpper.startsWith(svUpper + ' -') || cUpper.startsWith(svUpper + ' ·');
-                                });
+                                const matchingCharges = chargeAssignment.buckets[sIdx] || [];
                                 const totalCharged = matchingCharges.reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
 
                                 return (
@@ -5072,16 +5454,6 @@ function ClientDetailView() {
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                   <span className="font-mono font-semibold text-slate-800">{formatMoney(ch.amount)}</span>
-                                                  {!isAssistant && ch.entryType === 'CARGO_MANUAL' && (
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => openLedgerEdit(ch)}
-                                                      className="p-0.5 rounded text-slate-400 hover:text-[#166BA3] hover:bg-blue-50 transition-colors"
-                                                      title="Editar este cargo"
-                                                    >
-                                                      <Edit2 className="w-3 h-3" />
-                                                    </button>
-                                                  )}
                                                 </div>
                                               </div>
                                             ))}
@@ -5095,6 +5467,21 @@ function ClientDetailView() {
                             </div>
                           ) : (
                             <p className="text-xs text-slate-400 italic">Sin servicios configurados</p>
+                          )}
+                          {chargeAssignment.unassigned.length > 0 && (
+                            <div className="mt-2 px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] flex items-center justify-between gap-2 text-amber-800">
+                              <span>
+                                Otros cargos sin servicio asignado ({chargeAssignment.unassigned.length})
+                              </span>
+                              <span className="font-mono font-semibold">
+                                {formatMoney(
+                                  chargeAssignment.unassigned.reduce(
+                                    (acc: number, e: any) => acc + Number(e.amount || 0),
+                                    0,
+                                  ),
+                                )}
+                              </span>
+                            </div>
                           )}
                         </div>
                       </div>

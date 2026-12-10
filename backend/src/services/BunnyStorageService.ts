@@ -101,6 +101,174 @@ export class BunnyStorageService {
     };
   }
 
+  // ================================================================
+  // MIS DOCUMENTOS — almacenamiento con carpetas espejo
+  // ================================================================
+
+  private static driveHasBunny(): boolean {
+    return Boolean(this.storageZone && this.apiKey);
+  }
+
+  private static encodeObjectPath(relativePath: string): string {
+    return relativePath
+      .split('/')
+      .map((segment) => encodeURIComponent(segment))
+      .join('/');
+  }
+
+  private static drivePublicUrl(relativePath: string): string {
+    const encoded = this.encodeObjectPath(relativePath);
+    if (this.driveHasBunny()) {
+      return this.pullZoneUrl
+        ? `${this.pullZoneUrl.replace(/\/$/, '')}/${encoded}`
+        : `https://${this.storageHost}/${this.storageZone}/${encoded}`;
+    }
+    return `/uploads/${encoded}`;
+  }
+
+  /** Sanitiza un nombre de carpeta o archivo conservando tildes/ñ y espacios. */
+  public static sanitizeDriveName(input: string, maxLength = 150): string {
+    const clean = (input || '')
+      .normalize('NFC')
+      .replace(/[\\/:*?"<>|]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[. ]+$/g, '')
+      .slice(0, maxLength)
+      .trim();
+    return clean || 'sin-nombre';
+  }
+
+  /**
+   * Sube un archivo de "Mis Documentos" respetando la ruta de carpetas.
+   * Ruta final en Bunny: mis-documentos/{Carpeta}/{Subcarpeta}/{archivo}
+   */
+  public static async uploadDriveFile(options: {
+    folderPath: string;
+    fileName: string;
+    fileBuffer: Buffer;
+    contentType: string;
+  }): Promise<BunnyUploadResult> {
+    const folder = options.folderPath
+      .split('/')
+      .map((s) => this.sanitizeDriveName(s))
+      .filter(Boolean)
+      .join('/');
+    const safeName = this.sanitizeDriveName(options.fileName, 200);
+    const relativePath = `mis-documentos/${folder ? `${folder}/` : ''}${safeName}`;
+    const extension = path.extname(safeName).replace('.', '').toLowerCase() || 'bin';
+
+    if (this.driveHasBunny()) {
+      const uploadUrl = `https://${this.storageHost}/${this.storageZone}/${this.encodeObjectPath(relativePath)}`;
+      const response = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          AccessKey: this.apiKey,
+          'Content-Type': options.contentType || 'application/octet-stream',
+        },
+        body: new Uint8Array(options.fileBuffer),
+      });
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(`Bunny.net (${response.status}): ${errText.slice(0, 200)}`);
+      }
+      return {
+        bunnyPath: relativePath,
+        bunnyUrl: this.drivePublicUrl(relativePath),
+        fileType: extension,
+        isLocalFallback: false,
+      };
+    }
+
+    const uploadsRoot = path.resolve(__dirname, '../../uploads');
+    const localDir = path.join(uploadsRoot, 'mis-documentos', folder);
+    fs.mkdirSync(localDir, { recursive: true });
+    fs.writeFileSync(path.join(localDir, safeName), options.fileBuffer);
+    return {
+      bunnyPath: relativePath,
+      bunnyUrl: this.drivePublicUrl(relativePath),
+      fileType: extension,
+      isLocalFallback: true,
+    };
+  }
+
+  /** Crea la carpeta física en Bunny (marcador .keep) para que se vea aunque esté vacía. */
+  public static async ensureDriveFolder(folderPath: string): Promise<void> {
+    await this.uploadDriveFile({
+      folderPath,
+      fileName: '.keep',
+      fileBuffer: Buffer.alloc(0),
+      contentType: 'application/octet-stream',
+    });
+  }
+
+  /** Mueve un objeto (copia + borra) dentro de la misma zona. */
+  public static async moveDriveObject(fromPath: string, toPath: string): Promise<void> {
+    if (this.driveHasBunny()) {
+      const fromUrl = `https://${this.storageHost}/${this.storageZone}/${this.encodeObjectPath(fromPath)}`;
+      const toUrl = `https://${this.storageHost}/${this.storageZone}/${this.encodeObjectPath(toPath)}`;
+      const res = await fetch(fromUrl, { headers: { AccessKey: this.apiKey } });
+      if (!res.ok || !res.body) {
+        throw new Error(`No se pudo leer el archivo origen (${res.status}).`);
+      }
+      const put = await fetch(toUrl, {
+        method: 'PUT',
+        headers: { AccessKey: this.apiKey, 'Content-Type': res.headers.get('content-type') || 'application/octet-stream' },
+        body: res.body,
+        duplex: 'half',
+      } as any);
+      if (!put.ok) throw new Error(`No se pudo escribir el destino (${put.status}).`);
+      await this.deleteDriveObject(fromPath);
+      return;
+    }
+
+    const uploadsRoot = path.resolve(__dirname, '../../uploads');
+    const fromLocal = path.join(uploadsRoot, fromPath);
+    const toLocal = path.join(uploadsRoot, toPath);
+    fs.mkdirSync(path.dirname(toLocal), { recursive: true });
+    fs.renameSync(fromLocal, toLocal);
+  }
+
+  /** Borra un objeto (definitivo). */
+  public static async deleteDriveObject(relativePath: string): Promise<void> {
+    if (this.driveHasBunny()) {
+      const url = `https://${this.storageHost}/${this.storageZone}/${this.encodeObjectPath(relativePath)}`;
+      const res = await fetch(url, { method: 'DELETE', headers: { AccessKey: this.apiKey } });
+      if (!res.ok && res.status !== 404) {
+        throw new Error(`No se pudo borrar el archivo (${res.status}).`);
+      }
+      return;
+    }
+    const local = path.resolve(__dirname, '../../uploads', relativePath);
+    if (fs.existsSync(local)) fs.unlinkSync(local);
+  }
+
+  /** Elimina la carpeta física solo si quedó completamente vacía. */
+  public static async deleteDriveFolderIfEmpty(relativePath: string): Promise<void> {
+    if (this.driveHasBunny()) {
+      const listUrl = `https://${this.storageHost}/${this.storageZone}/${this.encodeObjectPath(relativePath)}/`;
+      const listed = await fetch(listUrl, { headers: { AccessKey: this.apiKey } });
+      if (!listed.ok) return;
+      const entries = await listed.json().catch(() => null);
+      if (!Array.isArray(entries) || entries.length > 0) return;
+      const del = await fetch(listUrl, { method: 'DELETE', headers: { AccessKey: this.apiKey } });
+      if (!del.ok && del.status !== 404) {
+        throw new Error(`No se pudo borrar la carpeta vacía (${del.status}).`);
+      }
+      return;
+    }
+    const local = path.resolve(__dirname, '../../uploads', relativePath);
+    if (fs.existsSync(local)) {
+      const entries = fs.readdirSync(local);
+      if (entries.length === 0) fs.rmdirSync(local);
+    }
+  }
+
+  /** URL pública para descargar/previsualizar (Bunny o fallback local). */
+  public static driveUrlFor(relativePath: string): string {
+    return this.drivePublicUrl(relativePath);
+  }
+
   /**
    * Sube un archivo multimedia de WhatsApp a Bunny.net (o fallback local).
    * Estructura jerárquica por cliente:

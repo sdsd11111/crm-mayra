@@ -33,6 +33,9 @@ model User {
   createdTasks      Task[]            @relation("TaskCreatedBy")
   assignedTasks     Task[]            @relation("TaskAssignedTo")
   pushSubscriptions PushSubscription[]
+  docFolders        DocFolder[]       @relation("DocFolderOwner")
+  docFiles          DocFile[]         @relation("DocFileOwner")
+  docFilesUploaded  DocFile[]         @relation("DocFileUploader")
 }
 
 // ==========================================
@@ -192,6 +195,55 @@ model Document {
   serviceTag     String?
   sentByWhatsapp Boolean  @default(false)
   createdAt      DateTime @default(now())
+}
+
+// ==========================================
+// 4.1 MIS DOCUMENTOS — EXPLORADOR PERSONAL (SOLO ADMIN)
+// ==========================================
+model DocFolder {
+  id         Int         @id @default(autoincrement())
+  name       String      @db.VarChar(150)
+  parentId   Int?
+  parent     DocFolder?  @relation("DocFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children   DocFolder[] @relation("DocFolderTree")
+
+  ownerId    Int
+  owner      User        @relation("DocFolderOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  files      DocFile[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  deletedAt  DateTime?
+
+  @@index([ownerId, parentId])
+}
+
+model DocFile {
+  id           Int        @id @default(autoincrement())
+  folderId     Int?
+  folder       DocFolder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  ownerId      Int
+  owner        User       @relation("DocFileOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  name         String     @db.VarChar(200)
+  originalName String     @db.VarChar(255)
+  mimeType     String     @db.VarChar(120)
+  extension    String     @db.VarChar(20)
+  sizeBytes    Int
+  storagePath  String     @db.VarChar(500)
+  url          String     @db.Text
+
+  uploadedById Int
+  uploadedBy   User       @relation("DocFileUploader", fields: [uploadedById], references: [id])
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  @@index([ownerId, folderId])
+  @@index([ownerId, deletedAt])
+  @@index([ownerId, mimeType])
 }
 
 // ==========================================
