@@ -142,7 +142,7 @@ interface MayraAttention {
 
 function KpiSkeleton() {
   return (
-    <div className="bg-white/80 border border-white/80 rounded-2xl p-5 animate-pulse">
+    <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 animate-pulse">
       <div className="h-3 w-24 bg-slate-200 rounded mb-3" />
       <div className="h-8 w-32 bg-slate-200 rounded mb-2" />
       <div className="h-2.5 w-16 bg-slate-100 rounded" />
@@ -699,7 +699,7 @@ function DashboardView() {
 
       <main className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pt-5 space-y-5">
         {/* HEADER */}
-        <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
@@ -746,7 +746,7 @@ function DashboardView() {
               ) : (
                 <div
                   onClick={() => setIsBankBreakdownOpen(true)}
-                  className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between h-full cursor-pointer hover:border-[#166BA3]/50 hover:shadow-md transition-all group relative overflow-hidden"
+                  className="bg-white border border-slate-300 rounded-2xl p-6 shadow-lg shadow-slate-400/30 flex flex-col justify-between h-full cursor-pointer hover:border-[#166BA3]/60 hover:shadow-xl hover:shadow-slate-400/40 transition-all group relative overflow-hidden"
                   title="Haz clic para ver el desglose por banco"
                 >
                   {/* Cabecera */}
@@ -814,7 +814,7 @@ function DashboardView() {
           {/* Semáforo Tributario SRI */}
           <div className={`${!isAssistant ? 'xl:col-span-4' : 'xl:col-span-7'} flex flex-col`}>
             {taxAlertsLoading ? (
-              <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 sm:p-6 animate-pulse h-full">
+              <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 sm:p-6 animate-pulse h-full">
                 <div className="h-4 w-48 bg-slate-200 rounded mb-4" />
                 <div className="grid grid-cols-3 gap-3">
                   <div className="h-24 bg-slate-100 rounded-xl" />
@@ -823,7 +823,7 @@ function DashboardView() {
                 </div>
               </div>
             ) : taxAlertsError || !taxAlerts ? (
-              <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 sm:p-6 flex items-center justify-between h-full">
+              <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 sm:p-6 flex items-center justify-between h-full">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                     <AlertTriangle size={20} />
@@ -843,7 +843,7 @@ function DashboardView() {
                 </button>
               </div>
             ) : (
-              <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col justify-between h-full">
+              <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 sm:p-6 flex flex-col justify-between h-full">
                 <div>
                   <div className="flex items-center justify-between gap-3 mb-4">
                     <div>
@@ -971,7 +971,7 @@ function DashboardView() {
 
             return (
               <div className={`${!isAssistant ? 'xl:col-span-4' : 'xl:col-span-5'} flex flex-col`}>
-                <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 flex flex-col justify-between gap-3 h-full">
+                <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 flex flex-col justify-between gap-3 h-full">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
@@ -1098,7 +1098,7 @@ function DashboardView() {
         {/* 4 CARDS ALINEADAS EN UNA SOLA FILA */}
         <div className={`grid grid-cols-1 md:grid-cols-2 ${isAssistant ? 'xl:grid-cols-3' : 'xl:grid-cols-4'} gap-5 items-stretch`}>
           {/* CARD 1: TAREAS PENDIENTES */}
-          <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 flex flex-col justify-between h-[390px]">
+          <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 flex flex-col justify-between h-[390px]">
             <div>
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -1235,7 +1235,7 @@ function DashboardView() {
 
           {/* CARD 2: TOP DEUDORES (SOLO ADMIN / COBRADOR) */}
           {!isAssistant && (
-            <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 flex flex-col justify-between h-[390px]">
+            <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 flex flex-col justify-between h-[390px]">
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
@@ -1299,7 +1299,7 @@ function DashboardView() {
           )}
 
           {/* CARD 3: DIRECTORIO RÁPIDO */}
-          <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 flex flex-col justify-between h-[390px]">
+          <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 flex flex-col justify-between h-[390px]">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
@@ -1397,7 +1397,7 @@ function DashboardView() {
           </div>
 
           {/* CARD 4: FIRMAS P12 */}
-          <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 flex flex-col justify-between h-[390px]">
+          <div className="bg-white border border-slate-300 shadow-lg shadow-slate-400/30 rounded-2xl p-5 flex flex-col justify-between h-[390px]">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
