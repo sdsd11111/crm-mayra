@@ -20,7 +20,7 @@ import {
 } from '../services/bot/routingRules';
 import { normalizeDocCategory, normalizeDocumentArgs } from '../utils/docCategoryUtils';
 import { buildPushSubscriptionWhere } from '../services/pushRouting';
-import { buildPinDeliveryMessage, generateSecurePin, isWeakPin } from '../utils/pinUtils';
+import { buildPinDeliveryMessage, evaluateLinkPolicy, generateSecurePin, isWeakPin } from '../utils/pinUtils';
 import { containsSensitiveText, redactSensitiveText } from '../utils/redactUtils';
 
 let passed = 0;
@@ -191,6 +191,61 @@ test('Enmascara el PIN y no toca texto normal', () => {
 
   const normal = 'Necesito mi declaración de IVA de octubre por favor.';
   assert.equal(redactSensitiveText(normal), normal);
+});
+
+test('Política de vínculo: ficha con otro número real requiere validación de Mayra', () => {
+  const chatPhone = '593967491847';
+
+  // Ficha con OTRO número real y PIN nunca entregado → Mayra valida.
+  assert.equal(
+    evaluateLinkPolicy({
+      fichaPhone: '0963410409',
+      securityPin: '7391',
+      pinDeliveredAt: null,
+      chatPhone,
+    }),
+    'mayra_approval'
+  );
+  // Ficha con otro número real y PIN débil → Mayra valida.
+  assert.equal(
+    evaluateLinkPolicy({
+      fichaPhone: '0963410409',
+      securityPin: '0000',
+      pinDeliveredAt: null,
+      chatPhone,
+    }),
+    'mayra_approval'
+  );
+  // Ficha con otro número real, PIN fuerte YA entregado → se pide PIN.
+  assert.equal(
+    evaluateLinkPolicy({
+      fichaPhone: '0963410409',
+      securityPin: '7391',
+      pinDeliveredAt: new Date(),
+      chatPhone,
+    }),
+    'pin_required'
+  );
+  // Ficha con teléfono PENDING_ (sin número real) → se vincula y se entrega PIN.
+  assert.equal(
+    evaluateLinkPolicy({
+      fichaPhone: 'PENDING_1104135700001',
+      securityPin: '0000',
+      pinDeliveredAt: null,
+      chatPhone,
+    }),
+    'allow'
+  );
+  // Ficha PENDING_ con PIN fuerte nunca entregado → se entrega sin cambiarlo.
+  assert.equal(
+    evaluateLinkPolicy({
+      fichaPhone: 'PENDING_1104135700001',
+      securityPin: '7391',
+      pinDeliveredAt: null,
+      chatPhone,
+    }),
+    'allow'
+  );
 });
 
 test('Respuesta natural para un prospecto (sin mensajes internos)', () => {

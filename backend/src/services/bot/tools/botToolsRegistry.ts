@@ -6,7 +6,8 @@ import { EvolutionApiService } from '../../EvolutionApiService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
 import { normalizeDocumentArgs } from '../../../utils/docCategoryUtils';
-import { generateSecurePin, isWeakPin } from '../../../utils/pinUtils';
+import { generateSecurePin, isWeakPin, evaluateLinkPolicy, isRealPhone } from '../../../utils/pinUtils';
+import { digitsOnly } from '../../../utils/phoneUtils';
 import { resolveTransferQueue, isDevolucionIvaContext, buildProspectSubject } from '../routingRules';
 import { ClientLookupSkill } from '../skills/clientLookupSkill';
 import { io } from '../../../index';
@@ -397,6 +398,7 @@ export class BotToolsRegistry {
     clientOwnerId?: number;
     autoPin?: string;
     pinRequired?: boolean;
+    requiresMayraApproval?: boolean;
     message: string;
   }> {
     if (ctx.clientOwnerId) {
@@ -438,7 +440,12 @@ export class BotToolsRegistry {
       };
     }
 
-    const candidate = candidates.find((c) => c.token === String(args.token || ''));
+    let candidate = candidates.find((c) => c.token === String(args.token || ''));
+    if (!candidate && candidates.length === 1) {
+      // Si solo hay una coincidencia pendiente, no dependemos de que el modelo
+      // reproduzca el token exacto entre turnos.
+      candidate = candidates[0];
+    }
     if (!candidate) {
       return {
         success: false,
@@ -453,6 +460,48 @@ export class BotToolsRegistry {
 
     if (!client) {
       return { success: false, message: 'No se encontró la ficha del cliente.' };
+    }
+
+    // Política de vinculación:
+    //  - Si la ficha ya tiene OTRO número real registrado y el PIN nunca se
+    //    entregó, NO se vincula ni se envía PIN: Mayra debe validar identidad.
+    //  - Si la ficha no tiene número real (PENDING_), se guarda el número del
+    //    chat en la ficha y se entrega el PIN.
+    const policy = evaluateLinkPolicy({
+      fichaPhone: client.whatsappPhone,
+      securityPin: client.securityPin,
+      pinDeliveredAt: client.pinDeliveredAt,
+      chatPhone: ctx.phone,
+    });
+
+    if (policy === 'mayra_approval') {
+      await this.saveFlowData(ctx.phone, {
+        ...flowData,
+        identityCandidates: [],
+        identityCandidatesExpiresAt: null,
+        linkApprovalRequestedAt: new Date().toISOString(),
+      });
+      return {
+        success: false,
+        requiresMayraApproval: true,
+        clientName: client.fullName,
+        message:
+          `MAYRA_APPROVAL_REQUIRED: La ficha de ${client.fullName} ya tiene un número de WhatsApp registrado. ` +
+          'No vincule ni envíe PIN: el sistema ya transfirió el caso a la Ing. Mayra Castillo para que valide identidad.',
+      };
+    }
+
+    if (!isRealPhone(client.whatsappPhone)) {
+      // Colocar el número del chat en la ficha (si está libre).
+      const phoneDigits = digitsOnly(ctx.phone);
+      const taken = await prisma.clientOwner
+        .findUnique({ where: { whatsappPhone: phoneDigits }, select: { id: true } })
+        .catch(() => null);
+      if (!taken) {
+        await prisma.clientOwner
+          .update({ where: { id: client.id }, data: { whatsappPhone: phoneDigits } })
+          .catch(() => {});
+      }
     }
 
     const cleanPin = String(args.pin || '').replace(/\D/g, '');

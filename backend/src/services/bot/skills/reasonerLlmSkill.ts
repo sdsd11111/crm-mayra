@@ -277,7 +277,7 @@ TU ROL Y ESTILO:
          a) Pídele su RUC/cédula o su razón social/nombre completo.
          b) Llama a 'lookup_client_identity' con ese dato.
          c) Si hay coincidencias, preséntale la empresa/nombre enmascarado y pídele que confirme.
-         d) Cuando confirme, llama a 'link_client_with_pin' con el token. NO pidas el PIN todavía: si la ficha ya tenía PIN, la herramienta responderá PIN_REQUIRED y recién ahí solicítalo; si la ficha no tenía PIN, el sistema genera uno nuevo y lo envía automáticamente. Nunca inventes, adivines ni repitas un PIN.
+         d) Cuando confirme, llama a 'link_client_with_pin' con el token. NO pidas el PIN todavía: si la ficha ya tiene PIN entregado, la herramienta responderá PIN_REQUIRED y recién ahí solicítalo; si no tiene PIN, el sistema genera uno nuevo y lo envía automáticamente. Si la ficha YA TIENE OTRO NÚMERO de WhatsApp registrado, el sistema responderá que requiere validación de la Ing. Mayra Castillo: no prometas el vínculo ni envíes PIN, solo indica que Mayra validará este número. Nunca inventes, adivines ni repitas un PIN.
          e) Si el PIN es correcto (o el sistema generó uno nuevo), la conversación queda vinculada: atiende su solicitud como cliente existente.
          f) Si no hay coincidencia o el PIN es incorrecto, guarda el prospecto con 'save_prospect_info' y deriva a 'transfer_to_human' con queue 'GERENCIAL_MAYRA' para que Mayra valide manualmente.
        - Si dice que es PRIMERA VEZ:
@@ -374,6 +374,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
     let documentSent = false;
     let prospectSaved: { fullName: string; reason: string; business?: string } | null = null;
     let issuedPin: { pin: string; clientOwnerId: number; clientName: string } | null = null;
+    let approvalNeeded: { clientName: string } | null = null;
     const internalToolMessages: string[] = [];
 
     const devIvaContext = [incomingText, summary, ...recentMessages.map((m) => m.content)].join('\n');
@@ -396,7 +397,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
       if (lastToolName === 'transfer_to_human') {
         return 'Le paso con la Ing. Mayra Castillo. En breve le atenderá.';
       }
-      return 'Con gusto, su solicitud ha sido procesada.';
+      return 'Disculpe, no le entendí bien. ¿Me lo puede escribir de nuevo, por favor?';
     };
 
     /**
@@ -454,6 +455,9 @@ ${summary ? summary : 'Sin historial acumulado.'}
           toolResult = await BotToolsRegistry.lookupClientIdentity(ctx, toolArgs);
         } else if (toolName === 'link_client_with_pin') {
           toolResult = await BotToolsRegistry.linkClientWithPin(ctx, toolArgs);
+          if (toolResult?.requiresMayraApproval) {
+            approvalNeeded = { clientName: String(toolResult.clientName || '') };
+          }
           if (toolResult?.success) {
             if (toolResult.autoPin && toolResult.clientOwnerId) {
               issuedPin = {
@@ -519,6 +523,29 @@ ${summary ? summary : 'Sin historial acumulado.'}
               : toolResult ?? {}
           ),
         });
+      }
+
+      // La ficha ya tiene otro número registrado y aún no se ha entregado el
+      // PIN: NO se vincula. Se transfiere a Mayra para que valide identidad.
+      if (approvalNeeded) {
+        const summary =
+          `Vínculo por confirmar: ${approvalNeeded.clientName || 'cliente'} escribe desde el número ${phone} ` +
+          `y su ficha ya tiene un número de WhatsApp registrado. ` +
+          `Validar identidad antes de vincular y enviar el PIN.`;
+
+        const transfer = await BotToolsRegistry.transferToHuman(ctx, {
+          queue: 'GERENCIAL_MAYRA',
+          summary,
+        });
+
+        return {
+          replyText:
+            'Gracias. Para proteger su información, voy a pedir a la Ing. Mayra Castillo que valide este número antes de vincularlo. En breve le atenderá.',
+          targetQueue: (transfer as any).queue || 'GERENCIAL_MAYRA',
+          needsClarification: false,
+          requiresHuman: true,
+          humanReason: summary,
+        };
       }
 
       // El sistema generó un PIN nuevo para el cliente (ficha sin PIN previo).

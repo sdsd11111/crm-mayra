@@ -10,7 +10,7 @@
 //  - El PIN se entrega una sola vez por WhatsApp y el cliente debe guardarlo.
 
 import { randomInt } from 'crypto';
-import { digitsOnly } from './phoneUtils';
+import { digitsOnly, phoneMatchKey } from './phoneUtils';
 import { getFirstName } from './nameUtils';
 
 /** PIN por defecto histórico: no es un PIN válido, obliga a regenerar. */
@@ -46,6 +46,45 @@ export function isWeakPin(pin?: string | null, phone?: string | null): boolean {
   if (phoneDigits.length >= 4 && clean === phoneDigits.slice(-4)) return true;
 
   return false;
+}
+
+/** true si el teléfono es un número real (no el marcador PENDING_<RUC>). */
+export function isRealPhone(phone?: string | null): boolean {
+  const raw = String(phone || '').trim();
+  if (!raw || /^PENDING_/i.test(raw)) return false;
+  return digitsOnly(raw).length >= 9;
+}
+
+/**
+ * Política para vincular una conversación de un número NO registrado con una
+ * ficha existente:
+ *
+ *  - `mayra_approval`: la ficha ya tiene OTRO número real registrado y el
+ *    cliente aún no ha recibido su PIN. No se vincula ni se envía PIN: Mayra
+ *    debe validar si la persona es confiable.
+ *  - `pin_required`: la ficha ya tiene un PIN fuerte y entregado; se pide el PIN.
+ *  - `allow`: ficha sin número real (PENDING_) o sin PIN utilizable; se vincula
+ *    y se entrega el PIN automáticamente.
+ */
+export function evaluateLinkPolicy(params: {
+  fichaPhone?: string | null;
+  securityPin?: string | null;
+  pinDeliveredAt?: Date | string | null;
+  chatPhone?: string | null;
+}): 'allow' | 'mayra_approval' | 'pin_required' {
+  const { fichaPhone, securityPin, pinDeliveredAt, chatPhone } = params;
+
+  const fichaHasRealPhone = isRealPhone(fichaPhone);
+  const sameNumber =
+    fichaHasRealPhone &&
+    phoneMatchKey(fichaPhone) === phoneMatchKey(chatPhone);
+  const pinUsable = !isWeakPin(securityPin, fichaPhone) && Boolean(pinDeliveredAt);
+
+  if (fichaHasRealPhone && !sameNumber) {
+    return pinUsable ? 'pin_required' : 'mayra_approval';
+  }
+
+  return pinUsable ? 'pin_required' : 'allow';
 }
 
 /**

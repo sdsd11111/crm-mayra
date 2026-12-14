@@ -199,6 +199,47 @@ export class BotOrchestrator {
       }
     }
 
+    // 4.6 Confirmación determinista de identidad por RUC:
+    //     si hay UNA ficha propuesta pendiente y el cliente responde "sí",
+    //     vinculamos directamente sin depender de que el LLM reproduzca el token.
+    if (!client) {
+      const identityOutcome = await this.handlePendingIdentityConfirmation({
+        phone: rawPhone,
+        text: consolidatedText,
+        ticketId: currentTicketId,
+        recentMessages,
+      });
+
+      if (identityOutcome) {
+        const finalIdentityReply = appendPinNotice(identityOutcome.replyText);
+        await CallCenterDispatcherSkill.dispatchTicket({
+          clientPhone: rawPhone,
+          clientName: identityOutcome.clientName || msg.senderName || 'Cliente WhatsApp',
+          clientOwnerId: identityOutcome.clientOwnerId,
+          queue: identityOutcome.queue,
+          incomingText: consolidatedText,
+          responseText: finalIdentityReply,
+          mediaInfo: msg.mediaInfo,
+          isEscalated: identityOutcome.requiresHuman,
+          escalationReason: identityOutcome.humanReason,
+        });
+
+        await this.sendReplyBubbles(rawPhone, finalIdentityReply);
+        if (identityOutcome.pinDeliveredFor) {
+          await ClientPinSkill.markDelivered(identityOutcome.pinDeliveredFor);
+        }
+        if (pinDelivery) {
+          await ClientPinSkill.markDelivered(pinDelivery.clientOwnerId);
+        }
+
+        return {
+          handled: true,
+          replyText: finalIdentityReply,
+          queue: identityOutcome.queue,
+        };
+      }
+    }
+
     // 5. Respuesta determinista si es SOLO un saludo simple (sin consulta ni trámite)
     const isSimpleGreeting = /^(hola|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|buenas|saludos|hey|hi|hello|qu[eé]\s+tal)[!.,¡¿?\s]*$/i.test(
       consolidatedText.trim()
@@ -521,5 +562,130 @@ export class BotOrchestrator {
     if (/\bats\b|anexo/.test(t)) return 'ANEXO_ATS';
     if (/planilla|iess|sut/.test(t)) return 'PLANILLA_IESS_SUT';
     return null;
+  }
+
+  /**
+   * Si el bot propuso una única ficha (por RUC/cédula) y el cliente responde
+   * afirmativamente, se ejecuta el vínculo aquí mismo, sin depender del LLM.
+   */
+  private static async handlePendingIdentityConfirmation(params: {
+    phone: string;
+    text: string;
+    ticketId: number;
+    recentMessages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  }): Promise<{
+    replyText: string;
+    queue: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
+    clientOwnerId?: number;
+    clientName?: string;
+    requiresHuman?: boolean;
+    humanReason?: string;
+    pinDeliveredFor?: number;
+  } | null> {
+    const { phone, text, ticketId, recentMessages } = params;
+
+    const session = await prisma.botSession.findUnique({ where: { whatsappPhone: phone } });
+    const flowData =
+      session?.flowData && typeof session.flowData === 'object' && !Array.isArray(session.flowData)
+        ? { ...(session.flowData as any) }
+        : {};
+
+    if (flowData.linkedClientOwnerId) return null;
+
+    const candidates: any[] = Array.isArray(flowData.identityCandidates)
+      ? flowData.identityCandidates
+      : [];
+    const expiresAt = flowData.identityCandidatesExpiresAt
+      ? new Date(flowData.identityCandidatesExpiresAt)
+      : null;
+
+    if (candidates.length !== 1 || !expiresAt || expiresAt.getTime() < Date.now()) return null;
+
+    const normalized = String(text || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    const isAffirmative =
+      normalized.length > 0 &&
+      normalized.length <= 60 &&
+      /^(si+|correcto|confirmo|afirmativo|exacto|esa es|ese es|asi es|claro|de acuerdo|ok|perfecto)\b/.test(
+        normalized
+      );
+    if (!isAffirmative) return null;
+
+    const lastAssistant = [...recentMessages]
+      .reverse()
+      .find((m) => m.role === 'assistant');
+    const askedForConfirmation = Boolean(
+      lastAssistant &&
+        /confirm|coincide|es su (empresa|ficha)|estoy en lo correcto/i.test(
+          String(lastAssistant.content || '')
+        )
+    );
+    if (!askedForConfirmation) return null;
+
+    const linkResult: any = await BotToolsRegistry.linkClientWithPin(
+      { phone, ticketId },
+      { token: String(candidates[0].token || '') }
+    );
+
+    if (linkResult?.requiresMayraApproval) {
+      const summary =
+        `Vínculo por confirmar: ${linkResult.clientName || 'cliente'} escribe desde el número ${phone} ` +
+        `y su ficha ya tiene un número de WhatsApp registrado. ` +
+        `Validar identidad antes de vincular y enviar el PIN.`;
+
+      await prisma.chatTicket
+        .update({
+          where: { id: ticketId },
+          data: {
+            subject: `Vínculo por confirmar: ${linkResult.clientName || 'Cliente'} — nuevo número ${phone}`.slice(0, 180),
+          },
+        })
+        .catch(() => {});
+
+      await BotToolsRegistry.transferToHuman(
+        { phone, ticketId },
+        { queue: 'GERENCIAL_MAYRA', summary }
+      );
+
+      return {
+        replyText:
+          'Gracias. Para proteger su información, voy a pedir a la Ing. Mayra Castillo que valide este número antes de vincularlo. En breve le atenderá.',
+        queue: 'GERENCIAL_MAYRA',
+        clientName: linkResult.clientName,
+        requiresHuman: true,
+        humanReason: summary,
+      };
+    }
+
+    if (linkResult?.success && linkResult.autoPin) {
+      return {
+        replyText:
+          `Ya vinculé su número con su ficha en el estudio.\n\n` +
+          buildPinDeliveryMessage(linkResult.clientName, linkResult.autoPin),
+        queue: 'OPERATIVA_CHICAS',
+        clientOwnerId: linkResult.clientOwnerId,
+        clientName: linkResult.clientName,
+        pinDeliveredFor: linkResult.clientOwnerId,
+      };
+    }
+
+    if (linkResult?.success || linkResult?.pinRequired) {
+      return {
+        replyText: 'Perfecto. Para continuar, ingrese su PIN de seguridad de 4 dígitos.',
+        queue: 'OPERATIVA_CHICAS',
+        clientOwnerId: linkResult.clientOwnerId,
+        clientName: linkResult.clientName,
+      };
+    }
+
+    return {
+      replyText:
+        'No pude validar su identidad en este momento. Escriba nuevamente su RUC o cédula para intentarlo, por favor.',
+      queue: 'OPERATIVA_CHICAS',
+    };
   }
 }

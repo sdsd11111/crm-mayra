@@ -42,8 +42,11 @@ En su **primer mensaje** después de esta actualización, el bot le envía su PI
 ### Caso B — Cliente que escribe desde otro número y dice ser cliente
 1. El bot valida el **RUC** (o razón social) contra el Directorio.
 2. Le muestra la empresa/nombre **enmascarado** para que confirme.
-3. Al confirmar, el sistema **genera el PIN y se lo envía** en ese mismo mensaje.
-4. El chat queda vinculado a su ficha.
+3. Al confirmar, se aplica esta política:
+   - **La ficha NO tiene número real** (`PENDING_...`): el sistema **guarda el número del chat en la ficha**, genera el PIN y se lo envía en ese mismo mensaje. El chat queda vinculado.
+   - **La ficha YA tiene otro número de WhatsApp registrado** y el cliente nunca recibió su PIN: **NO se vincula ni se envía PIN**. Se transfiere el caso a **Mayra** (bandeja Gerencial, con push y WhatsApp) para que valide si la persona es confiable. El ticket queda marcado como *"Vínculo por confirmar"*. Mayra autoriza actualizando el número en la ficha del cliente o atendiendo el chat.
+   - **La ficha ya tiene PIN entregado**: el bot **pide el PIN** y lo valida antes de vincular.
+4. La confirmación ("sí") se procesa de forma **determinista** (sin depender de que la IA reproduzca el token), para que el vínculo nunca se quede a medias.
 
 ### Caso C — Ficha que ya tiene un PIN real entregado
 El bot **pide el PIN** y lo valida antes de vincular. Nunca lo reenvía sin pedirlo.
