@@ -8,6 +8,7 @@ import { ClientPinSkill } from './skills/clientPinSkill';
 import { BotToolsRegistry } from './tools/botToolsRegistry';
 import { EvolutionApiService } from '../EvolutionApiService';
 import { buildPinDeliveryMessage } from '../../utils/pinUtils';
+import { formatWhatsAppReply } from '../../utils/whatsappFormatUtils';
 import { prisma } from '../../lib/prisma';
 
 export interface IncomingBotMessage {
@@ -311,7 +312,7 @@ export class BotOrchestrator {
     }
 
     // 5.1 Aviso de PIN: se agrega al final del turno en el que se configura.
-    turnResult.replyText = appendPinNotice(turnResult.replyText);
+    turnResult.replyText = formatWhatsAppReply(appendPinNotice(turnResult.replyText));
 
     // 6. Skill de Despacho Call Center & WebSocket a las pantallas del CRM
     const ticketId = await CallCenterDispatcherSkill.dispatchTicket({
@@ -372,7 +373,9 @@ export class BotOrchestrator {
 
     for (let i = 0; i < bubbles.length; i++) {
       if (i > 0 && process.env.BOT_DEBOUNCE_MS === undefined) {
-        await new Promise((r) => setTimeout(r, 1200));
+        // Pausa variable entre burbujas, como si la persona estuviera escribiendo.
+        const pauseMs = 900 + Math.floor(Math.random() * 800);
+        await new Promise((r) => setTimeout(r, pauseMs));
       }
 
       const sendRes = await EvolutionApiService.sendTextMessage({

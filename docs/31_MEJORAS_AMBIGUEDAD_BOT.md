@@ -57,8 +57,21 @@ Nada de eso reemplaza la comprensión del lenguaje: son permisos y datos.
 
 ---
 
-## 5. Pruebas
+## 5. Estilo humano y listas largas
 
-`npm run test:bot-hardening` → **21/21** ✅, incluyendo resolución de períodos relativos y zona horaria de Ecuador.
+- **Listas largas:** `list_client_documents` devuelve como máximo 5 documentos (los más recientes), el total y los años disponibles. Si hay más, el bot dice "… y N más" y ofrece filtrar por año. El prompt prohíbe listar más de 4-5 opciones.
+- **Emojis y viñetas:** el prompt pide 1 emoji con moderación (no en todos los mensajes) y usar viñetas `•` separadas por saltos de línea cuando enumera opciones, servicios o documentos solicitados.
+- **Mensajes en burbujas humanas:** `HumanBubbleSkill` ahora divide una respuesta en hasta 3 mensajes:
+  - por párrafos (`\n\n`),
+  - separando introducción + lista con viñetas,
+  - o en el inicio de la última oración cuando es un mensaje largo.
+  Entre burbuja y burbuja hay una pausa aleatoria de ~0.9–1.7 s.
+  El prompt pide separar ideas (confirmación + pregunta) con una línea en blanco para que salgan como dos mensajes naturales.
+
+---
+
+## 6. Pruebas
+
+`npm run test:bot-hardening` → **22/22** ✅, incluyendo resolución de períodos relativos, zona horaria de Ecuador y división en burbujas humanas.
 
 *Archivo: `docs/31_MEJORAS_AMBIGUEDAD_BOT.md`*

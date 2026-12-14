@@ -27,6 +27,8 @@ import {
   normalizePeriodHint,
   resolvePeriodHint,
 } from '../utils/documentIntentUtils';
+import { HumanBubbleSkill } from '../services/bot/skills/humanBubbleSkill';
+import { formatWhatsAppReply } from '../utils/whatsappFormatUtils';
 
 let passed = 0;
 
@@ -282,6 +284,49 @@ test('Resuelve períodos relativos del habla (la última, la anterior, mes pasad
     year: 2025,
     month: 12,
   });
+});
+
+test('Divide respuestas en burbujas humanas (párrafos, listas y oraciones)', () => {
+  const twoParas = HumanBubbleSkill.splitBubbles(
+    'Listo, Cesar. 😊\n\nAquí tiene su declaración de IVA de febrero.'
+  );
+  assert.equal(twoParas.length, 2);
+  assert.match(twoParas[1], /Aquí tiene su declaración/);
+
+  const withList = HumanBubbleSkill.splitBubbles(
+    'Tengo estas opciones:\n• Febrero 2026\n• Diciembre 2026\n¿Cuál le envío?'
+  );
+  assert.equal(withList.length, 2);
+  assert.match(withList[0], /Tengo estas opciones/);
+  assert.match(withList[1], /• Febrero 2026/);
+
+  const twoSentences = HumanBubbleSkill.splitBubbles(
+    'Claro que sí, Cesar, con mucho gusto le ayudo con su trámite. ¿Me confirma de qué mes necesita la declaración de IVA?'
+  );
+  assert.equal(twoSentences.length, 2);
+  assert.match(twoSentences[1], /^¿Me confirma/);
+
+  const short = HumanBubbleSkill.splitBubbles('Hola, Cesar. ¿En qué le ayudo?');
+  assert.equal(short.length, 1);
+
+  const manyParas = HumanBubbleSkill.splitBubbles('Uno.\n\nDos.\n\nTres.\n\nCuatro.');
+  assert.equal(manyParas.length, 3);
+});
+
+test('Garantiza una viñeta por línea en los mensajes de WhatsApp', () => {
+  const crammed =
+    'Con gusto 😊 Estos son nuestros servicios: • Declaraciones: IVA, Renta y retenciones • Facturación electrónica • Firmas electrónicas';
+  const formatted = formatWhatsAppReply(crammed);
+  const lines = formatted.split('\n').filter(Boolean);
+
+  assert.equal(lines[0], 'Con gusto 😊 Estos son nuestros servicios:');
+  assert.equal(lines.length, 4);
+  for (const line of lines.slice(1)) {
+    assert.match(line, /^• /);
+  }
+
+  const alreadyOk = 'Tengo estas opciones:\n• Febrero 2026\n• Diciembre 2026';
+  assert.equal(formatWhatsAppReply(alreadyOk), alreadyOk);
 });
 
 test('Respuesta natural para un prospecto (sin mensajes internos)', () => {

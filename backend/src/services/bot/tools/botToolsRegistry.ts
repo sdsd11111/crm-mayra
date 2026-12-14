@@ -732,7 +732,7 @@ export class BotToolsRegistry {
             ? `${d.periodYear}/${String(d.periodMonth).padStart(2, '0')}`
             : `${d.periodYear}`
         );
-      const availablePeriods = Array.from(new Set(periods)).slice(0, 8);
+      const availablePeriods = Array.from(new Set(periods)).slice(0, 5);
 
       const availableNote = availablePeriods.length
         ? ` Períodos disponibles de esta categoría: ${availablePeriods.join(', ')}. ` +
@@ -860,6 +860,8 @@ export class BotToolsRegistry {
   ): Promise<{
     success: boolean;
     documents?: Array<{ category: string; year: number | null; month: number | null; title: string }>;
+    totalCount?: number;
+    years?: number[];
     message: string;
   }> {
     if (!ctx.clientOwnerId) {
@@ -910,43 +912,69 @@ export class BotToolsRegistry {
       whereDoc.taxpayerId = { in: taxpayers.map((t) => t.id) };
     }
 
-    const docs = await prisma.document.findMany({
-      where: whereDoc,
-      orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
-      take: 30,
-      select: { category: true, periodYear: true, periodMonth: true, title: true },
-    });
+    const [docs, totalCount] = await Promise.all([
+      prisma.document.findMany({
+        where: whereDoc,
+        orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
+        take: 60,
+        select: { category: true, periodYear: true, periodMonth: true, title: true },
+      }),
+      prisma.document.count({ where: whereDoc }),
+    ]);
 
     if (!docs.length) {
       return {
         success: true,
         documents: [],
+        totalCount: 0,
+        years: [],
         message: category
           ? `No constan documentos de la categoría ${category} en la bóveda del cliente.`
           : 'No constan documentos cargados en la bóveda del cliente.',
       };
     }
 
-    const documents = docs.map((d: any) => ({
+    const allDocuments = docs.map((d: any) => ({
       category: d.category as string,
       year: d.periodYear ?? null,
       month: d.periodMonth ?? null,
       title: String(d.title || ''),
     }));
 
-    const lines = documents.map((d) => {
+    const years = Array.from(
+      new Set(allDocuments.map((d) => d.year).filter((y): y is number => typeof y === 'number'))
+    )
+      .sort((a, b) => b - a)
+      .slice(0, 10);
+
+    // No listar decenas: se muestran como máximo las 5 más recientes y se
+    // indica cuántos quedan + los años disponibles para filtrar.
+    const MAX_OPTIONS = 5;
+    const shown = allDocuments.slice(0, MAX_OPTIONS);
+    const remaining = Math.max(0, totalCount - shown.length);
+
+    const docLines = shown.map((d) => {
       const period = d.month
         ? `${String(d.month).padStart(2, '0')}/${d.year}`
         : d.year
           ? `${d.year}`
           : 'sin período';
-      return `- ${d.category} | ${period} | ${d.title}`;
+      return `• ${period} — ${d.category} — ${d.title}`;
     });
+
+    const moreNote =
+      remaining > 0
+        ? `\n… y ${remaining} documento(s) más. NO listes todos: ofrece filtrar por año (${years.join(', ')}) o pregunta cuál necesita.`
+        : '';
 
     return {
       success: true,
-      documents,
-      message: `Documentos disponibles (más recientes primero):\n${lines.join('\n')}`,
+      documents: shown,
+      totalCount,
+      years,
+      message:
+        `Documentos disponibles (más recientes primero, ${totalCount} en total). ` +
+        `Presenta como máximo 4-5 opciones con viñetas:\n${docLines.join('\n')}${moreNote}`,
     };
   }
 
