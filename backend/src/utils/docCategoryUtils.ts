@@ -61,6 +61,7 @@ export interface NormalizedDocumentArgs {
   year?: number;
   month?: number;
   ruc?: string;
+  period?: string;
 }
 
 /**
@@ -83,5 +84,15 @@ export function normalizeDocumentArgs(args: any): NormalizedDocumentArgs {
     year: toNumber(args?.year ?? args?.periodYear ?? args?.anio),
     month: toNumber(args?.month ?? args?.periodMonth ?? args?.mes),
     ruc: args?.ruc ?? args?.RUC,
+    period:
+      args?.period !== undefined
+        ? String(args.period)
+        : args?.periodo !== undefined
+          ? String(args.periodo)
+          : args?.relativePeriod !== undefined
+            ? String(args.relativePeriod)
+            : args?.periodHint !== undefined
+              ? String(args.periodHint)
+              : undefined,
   };
 }

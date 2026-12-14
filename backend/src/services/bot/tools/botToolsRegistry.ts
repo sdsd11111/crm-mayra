@@ -5,7 +5,12 @@ import { prisma } from '../../../lib/prisma';
 import { EvolutionApiService } from '../../EvolutionApiService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
-import { normalizeDocumentArgs } from '../../../utils/docCategoryUtils';
+import { normalizeDocumentArgs, normalizeDocCategory } from '../../../utils/docCategoryUtils';
+import {
+  normalizePeriodHint,
+  resolvePeriodHint,
+  getEcuadorYearMonth,
+} from '../../../utils/documentIntentUtils';
 import { generateSecurePin, isWeakPin, evaluateLinkPolicy, isRealPhone } from '../../../utils/pinUtils';
 import { digitsOnly } from '../../../utils/phoneUtils';
 import { resolveTransferQueue, isDevolucionIvaContext, buildProspectSubject } from '../routingRules';
@@ -582,8 +587,13 @@ export class BotToolsRegistry {
   // ────────────────────────────────────────────────────────────────────────
   public static async sendClientDocument(
     ctx: ToolExecutionContext,
-    args: { ruc?: string; category: string; year?: number; month?: number }
-  ): Promise<{ success: boolean; message: string }> {
+    args: { ruc?: string; category: string; year?: number; month?: number; period?: string }
+  ): Promise<{
+    success: boolean;
+    message: string;
+    availablePeriods?: string[];
+    missStreak?: number;
+  }> {
     const normalizedArgs = normalizeDocumentArgs(args);
     const requested = normalizedArgs.requested;
     const category = normalizedArgs.category;
@@ -606,16 +616,18 @@ export class BotToolsRegistry {
       };
     }
 
+    // Sesión del chat: PIN verificado + estado de intentos fallidos de documentos.
+    const session = await prisma.botSession.findUnique({
+      where: { whatsappPhone: ctx.phone },
+    });
+    const flowData = this.getFlowData(session);
+
     // Escudo de seguridad en código TS para firmas y claves
     const isSensitive =
       category === DocCategory.FIRMA_ELECTRONICA_P12 ||
       /CLAVE|PASSWORD|CONTRASE/i.test(requested);
 
     if (isSensitive) {
-      const session = await prisma.botSession.findUnique({
-        where: { whatsappPhone: ctx.phone },
-      });
-
       const now = new Date();
       if (!session?.pinVerifiedUntil || session.pinVerifiedUntil < now) {
         return {
@@ -634,8 +646,21 @@ export class BotToolsRegistry {
     const monthArg = normalizedArgs.month;
     const rucArg = normalizedArgs.ruc;
 
-    if (yearArg) whereDoc.periodYear = Number(yearArg);
-    if (monthArg) whereDoc.periodMonth = Number(monthArg);
+    // Período: explícito (year/month), relativo ("la última", "la anterior",
+    // "la del mes pasado", ...) o por defecto el más reciente disponible.
+    const periodHint = normalizePeriodHint(normalizedArgs.period);
+    const hasExplicitPeriod =
+      (yearArg !== undefined && yearArg !== null) || (monthArg !== undefined && monthArg !== null);
+    const resolvedPeriod = resolvePeriodHint(periodHint, getEcuadorYearMonth());
+
+    if (hasExplicitPeriod) {
+      if (yearArg) whereDoc.periodYear = Number(yearArg);
+      if (monthArg) whereDoc.periodMonth = Number(monthArg);
+    } else {
+      if (resolvedPeriod.year) whereDoc.periodYear = resolvedPeriod.year;
+      if (resolvedPeriod.month) whereDoc.periodMonth = resolvedPeriod.month;
+    }
+    const pickPrevious = !hasExplicitPeriod && resolvedPeriod.pick === 'previous';
 
     if (rucArg) {
       if (!ctx.clientOwnerId) {
@@ -668,22 +693,79 @@ export class BotToolsRegistry {
       return { success: false, message: 'Operación no autorizada.' };
     }
 
-    const doc = await prisma.document.findFirst({
-      where: whereDoc,
-      orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
-    });
+    let doc: any = null;
+    if (pickPrevious) {
+      const topTwo = await prisma.document.findMany({
+        where: whereDoc,
+        orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
+        take: 2,
+      });
+      doc = topTwo[1] || null;
+    } else {
+      doc = await prisma.document.findFirst({
+        where: whereDoc,
+        orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
+      });
+    }
 
     if (!doc) {
-      // Si no existe, enruta a las asistentes para que lo carguen
+      // Si no existe ese período, buscar los períodos disponibles de la misma
+      // categoría para ofrecer una alternativa en vez de cerrar en "no existe".
+      const availableWhere: any = {
+        OR: [{ category }, { serviceTag: category }],
+      };
+      if (whereDoc.taxpayerId) availableWhere.taxpayerId = whereDoc.taxpayerId;
+
+      const availableDocs = await prisma.document
+        .findMany({
+          where: availableWhere,
+          orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
+          take: 30,
+          select: { periodYear: true, periodMonth: true },
+        })
+        .catch(() => [] as any[]);
+
+      const periods = (availableDocs as any[])
+        .filter((d) => d.periodYear)
+        .map((d) =>
+          d.periodMonth
+            ? `${d.periodYear}/${String(d.periodMonth).padStart(2, '0')}`
+            : `${d.periodYear}`
+        );
+      const availablePeriods = Array.from(new Set(periods)).slice(0, 8);
+
+      const availableNote = availablePeriods.length
+        ? ` Períodos disponibles de esta categoría: ${availablePeriods.join(', ')}. ` +
+          `Si el cliente pidió "la última" o la más reciente, ofrécele o envíale la más reciente disponible (${availablePeriods[0]}).`
+        : '';
+
       ctx.documentMissingNotified = true;
       await prisma.chatTicket.update({
         where: { id: ctx.ticketId },
         data: { queueType: 'OPERATIVA_CHICAS', needsHumanAttention: true },
       });
 
+      // Racha de intentos fallidos para la misma categoría (red de seguridad
+      // contra bucles: tras 2 intentos se escala a un humano).
+      const prevMiss: any = flowData.docMiss;
+      const sameCategory =
+        prevMiss && prevMiss.category === category && prevMiss.at
+          ? Date.now() - new Date(prevMiss.at).getTime() < 30 * 60 * 1000
+          : false;
+      const missStreak = sameCategory ? Number(prevMiss.count || 0) + 1 : 1;
+      await this.saveFlowData(ctx.phone, {
+        ...flowData,
+        docMiss: { category, count: missStreak, at: new Date().toISOString() },
+      }).catch(() => {});
+
       return {
         success: false,
-        message: `El documento solicitado (${category}) aún no consta en el sistema para ese período. Se ha notificado al equipo de asistentes para que lo elaboren o carguen.`,
+        availablePeriods,
+        missStreak,
+        message:
+          `El documento solicitado (${category}) no existe para ese período en la bóveda digital.` +
+          `${availableNote} Se ha notificado al equipo de asistentes para que lo elaboren o lo carguen. ` +
+          `NO sigas intentando otros meses adivinando: ofrece al cliente los períodos disponibles.`,
       };
     }
 
@@ -760,7 +842,112 @@ export class BotToolsRegistry {
       .update({ where: { id: doc.id }, data: { sentByWhatsapp: true } })
       .catch(() => {});
 
+    // Envío exitoso: se limpia la racha de documentos faltantes.
+    if (flowData.docMiss) {
+      await this.saveFlowData(ctx.phone, { ...flowData, docMiss: null }).catch(() => {});
+    }
+
     return { success: true, message: `Documento "${doc.title}" enviado al cliente por WhatsApp.` };
+  }
+
+  // ────────────────────────────────────────────────────────────────────────
+  // 4.b list_client_documents: lista los documentos disponibles del cliente
+  //     (categoría y período) para que el bot ofrezca opciones concretas.
+  // ────────────────────────────────────────────────────────────────────────
+  public static async listClientDocuments(
+    ctx: ToolExecutionContext,
+    args: { category?: string; ruc?: string }
+  ): Promise<{
+    success: boolean;
+    documents?: Array<{ category: string; year: number | null; month: number | null; title: string }>;
+    message: string;
+  }> {
+    if (!ctx.clientOwnerId) {
+      return {
+        success: false,
+        message: 'Esta consulta solo está disponible para clientes registrados.',
+      };
+    }
+
+    let category: DocCategory | null = null;
+    const requestedCat = String(args.category || '').trim();
+    if (requestedCat) {
+      category = normalizeDocCategory(requestedCat);
+      if (!category) {
+        return {
+          success: false,
+          message:
+            'No reconocí esa categoría de documento. Use una categoría de la Bóveda (DECLARACION_IVA, DECLARACION_RENTA, ANEXO_ATS, PLANILLA_IESS_SUT, etc.).',
+        };
+      }
+    }
+
+    const whereDoc: any = {};
+    if (category) {
+      whereDoc.OR = [{ category }, { serviceTag: category }];
+    }
+
+    const rucArg = args.ruc;
+    if (rucArg) {
+      const rucDigits = String(rucArg).replace(/\D/g, '');
+      const taxpayers = await prisma.taxpayer.findMany({
+        where: { clientOwnerId: ctx.clientOwnerId },
+        select: { id: true, ruc: true },
+      });
+      const tp = taxpayers.find((t) => String(t.ruc || '').replace(/\D/g, '') === rucDigits);
+      if (!tp) {
+        return {
+          success: false,
+          message: 'No posee ninguna empresa asociada a su cuenta con el RUC indicado.',
+        };
+      }
+      whereDoc.taxpayerId = tp.id;
+    } else {
+      const taxpayers = await prisma.taxpayer.findMany({
+        where: { clientOwnerId: ctx.clientOwnerId },
+        select: { id: true },
+      });
+      whereDoc.taxpayerId = { in: taxpayers.map((t) => t.id) };
+    }
+
+    const docs = await prisma.document.findMany({
+      where: whereDoc,
+      orderBy: [{ periodYear: 'desc' }, { periodMonth: 'desc' }, { createdAt: 'desc' }],
+      take: 30,
+      select: { category: true, periodYear: true, periodMonth: true, title: true },
+    });
+
+    if (!docs.length) {
+      return {
+        success: true,
+        documents: [],
+        message: category
+          ? `No constan documentos de la categoría ${category} en la bóveda del cliente.`
+          : 'No constan documentos cargados en la bóveda del cliente.',
+      };
+    }
+
+    const documents = docs.map((d: any) => ({
+      category: d.category as string,
+      year: d.periodYear ?? null,
+      month: d.periodMonth ?? null,
+      title: String(d.title || ''),
+    }));
+
+    const lines = documents.map((d) => {
+      const period = d.month
+        ? `${String(d.month).padStart(2, '0')}/${d.year}`
+        : d.year
+          ? `${d.year}`
+          : 'sin período';
+      return `- ${d.category} | ${period} | ${d.title}`;
+    });
+
+    return {
+      success: true,
+      documents,
+      message: `Documentos disponibles (más recientes primero):\n${lines.join('\n')}`,
+    };
   }
 
   // ────────────────────────────────────────────────────────────────────────

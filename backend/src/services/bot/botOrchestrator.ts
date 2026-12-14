@@ -344,7 +344,7 @@ export class BotOrchestrator {
     await SlidingMemorySkill.updateSummaryIfNeeded(
       ticketId,
       summary,
-      recentMessages.length + 2,
+      await prisma.chatMessage.count({ where: { ticketId } }),
       (text) => ReasonerLlmSkill.compressHistory(text)
     );
 

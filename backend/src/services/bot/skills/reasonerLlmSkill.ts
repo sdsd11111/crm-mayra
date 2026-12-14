@@ -156,9 +156,35 @@ export class ReasonerLlmSkill {
             },
             year: { type: 'number', description: 'AÃ±o del periodo tributario.' },
             month: { type: 'number', description: 'Mes del periodo tributario.' },
+            period: {
+              type: 'string',
+              description:
+                'Período relativo si el cliente lo dice así: "ultima" (la más reciente), "anterior" (la anterior a la última), "mes_pasado", "mes_actual", "anio_actual", "anio_pasado". Si el cliente no indica período, NO mandes year/month ni inventes mes: omite estos campos.',
+            },
             ruc: { type: 'string', description: 'RUC especÃ­fico si el cliente tiene varias empresas.' },
           },
           required: ['category'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'list_client_documents',
+        description:
+          'Lista los documentos que realmente existen en la bóveda del cliente (categoría, período y título). Úsala para responder qué declaraciones hay o para ofrecer opciones concretas antes de preguntar.',
+        parameters: {
+          type: 'object',
+          properties: {
+            category: {
+              type: 'string',
+              description: 'Opcional: filtra por categoría de la Bóveda (ej. DECLARACION_IVA, DECLARACION_RENTA).',
+            },
+            ruc: {
+              type: 'string',
+              description: 'Opcional: RUC específico si el cliente tiene varias empresas.',
+            },
+          },
         },
       },
     },
@@ -250,6 +276,15 @@ export class ReasonerLlmSkill {
     const ecTime = new Date().toLocaleString('es-EC', { timeZone: 'America/Guayaquil' });
     const studioKnowledge = KnowledgeStudioSkill.getStudioKnowledge();
 
+    const lastBotQuestion = (() => {
+      for (let i = recentMessages.length - 1; i >= 0; i--) {
+        if (recentMessages[i].role === 'assistant') {
+          return String(recentMessages[i].content || '').trim().slice(0, 600);
+        }
+      }
+      return '';
+    })();
+
     const systemPrompt = `
 Eres la Asistente Virtual Oficial del Estudio Contable y Tributario Mayra Castillo en Loja, Ecuador.
 Fecha y hora actual en Ecuador: ${ecTime}.
@@ -296,6 +331,10 @@ TU ROL Y ESTILO:
 - Si el cliente consulta la fecha mÃ¡xima de declaraciÃ³n, revisa el noveno dÃ­gito del RUC en su ficha (dueDay) y responde ese dÃ­a calendario exacto (ej. dÃ­a 16 para dÃ­gito 4).
 - Al pedir un documento, identifica la categorÃ­a exacta de la BÃ³veda Digital. Si no estÃ¡ claro (por ejemplo, solo dice "mi declaraciÃ³n"), pregunta si es IVA, Renta, Anexos/ATS, ICE, planilla IESS, certificado RUC o firma electrÃ³nica antes de llamar a 'send_client_document'.
 
+- En DATOS DEL CLIENTE EN SISTEMA, el campo "documents" lista los documentos que REALMENTE existen en la bóveda del cliente (categoría, año, mes). Es la única fuente de verdad: NUNCA afirmes que existe un documento que no aparezca ahí, ni supongas meses o períodos por la fecha de vencimiento o por la fecha actual. Si el cliente pide "la última" de una categoría, envía la de mayor año/mes que aparezca en "documents".
+- PERÍODOS RELATIVOS: si el cliente usa expresiones como "la última", "la más reciente", "la anterior", "la del mes pasado", "la de este mes", "la de este año" o "la del año pasado", pasa ESA expresión en el parámetro 'period' de 'send_client_document' ("ultima", "anterior", "mes_pasado", "mes_actual", "anio_actual", "anio_pasado") SIN calcular year/month tú mismo. Si no indica ningún período, NO mandes year/month ni period: la herramienta devuelve el documento más reciente que exista. NUNCA supongas el mes por la fecha de vencimiento ni por la fecha actual.
+- OPCIONES CONCRETAS: si el cliente pide un documento sin período (ej. "mi declaración de IVA") o si 'send_client_document' responde que ese período no existe, usa 'list_client_documents' (o los períodos disponibles que devuelve la herramienta) para ofrecerle las opciones reales que sí están cargadas ("Tengo estas: 1)… 2)… ¿cuál le envío?"). NO sigas adivinando meses uno por uno. Si el cliente ya había dicho "la última", envíale directamente el más reciente disponible.
+- RESPUESTAS CORTAS: si el cliente responde "sí", "no", "ok", "esa", "ese", "1", "2", "la primera", "el que sea", interprétalo según la ÚLTIMA PREGUNTA DEL BOT mostrada más abajo. Nunca respondas que no entiende si la pregunta anterior era clara.
 - Si el cliente ya indicó el año o una alternativa (por ejemplo "2023 hay? si no, 2024"), busca y envía directamente el primero que exista, en ese orden. No preguntes "¿desea que le envíe...?" antes de enviarlo y no busques el año actual si el cliente no lo pidió.
 - NUNCA preguntes "¿Desea que le envíe...?" y luego envíes el documento en el mismo turno. O preguntas y esperas la respuesta, o envías directamente. Haz como máximo UNA llamada a 'send_client_document' por turno.
 - Después de enviar un documento, sé breve: no repitas que ya lo enviaste ni vuelvas a preguntar si desea el mismo documento. Si quieres ofrecer otro año, hazlo en una sola frase al final.
@@ -312,6 +351,9 @@ ${clientProfile ? JSON.stringify(clientProfile, null, 2) : 'No registrado en la 
 
 HISTORIAL RESUMIDO:
 ${summary ? summary : 'Sin historial acumulado.'}
+
+ÚLTIMA PREGUNTA DEL BOT (referencia para respuestas cortas como "sí", "no", "esa", "1", "el que sea"):
+${lastBotQuestion || '(ninguna)'}
 `;
 
     const messagesPayload: any[] = [
@@ -375,6 +417,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
     let prospectSaved: { fullName: string; reason: string; business?: string } | null = null;
     let issuedPin: { pin: string; clientOwnerId: number; clientName: string } | null = null;
     let approvalNeeded: { clientName: string } | null = null;
+    let docLoopEscalate: { missStreak: number } | null = null;
     const internalToolMessages: string[] = [];
 
     const devIvaContext = [incomingText, summary, ...recentMessages.map((m) => m.content)].join('\n');
@@ -488,7 +531,12 @@ ${summary ? summary : 'Sin historial acumulado.'}
           } else {
             toolResult = await BotToolsRegistry.sendClientDocument(ctx, toolArgs);
             if (toolResult?.success) documentSent = true;
+            if (!toolResult?.success && Number(toolResult?.missStreak || 0) >= 2) {
+              docLoopEscalate = { missStreak: Number(toolResult.missStreak) };
+            }
           }
+        } else if (toolName === 'list_client_documents') {
+          toolResult = await BotToolsRegistry.listClientDocuments(ctx, toolArgs);
         } else if (toolName === 'get_account_balance_and_banks') {
           toolResult = await BotToolsRegistry.getAccountBalanceAndBanks(ctx);
           targetQueue = 'COBRANZA';
@@ -523,6 +571,27 @@ ${summary ? summary : 'Sin historial acumulado.'}
               : toolResult ?? {}
           ),
         });
+      }
+
+      // Red de seguridad contra bucles: ya intentó 2 veces el mismo documento
+      // sin encontrarlo. Se pasa a un humano para que lo gestione.
+      if (docLoopEscalate) {
+        const summary =
+          'El cliente pidió un documento que no está en la bóveda (2 intentos). ' +
+          'Revisar, subir el documento o indicarle al cliente las opciones disponibles.';
+        const transfer = await BotToolsRegistry.transferToHuman(ctx, {
+          queue: 'OPERATIVA_CHICAS',
+          summary,
+        });
+
+        return {
+          replyText:
+            'Ya pasé su caso al equipo para que le ayuden con ese documento. En breve le atenderán por aquí.',
+          targetQueue: (transfer as any).queue || 'OPERATIVA_CHICAS',
+          needsClarification: false,
+          requiresHuman: true,
+          humanReason: summary,
+        };
       }
 
       // La ficha ya tiene otro número registrado y aún no se ha entregado el
@@ -724,6 +793,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
     // Herramientas excluidas para prospectos (no registrados)
     const PROSPECT_EXCLUDED = new Set([
       'send_client_document',
+      'list_client_documents',
       'get_account_balance_and_banks',
       'register_payment_promise',
       'save_firma_electronica_step',

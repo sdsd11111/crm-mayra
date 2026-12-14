@@ -22,6 +22,7 @@ export interface ClientProfileData {
     dueDay?: number | null;
     fechaFirmaExpira?: string | null;
     documentsCount?: number;
+    documents?: Array<{ category: string; year: number | null; month: number | null }>;
   }>;
   saldoPendienteTotal?: number;
 }

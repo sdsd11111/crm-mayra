@@ -57,6 +57,19 @@ export class ClientLookupSkill {
         dueDay: this.getSriDueDay(t.ruc),
         fechaFirmaExpira: t.firmaExpira ? t.firmaExpira.toISOString() : null,
         documentsCount: (t.documents || []).length,
+        documents: (t.documents || [])
+          .slice()
+          .sort(
+            (a: any, b: any) =>
+              (b.periodYear || 0) - (a.periodYear || 0) ||
+              (b.periodMonth || 0) - (a.periodMonth || 0)
+          )
+          .slice(0, 20)
+          .map((d: any) => ({
+            category: d.category,
+            year: d.periodYear ?? null,
+            month: d.periodMonth ?? null,
+          })),
       })),
       saldoPendienteTotal: balance,
     };

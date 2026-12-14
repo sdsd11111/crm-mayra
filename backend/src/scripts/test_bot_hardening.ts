@@ -22,6 +22,11 @@ import { normalizeDocCategory, normalizeDocumentArgs } from '../utils/docCategor
 import { buildPushSubscriptionWhere } from '../services/pushRouting';
 import { buildPinDeliveryMessage, evaluateLinkPolicy, generateSecurePin, isWeakPin } from '../utils/pinUtils';
 import { containsSensitiveText, redactSensitiveText } from '../utils/redactUtils';
+import {
+  getEcuadorYearMonth,
+  normalizePeriodHint,
+  resolvePeriodHint,
+} from '../utils/documentIntentUtils';
 
 let passed = 0;
 
@@ -246,6 +251,37 @@ test('Política de vínculo: ficha con otro número real requiere validación de
     }),
     'allow'
   );
+});
+
+test('Resuelve períodos relativos del habla (la última, la anterior, mes pasado)', () => {
+  assert.equal(normalizePeriodHint('la última'), 'ultima');
+  assert.equal(normalizePeriodHint('la más reciente'), 'ultima');
+  assert.equal(normalizePeriodHint('la anterior'), 'anterior');
+  assert.equal(normalizePeriodHint('la del mes pasado'), 'mes_pasado');
+  assert.equal(normalizePeriodHint('la de este mes'), 'mes_actual');
+  assert.equal(normalizePeriodHint('la del año pasado'), 'anio_pasado');
+  assert.equal(normalizePeriodHint('noviembre'), null);
+
+  // Enero: el mes pasado es diciembre del año anterior.
+  assert.deepEqual(resolvePeriodHint('mes_pasado', { year: 2027, month: 1 }), {
+    year: 2026,
+    month: 12,
+  });
+  assert.deepEqual(resolvePeriodHint('mes_pasado', { year: 2026, month: 12 }), {
+    year: 2026,
+    month: 11,
+  });
+  assert.deepEqual(resolvePeriodHint('anio_pasado', { year: 2026, month: 12 }), { year: 2025 });
+  assert.deepEqual(resolvePeriodHint('anterior', { year: 2026, month: 12 }), {
+    pick: 'previous',
+  });
+  assert.deepEqual(resolvePeriodHint('ultima', { year: 2026, month: 12 }), { pick: 'latest' });
+
+  // Zona horaria Ecuador: 2026-01-01 02:00 UTC todavía es 31/dic/2025 en Ecuador.
+  assert.deepEqual(getEcuadorYearMonth(new Date('2026-01-01T02:00:00Z')), {
+    year: 2025,
+    month: 12,
+  });
 });
 
 test('Respuesta natural para un prospecto (sin mensajes internos)', () => {

@@ -64,16 +64,20 @@ export class SlidingMemorySkill {
       return currentSummary;
     }
 
-    // Si ya creció, obtenemos los mensajes que saldrán de la ventana para resumirlos
+    // Mensajes anteriores a la ventana de los últimos 10 (los más recientes
+    // que quedaron fuera), para que el resumen no se quede pegado al inicio.
     const olderMessages = await prisma.chatMessage.findMany({
       where: { ticketId },
-      orderBy: { createdAt: 'asc' },
-      take: allMessagesCount - this.MAX_SLIDING_MESSAGES,
+      orderBy: { createdAt: 'desc' },
+      skip: this.MAX_SLIDING_MESSAGES,
+      take: 30,
     });
 
     if (olderMessages.length === 0) return currentSummary;
 
     const historyChunk = olderMessages
+      .slice()
+      .reverse()
       .map((m: any) => `${m.sender === 'CLIENT' ? 'Cliente' : 'Estudio'}: ${redactSensitiveText(m.content)}`)
       .join('\n');
 
