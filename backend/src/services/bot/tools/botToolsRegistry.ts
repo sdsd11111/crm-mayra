@@ -6,6 +6,7 @@ import { EvolutionApiService } from '../../EvolutionApiService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
 import { normalizeDocumentArgs } from '../../../utils/docCategoryUtils';
+import { generateSecurePin, isWeakPin } from '../../../utils/pinUtils';
 import { resolveTransferQueue, isDevolucionIvaContext, buildProspectSubject } from '../routingRules';
 import { ClientLookupSkill } from '../skills/clientLookupSkill';
 import { io } from '../../../index';
@@ -148,8 +149,16 @@ export class BotToolsRegistry {
 
     const client = await prisma.clientOwner.findUnique({
       where: { id: ctx.clientOwnerId },
-      select: { securityPin: true },
+      select: { securityPin: true, whatsappPhone: true },
     });
+
+    if (isWeakPin(client?.securityPin, client?.whatsappPhone)) {
+      return {
+        success: false,
+        message:
+          'Su PIN de seguridad se está configurando. En un momento se lo envío por este chat; cuando lo tenga, ingréselo para continuar.',
+      };
+    }
 
     const cleanInput = String(args.pin || '').replace(/\D/g, '');
     if (!cleanInput || !this.pinsMatch(cleanInput, client?.securityPin)) {
@@ -362,17 +371,34 @@ export class BotToolsRegistry {
         isCompany: Boolean(c.razonSocial),
       })),
       message:
-        'Se encontraron posibles coincidencias. Pida al cliente que confirme su empresa/nombre y luego solicite su PIN de 4 dígitos para vincular la conversación de forma segura.',
+        'Se encontraron posibles coincidencias. Pida al cliente que confirme su empresa/nombre. Cuando confirme, llame a link_client_with_pin con el token SIN pedir el PIN: si la ficha ya tiene PIN el sistema se lo pedirá, y si no, el PIN se genera y se envía automáticamente al cliente.',
     };
   }
 
   // ────────────────────────────────────────────────────────────────────────
   // 3. link_client_with_pin: vincula el chat a una ficha existente con PIN
   // ────────────────────────────────────────────────────────────────────────
+  /**
+   * Vincula el chat a una ficha existente.
+   *
+   * Si la ficha todavía no tiene un PIN fuerte (0000, vacío o los últimos 4
+   * dígitos del teléfono), el sistema genera un PIN nuevo y lo devuelve en
+   * `autoPin` para que se le entregue al cliente. En ese caso NO se pide PIN.
+   *
+   * Si la ficha ya tiene un PIN fuerte, devuelve `pinRequired` y el LLM debe
+   * solicitarlo antes de reintentar.
+   */
   public static async linkClientWithPin(
     ctx: ToolExecutionContext,
-    args: { token: string; pin: string }
-  ): Promise<{ success: boolean; clientName?: string; message: string }> {
+    args: { token: string; pin?: string }
+  ): Promise<{
+    success: boolean;
+    clientName?: string;
+    clientOwnerId?: number;
+    autoPin?: string;
+    pinRequired?: boolean;
+    message: string;
+  }> {
     if (ctx.clientOwnerId) {
       return {
         success: true,
@@ -422,7 +448,7 @@ export class BotToolsRegistry {
 
     const client = await prisma.clientOwner.findUnique({
       where: { id: Number(candidate.clientOwnerId) },
-      select: { id: true, fullName: true, securityPin: true },
+      select: { id: true, fullName: true, securityPin: true, whatsappPhone: true, pinDeliveredAt: true },
     });
 
     if (!client) {
@@ -430,7 +456,29 @@ export class BotToolsRegistry {
     }
 
     const cleanPin = String(args.pin || '').replace(/\D/g, '');
-    if (!cleanPin || !this.pinsMatch(cleanPin, client.securityPin)) {
+    let autoPin: string | undefined;
+
+    if (isWeakPin(client.securityPin, client.whatsappPhone)) {
+      // La ficha nunca tuvo un PIN utilizable: se genera uno nuevo y se entrega
+      // al cliente en este mismo turno (BotOrchestrator lo envía determinísticamente).
+      autoPin = generateSecurePin();
+      await prisma.clientOwner.update({
+        where: { id: client.id },
+        data: { securityPin: autoPin, pinDeliveredAt: null },
+      });
+    } else if (!client.pinDeliveredAt) {
+      // Tiene un PIN fuerte pero el cliente nunca lo recibió (p. ej. ficha
+      // migrada con teléfono PENDING_): se entrega ahora, sin cambiarlo.
+      autoPin = client.securityPin;
+    } else if (!cleanPin) {
+      // La ficha ya tiene PIN y ya fue entregado: no se cuenta el intento, solo se pide.
+      return {
+        success: false,
+        pinRequired: true,
+        message:
+          'PIN_REQUIRED: La ficha ya tiene un PIN configurado. Solicite al cliente su PIN de 4 dígitos y vuelva a llamar a link_client_with_pin con el token y el PIN.',
+      };
+    } else if (!this.pinsMatch(cleanPin, client.securityPin)) {
       const failure = await this.registerFailedPin(ctx.phone, flowData);
       return { success: false, message: failure.message };
     }
@@ -472,7 +520,11 @@ export class BotToolsRegistry {
     return {
       success: true,
       clientName: client.fullName,
-      message: `Identidad validada con PIN. La conversación quedó vinculada a la ficha de ${client.fullName}.`,
+      clientOwnerId: client.id,
+      ...(autoPin ? { autoPin } : {}),
+      message: autoPin
+        ? `Conversación vinculada a la ficha de ${client.fullName}. Se generó un PIN nuevo: entréguelo al cliente tal como lo devuelve el sistema, sin modificarlo.`
+        : `Identidad validada con PIN. La conversación quedó vinculada a la ficha de ${client.fullName}.`,
     };
   }
 

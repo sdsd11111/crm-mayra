@@ -139,6 +139,8 @@ Si el cliente pide su clave o contraseña:
 5. Si el PIN es incorrecto, lleva la cuenta de intentos y bloquea temporalmente por seguridad.
 6. Si el cliente olvidó el PIN, **no se lo inventa**: lo transfiere a Mayra.
 
+**Cómo obtiene el cliente su PIN:** el bot se lo entrega automáticamente **una sola vez** por WhatsApp, con el aviso de que debe guardarlo y que solo se usará para su firma electrónica y sus claves. Si la ficha tenía un PIN débil (`0000` o los últimos 4 dígitos del teléfono), el sistema genera uno nuevo antes de enviarlo. Ver `docs/29_FLUJO_PIN_CLIENTES.md`.
+
 ---
 
 ### 6.5 Solicitud de documentos de la Bóveda Digital
@@ -225,7 +227,7 @@ Si un cliente marcado como **VIP** escribe fuera del horario (antes de las 8:00 
 
 ### 6.12 Cliente que olvidó su PIN
 
-El bot **nunca** inventa ni revela el PIN. Lo transfiere a **Mayra** para que lo verifique por otra vía.
+El bot **nunca** inventa ni revela el PIN. Lo transfiere a **Mayra** para que lo verifique por otra vía. Mayra puede asignarle un PIN nuevo desde la ficha del cliente en el CRM; el bot se lo envía a la siguiente vez que el cliente escriba.
 
 ---
 
@@ -326,7 +328,10 @@ Las asistentes **solo ven la bandeja Operativa**. No ven la Gerencial ni la de C
 
 El bot está diseñado para no filtrar información:
 
-- **PIN de 4 dígitos** para claves y documentos sensibles.
+- **PIN de 4 dígitos** para claves y documentos sensibles, generado aleatoriamente y entregado una sola vez por WhatsApp.
+- **Webhook con secreto obligatorio** en producción: sin `WHATSAPP_WEBHOOK_SECRET` el backend rechaza todos los eventos, así nadie puede inyectar mensajes falsos al bot.
+- **Comandos de prueba protegidos**: `/reset`, `/simular_nuevo` y `/simular_cliente` solo funcionan para el equipo interno (o en desarrollo). Un cliente no puede borrar su historial.
+- **Las claves no se archivan en el CRM**: lo que el bot guarda en el chat muestra `****` en lugar de la contraseña, y la IA nunca recibe credenciales del historial. El cliente sí recibe sus claves por WhatsApp.
 - **Ventana de 15 minutos** después de validar el PIN.
 - **Bloqueo temporal** después de varios intentos fallidos.
 - Solo entrega información del **número vinculado a la ficha del cliente**.

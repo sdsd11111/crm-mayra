@@ -2,6 +2,7 @@
 import { prisma } from '../../../lib/prisma';
 import { io } from '../../../index';
 import { CallCenterQueue } from '../types';
+import { redactSensitiveText } from '../../../utils/redactUtils';
 
 export class CallCenterDispatcherSkill {
   /**
@@ -68,12 +69,13 @@ export class CallCenterDispatcherSkill {
     }
 
     // 1. Guardar mensaje del cliente
+    //    Las credenciales se enmascaran: el chat del CRM no es una bóveda.
     const clientMsg = await prisma.chatMessage.create({
       data: {
         ticketId: ticket.id,
         sender: 'CLIENT',
         senderType: 'CLIENT',
-        content: incomingText,
+        content: redactSensitiveText(incomingText),
         mediaType: mediaInfo?.mediaType || null,
         mediaUrl: mediaInfo?.mediaUrl || null,
         mimeType: mediaInfo?.mimeType || null,
@@ -89,7 +91,7 @@ export class CallCenterDispatcherSkill {
           ticketId: ticket.id,
           sender: 'BOT',
           senderType: 'BOT',
-          content: responseText,
+          content: redactSensitiveText(responseText),
         },
       });
     }

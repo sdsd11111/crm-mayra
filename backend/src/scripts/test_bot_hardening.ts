@@ -20,6 +20,8 @@ import {
 } from '../services/bot/routingRules';
 import { normalizeDocCategory, normalizeDocumentArgs } from '../utils/docCategoryUtils';
 import { buildPushSubscriptionWhere } from '../services/pushRouting';
+import { buildPinDeliveryMessage, generateSecurePin, isWeakPin } from '../utils/pinUtils';
+import { containsSensitiveText, redactSensitiveText } from '../utils/redactUtils';
 
 let passed = 0;
 
@@ -132,6 +134,63 @@ test('Construye el asunto del prospecto con nombre y motivo', () => {
   const fallback = buildProspectSubject('  ', '');
   assert.match(fallback, /Prospecto: Prospecto WhatsApp/);
   assert.match(fallback, /Consulta por WhatsApp/);
+});
+
+test('Detecta PIN débiles (0000, repetidos y últimos 4 del teléfono)', () => {
+  assert.equal(isWeakPin('0000', '0991234567'), true);
+  assert.equal(isWeakPin('', '0991234567'), true);
+  assert.equal(isWeakPin('12', '0991234567'), true);
+  assert.equal(isWeakPin('1111', '0991234567'), true);
+  assert.equal(isWeakPin('4567', '0991234567'), true);
+  assert.equal(isWeakPin('4567', '593991234567'), true);
+  assert.equal(isWeakPin('8042', '0991234567'), false);
+  assert.equal(isWeakPin('4829', null), false);
+});
+
+test('Genera siempre un PIN fuerte de 4 dígitos', () => {
+  for (let i = 0; i < 500; i++) {
+    const pin = generateSecurePin();
+    assert.match(pin, /^\d{4}$/);
+    assert.equal(isWeakPin(pin, '0991234567'), false, `PIN débil generado: ${pin}`);
+  }
+});
+
+test('El mensaje del PIN lo entrega y explica para qué sirve', () => {
+  const msg = buildPinDeliveryMessage('PEREZ LOPEZ JUAN CARLOS', '4829');
+  assert.match(msg, /4829/);
+  assert.match(msg, /Guárdelo/i);
+  assert.match(msg, /firma electrónica/i);
+  assert.match(msg, /claves del SRI/i);
+  assert.equal(buildPinDeliveryMessage('Juan', ''), '');
+});
+
+test('Enmascara credenciales antes de guardarlas en el CRM', () => {
+  const reply =
+    '✅ *Identidad verificada correctamente.*\n\nEstos son sus accesos:\n\n' +
+    '*Mojifru S.A.* (RUC 1104567890001)\n\n' +
+    '🌐 *SRI*\n👤 Usuario/RUC: 1104567890001\n🔑 Contraseña: Abc123!x\n\n' +
+    '✍️ *Firma Electrónica*\n🔑 Contraseña: p12clave#9';
+
+  const clean = redactSensitiveText(reply);
+  assert.doesNotMatch(clean, /Abc123!x/);
+  assert.doesNotMatch(clean, /p12clave#9/);
+  assert.match(clean, /Usuario\/RUC: \*\*\*\*/);
+  assert.match(clean, /Contraseña: \*\*\*\*/);
+  assert.equal(containsSensitiveText(reply), true);
+  assert.equal(containsSensitiveText(clean), false);
+  assert.equal(redactSensitiveText(clean), clean, 'Debe ser idempotente');
+});
+
+test('Enmascara el PIN y no toca texto normal', () => {
+  const pinMsg = buildPinDeliveryMessage('PEREZ LOPEZ JUAN CARLOS', '4829');
+  const cleanPinMsg = redactSensitiveText(pinMsg);
+
+  assert.doesNotMatch(cleanPinMsg, /4829/);
+  assert.match(cleanPinMsg, /PIN de seguridad: \*\*\*\*/);
+  assert.match(cleanPinMsg, /Guárdelo/i);
+
+  const normal = 'Necesito mi declaración de IVA de octubre por favor.';
+  assert.equal(redactSensitiveText(normal), normal);
 });
 
 test('Respuesta natural para un prospecto (sin mensajes internos)', () => {

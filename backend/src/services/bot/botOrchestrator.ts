@@ -4,8 +4,10 @@ import { SlidingMemorySkill } from './skills/slidingMemorySkill';
 import { ReasonerLlmSkill } from './skills/reasonerLlmSkill';
 import { HumanBubbleSkill } from './skills/humanBubbleSkill';
 import { CallCenterDispatcherSkill } from './skills/callCenterDispatcherSkill';
+import { ClientPinSkill } from './skills/clientPinSkill';
 import { BotToolsRegistry } from './tools/botToolsRegistry';
 import { EvolutionApiService } from '../EvolutionApiService';
+import { buildPinDeliveryMessage } from '../../utils/pinUtils';
 import { prisma } from '../../lib/prisma';
 
 export interface IncomingBotMessage {
@@ -114,6 +116,27 @@ export class BotOrchestrator {
     // 2. Skill de Búsqueda y Registro Automático de Clientes
     const { client, isNewClient } = await ClientLookupSkill.identifyClient(rawPhone, msg.senderName);
 
+    // 2.1 Entrega única del PIN de seguridad.
+    //     Si la ficha nunca recibió su PIN (o tenía un PIN débil tipo 0000),
+    //     se prepara aquí y se envía junto con la respuesta de este turno.
+    let pinDelivery: { pin: string; clientOwnerId: number } | null = null;
+    if (client) {
+      try {
+        const prepared = await ClientPinSkill.prepareDelivery(client.id);
+        if (prepared.pin) {
+          pinDelivery = { pin: prepared.pin, clientOwnerId: client.id };
+        }
+      } catch (pinError) {
+        console.error('[BotOrchestrator] No se pudo preparar el PIN de seguridad:', pinError);
+      }
+    }
+
+    const appendPinNotice = (reply: string): string => {
+      if (!pinDelivery) return reply;
+      const notice = buildPinDeliveryMessage(client?.fullName, pinDelivery.pin);
+      return [String(reply || '').trim(), notice].filter(Boolean).join('\n\n');
+    };
+
     // 3. Skill de Memoria Deslizante (10 mensajes + resumen acumulado)
     const { summary, recentMessages } = await SlidingMemorySkill.getMemory(rawPhone);
 
@@ -152,21 +175,25 @@ export class BotOrchestrator {
       });
 
       if (credentialReply) {
+        const finalCredentialReply = appendPinNotice(credentialReply);
         await CallCenterDispatcherSkill.dispatchTicket({
           clientPhone: rawPhone,
           clientName: client.fullName || msg.senderName || 'Cliente WhatsApp',
           clientOwnerId: client.id,
           queue: 'OPERATIVA_CHICAS',
           incomingText: consolidatedText,
-          responseText: credentialReply,
+          responseText: finalCredentialReply,
           mediaInfo: msg.mediaInfo,
         });
 
-        await this.sendReplyBubbles(rawPhone, credentialReply);
+        await this.sendReplyBubbles(rawPhone, finalCredentialReply);
+        if (pinDelivery) {
+          await ClientPinSkill.markDelivered(pinDelivery.clientOwnerId);
+        }
 
         return {
           handled: true,
-          replyText: credentialReply,
+          replyText: finalCredentialReply,
           queue: 'OPERATIVA_CHICAS',
         };
       }
@@ -242,6 +269,9 @@ export class BotOrchestrator {
       console.warn('[BotOrchestrator] Se eliminó markup de herramienta de la respuesta al cliente.');
     }
 
+    // 5.1 Aviso de PIN: se agrega al final del turno en el que se configura.
+    turnResult.replyText = appendPinNotice(turnResult.replyText);
+
     // 6. Skill de Despacho Call Center & WebSocket a las pantallas del CRM
     const ticketId = await CallCenterDispatcherSkill.dispatchTicket({
       clientPhone: rawPhone,
@@ -279,6 +309,11 @@ export class BotOrchestrator {
 
     // 9. Skill de Burbujas Humanas: dividir respuesta en mensajes naturales espaciados
     await this.sendReplyBubbles(rawPhone, turnResult.replyText);
+
+    // 10. El PIN ya salió: no se vuelve a enviar en los próximos turnos.
+    if (pinDelivery) {
+      await ClientPinSkill.markDelivered(pinDelivery.clientOwnerId);
+    }
 
     return {
       handled: true,

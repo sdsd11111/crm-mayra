@@ -52,11 +52,17 @@ if [ ! -f backend/.env ]; then
     exit 1
 fi
 
-for k in DATABASE_URL JWT_SECRET EVOLUTION_API_URL EVOLUTION_API_KEY EVOLUTION_INSTANCE_NAME DEEPSEEK_API_KEY GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+for k in DATABASE_URL JWT_SECRET EVOLUTION_API_URL EVOLUTION_API_KEY EVOLUTION_INSTANCE_NAME DEEPSEEK_API_KEY GEMINI_API_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY WHATSAPP_WEBHOOK_SECRET BOT_TEST_COMMAND_PHONES; do
     if ! grep -q "^${k}=" backend/.env; then
         echo "ADVERTENCIA: falta ${k} en backend/.env"
     fi
 done
+
+# Sin este secreto el backend rechaza TODOS los eventos del webhook en producción.
+if ! grep -q '^WHATSAPP_WEBHOOK_SECRET=' backend/.env; then
+    echo "ERROR: falta WHATSAPP_WEBHOOK_SECRET en backend/.env (el bot no recibiría mensajes)."
+    exit 1
+fi
 
 echo "=== 3/6 Construyendo imagen Docker ==="
 __BUILD__
@@ -111,35 +117,38 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host "ADVERTENCIA: se ejecutara 'git reset --hard origin/main' en el VPS." -ForegroundColor Yellow
 Write-Host "Los cambios locales no versionados no se tocan; los cambios versionados se descartan." -ForegroundColor Yellow
 
-# Sincronizar solo GEMINI_API_KEY si existe localmente y falta en el VPS.
-# Se transfiere en un archivo temporal con saltos de línea LF para no dañar el .env.
+# Sincronizar llaves nuevas si existen localmente y faltan en el VPS.
+# Se transfieren en un archivo temporal con saltos de línea LF para no dañar el .env.
 if (-not $SkipEnvSync) {
     $localEnv = Join-Path $PSScriptRoot 'backend\.env'
-    $geminiLine = Get-Content -LiteralPath $localEnv -ErrorAction SilentlyContinue |
-        Where-Object { $_ -match '^GEMINI_API_KEY=' } |
-        Select-Object -First 1
 
-    if ($geminiLine) {
-        Write-Host "`nVerificando GEMINI_API_KEY en el VPS..." -ForegroundColor Yellow
-        $tmpKeyFile = Join-Path ([System.IO.Path]::GetTempPath()) "crm_mayra_gemini_$PID.txt"
+    foreach ($envKey in @('GEMINI_API_KEY', 'WHATSAPP_WEBHOOK_SECRET', 'BOT_TEST_COMMAND_PHONES')) {
+        $line = Get-Content -LiteralPath $localEnv -ErrorAction SilentlyContinue |
+            Where-Object { $_ -match "^$envKey=" } |
+            Select-Object -First 1
+
+        if (-not $line) { continue }
+
+        Write-Host "`nVerificando $envKey en el VPS..." -ForegroundColor Yellow
+        $tmpKeyFile = Join-Path ([System.IO.Path]::GetTempPath()) "crm_mayra_env_$PID.txt"
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
         try {
             [System.IO.File]::WriteAllText(
                 $tmpKeyFile,
-                $geminiLine.TrimEnd("`r", "`n") + "`n",
+                $line.TrimEnd("`r", "`n") + "`n",
                 $utf8NoBom
             )
 
-            & scp -i $key -o StrictHostKeyChecking=no $tmpKeyFile "${vpsHost}:/tmp/crm_mayra_gemini.txt"
+            & scp -i $key -o StrictHostKeyChecking=no $tmpKeyFile "${vpsHost}:/tmp/crm_mayra_env.txt"
             if ($LASTEXITCODE -eq 0) {
-                $syncCmd = "if ! grep -q '^GEMINI_API_KEY=' $appFolder/backend/.env; then printf '\n' >> $appFolder/backend/.env; cat /tmp/crm_mayra_gemini.txt >> $appFolder/backend/.env; fi; rm -f /tmp/crm_mayra_gemini.txt"
+                $syncCmd = "if ! grep -q '^$envKey=' $appFolder/backend/.env; then printf '\n' >> $appFolder/backend/.env; cat /tmp/crm_mayra_env.txt >> $appFolder/backend/.env; fi; rm -f /tmp/crm_mayra_env.txt"
                 & ssh -i $key -o StrictHostKeyChecking=no $vpsHost $syncCmd
                 if ($LASTEXITCODE -ne 0) {
-                    Write-Host "No se pudo sincronizar GEMINI_API_KEY (no es bloqueante)." -ForegroundColor Yellow
+                    Write-Host "No se pudo sincronizar $envKey (no es bloqueante)." -ForegroundColor Yellow
                 }
             } else {
-                Write-Host "No se pudo transferir GEMINI_API_KEY (no es bloqueante)." -ForegroundColor Yellow
+                Write-Host "No se pudo transferir $envKey (no es bloqueante)." -ForegroundColor Yellow
             }
         } finally {
             Remove-Item -LiteralPath $tmpKeyFile -Force -ErrorAction SilentlyContinue

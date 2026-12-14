@@ -7,6 +7,7 @@ import { syncServicesFromChecks, parsePriceMap } from '../utils/serviceSync';
 import { calculateClientBalance } from '../utils/balanceUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import { parseProspectSubject, buildProspectNotes } from '../utils/prospectUtils';
+import { generateSecurePin, isWeakPin } from '../utils/pinUtils';
 import { sanitizeAsistenteResponse } from '../middleware/asistenteSanitizer';
 import { EvolutionApiService } from '../services/EvolutionApiService';
 import { TaxRegime, BillingFrequency, EntryType, BankAccount } from '@prisma/client';
@@ -413,7 +414,6 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
  * POST /api/clients
  * Crea un nuevo DueÃ±o Pagador
  */
-const generateRandomPin = (): string => String(Math.floor(1000 + Math.random() * 9000));
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Utilidades de Modo Ciego para servicios y montos
@@ -536,6 +536,16 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     // Limpiar telÃ©fono
     const cleanPhone = whatsappPhone.trim().replace(/\D/g, '');
 
+    // PIN: si no viene o es débil (0000, últimos 4 del teléfono), se genera
+    // uno aleatorio. El bot se lo entrega al cliente en su primer mensaje.
+    const rawPinInput = typeof securityPin === 'string' ? securityPin.trim() : '';
+    if (rawPinInput && !/^\d{4}$/.test(rawPinInput)) {
+      res.status(400).json({ success: false, message: 'El PIN debe tener exactamente 4 dígitos.' });
+      return;
+    }
+    const finalPin =
+      rawPinInput && !isWeakPin(rawPinInput, cleanPhone) ? rawPinInput : generateSecurePin();
+
     const existing = await prisma.clientOwner.findUnique({
       where: { whatsappPhone: cleanPhone },
     });
@@ -568,7 +578,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         fullName: fullName.trim(),
         whatsappPhone: cleanPhone,
         email: finalEmail,
-        securityPin: securityPin || generateRandomPin(),
+        securityPin: finalPin,
+        pinDeliveredAt: null,
         isVip: Boolean(isVip),
         dataConsentSigned: Boolean(dataConsentSigned),
         notes: finalNotes,
@@ -629,7 +640,8 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
     const cleanPhone = rawPhone && !isPendingPhone ? phoneDigits : undefined;
 
     const existingPin = String(existingClient.securityPin || '').trim();
-    const existingPinIsDefault = !existingPin || existingPin === '0000';
+    const pinPhoneReference = phoneDigits || existingClient.whatsappPhone;
+    const existingPinIsDefault = isWeakPin(existingPin, pinPhoneReference);
     const incomingPin = typeof securityPin === 'string' ? securityPin.trim() : '';
 
     if (!isAssistant && incomingPin && !/^\d{4}$/.test(incomingPin)) {
@@ -638,17 +650,19 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
     }
 
     // Reglas del PIN:
-    //  - Si Mayra escribió un PIN válido, se guarda.
-    //  - Si el cliente aún tiene el PIN por defecto (0000/vacío) y se registra
-    //    un WhatsApp real, se genera automáticamente.
+    //  - Si Mayra escribió un PIN válido y fuerte, se guarda.
+    //  - Si el cliente aún tiene un PIN débil (0000, vacío o los últimos 4 del
+    //    teléfono) y se registra un WhatsApp real, se genera automáticamente.
     //  - Si ya tenía un PIN real y el campo llega vacío/0000, se conserva
     //    (antes se borraba por accidente).
+    //  - Todo PIN nuevo se deja pendiente de entrega: el bot lo envía en el
+    //    siguiente mensaje del cliente.
     let finalPin: string | undefined;
     if (!isAssistant) {
-      if (incomingPin && incomingPin !== '0000') {
+      if (incomingPin && !isWeakPin(incomingPin, pinPhoneReference)) {
         finalPin = incomingPin;
       } else if (isSettingRealPhone && existingPinIsDefault) {
-        finalPin = generateRandomPin();
+        finalPin = generateSecurePin();
       } else {
         finalPin = undefined;
       }
@@ -660,7 +674,7 @@ router.put('/:id', async (req: Request, res: Response): Promise<void> => {
         ...(fullName ? { fullName: fullName.trim() } : {}),
         ...(cleanPhone ? { whatsappPhone: cleanPhone } : {}),
         ...(email !== undefined ? { email: email ? email.trim() : null } : {}),
-        ...(finalPin !== undefined ? { securityPin: finalPin } : {}),
+        ...(finalPin !== undefined ? { securityPin: finalPin, pinDeliveredAt: null } : {}),
         ...(isVip !== undefined ? { isVip: Boolean(isVip) } : {}),
         ...(dataConsentSigned !== undefined ? { dataConsentSigned: Boolean(dataConsentSigned) } : {}),
         ...(notes !== undefined ? { notes } : {}),

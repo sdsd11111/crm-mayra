@@ -105,7 +105,7 @@ function ClientesView() {
   // Formulario de Cliente Dueño
   const [newClientName, setNewClientName] = useState('');
   const [newClientPhone, setNewClientPhone] = useState('');
-  const [newClientPin, setNewClientPin] = useState('0000');
+  const [newClientPin, setNewClientPin] = useState('');
   const [newClientIsVip, setNewClientIsVip] = useState(false);
   const [prospectPreview, setProspectPreview] = useState<any>(null);
   const [prospectLoading, setProspectLoading] = useState(false);
@@ -353,6 +353,7 @@ function ClientesView() {
     setSaving(true);
     try {
       let clientOwnerId = selectedClientId;
+      let createdPin: string | null = null;
 
       // 1. Si es Dueño Nuevo, crearlo primero
       if (clientMode === 'NEW_OWNER') {
@@ -375,6 +376,7 @@ function ClientesView() {
           throw new Error(dataOwner.message || 'Error al guardar cliente.');
         }
         clientOwnerId = dataOwner.data.id;
+        createdPin = dataOwner.data.securityPin || null;
       }
 
       if (!clientOwnerId) {
@@ -459,7 +461,7 @@ function ClientesView() {
       // Resetear campos
       setNewClientName('');
       setNewClientPhone('');
-      setNewClientPin('0000');
+      setNewClientPin('');
       setNewClientIsVip(false);
       setNewRazonSocial('');
       setNewRuc('');
@@ -471,6 +473,13 @@ function ClientesView() {
       setNewClaveSupercias('');
       setNewEmail('');
       setNewAutoBillAmount('0.00');
+
+      if (createdPin) {
+        alert(
+          `Cliente creado.\n\nPIN de seguridad: ${createdPin}\n\n` +
+            'El bot se lo enviará al cliente en su primer mensaje de WhatsApp, con la indicación de guardarlo.'
+        );
+      }
 
       await fetchClients();
     } catch (err: any) {
@@ -1211,13 +1220,7 @@ function ClientesView() {
                           required
                           value={newClientPhone}
                           onChange={(e) => {
-                            const val = e.target.value;
-                            setNewClientPhone(val);
-                            // Auto-llenar PIN con los últimos 4 dígitos si está en default
-                            const digits = val.replace(/\D/g, '');
-                            if (digits.length >= 4 && (newClientPin === '0000' || !newClientPin)) {
-                              setNewClientPin(digits.slice(-4));
-                            }
+                            setNewClientPhone(e.target.value);
                           }}
                           onBlur={() => loadProspectData(newClientPhone)}
                           placeholder="Ej. 0991234567 / 593991234567"
@@ -1227,7 +1230,7 @@ function ClientesView() {
                       <div>
                         <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
                           <span>PIN de Seguridad</span>
-                          <span className="text-[10px] text-emerald-700 font-medium">Asignación automática</span>
+                          <span className="text-[10px] text-emerald-700 font-medium">Aleatorio y automático</span>
                         </label>
                         <input
                           type="text"

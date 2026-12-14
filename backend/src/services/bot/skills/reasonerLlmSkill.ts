@@ -3,6 +3,8 @@ import { ChatMessageItem, ClientProfileData, BotTurnOutput, CallCenterQueue } fr
 import { KnowledgeStudioSkill } from './knowledgeStudioSkill';
 import { ClientLookupSkill } from './clientLookupSkill';
 import { BotToolsRegistry } from '../tools/botToolsRegistry';
+import { ClientPinSkill } from './clientPinSkill';
+import { buildPinDeliveryMessage } from '../../../utils/pinUtils';
 import {
   hasToolMarkup,
   parseToolCallsFromMarkup,
@@ -49,7 +51,7 @@ export class ReasonerLlmSkill {
       function: {
         name: 'link_client_with_pin',
         description:
-          'Vincula de forma segura la conversaciÃ³n de un nÃºmero no registrado con la ficha de un cliente existente, despuÃ©s de validar su PIN de 4 dÃ­gitos. Usar Ãºnicamente con un token devuelto por lookup_client_identity.',
+          'Vincula la conversación de un número no registrado con la ficha de un cliente existente. Usar solo con un token devuelto por lookup_client_identity. Si la ficha ya tiene PIN fuerte, la herramienta responde PIN_REQUIRED y hay que pedirlo al cliente; si no tiene PIN, el sistema genera uno y lo envía automáticamente.',
         parameters: {
           type: 'object',
           properties: {
@@ -59,10 +61,10 @@ export class ReasonerLlmSkill {
             },
             pin: {
               type: 'string',
-              description: 'PIN de seguridad de 4 dÃ­gitos proporcionado por el cliente.',
+              description: 'PIN de 4 dígitos del cliente. Enviar solo si la ficha ya tenía PIN configurado.',
             },
           },
-          required: ['token', 'pin'],
+          required: ['token'],
         },
       },
     },
@@ -274,9 +276,10 @@ TU ROL Y ESTILO:
        - Si dice que YA ES CLIENTE:
          a) Pídele su RUC/cédula o su razón social/nombre completo.
          b) Llama a 'lookup_client_identity' con ese dato.
-         c) Si hay coincidencias, preséntale la empresa/nombre enmascarado y pídele su PIN de 4 dígitos. Con el token de la coincidencia y el PIN, llama a 'link_client_with_pin'.
-         d) Si el PIN es correcto, la conversación queda vinculada: atiende su solicitud como cliente existente.
-         e) Si no hay coincidencia o el PIN no es correcto, guarda el prospecto con 'save_prospect_info' y deriva a 'transfer_to_human' con queue 'GERENCIAL_MAYRA' para que Mayra valide manualmente.
+         c) Si hay coincidencias, preséntale la empresa/nombre enmascarado y pídele que confirme.
+         d) Cuando confirme, llama a 'link_client_with_pin' con el token. NO pidas el PIN todavía: si la ficha ya tenía PIN, la herramienta responderá PIN_REQUIRED y recién ahí solicítalo; si la ficha no tenía PIN, el sistema genera uno nuevo y lo envía automáticamente. Nunca inventes, adivines ni repitas un PIN.
+         e) Si el PIN es correcto (o el sistema generó uno nuevo), la conversación queda vinculada: atiende su solicitud como cliente existente.
+         f) Si no hay coincidencia o el PIN es incorrecto, guarda el prospecto con 'save_prospect_info' y deriva a 'transfer_to_human' con queue 'GERENCIAL_MAYRA' para que Mayra valide manualmente.
        - Si dice que es PRIMERA VEZ:
          a) Pregúntale a qué se dedica su negocio y qué necesita (motivo). NO pidas RUC, correo ni dirección.
          b) Con nombre + negocio + motivo, llama a 'save_prospect_info' (incluye business) y luego a 'transfer_to_human' con queue 'GERENCIAL_MAYRA' y un resumen breve.
@@ -370,6 +373,7 @@ ${summary ? summary : 'Sin historial acumulado.'}
     let lastToolName: string | null = null;
     let documentSent = false;
     let prospectSaved: { fullName: string; reason: string; business?: string } | null = null;
+    let issuedPin: { pin: string; clientOwnerId: number; clientName: string } | null = null;
     const internalToolMessages: string[] = [];
 
     const devIvaContext = [incomingText, summary, ...recentMessages.map((m) => m.content)].join('\n');
@@ -451,6 +455,13 @@ ${summary ? summary : 'Sin historial acumulado.'}
         } else if (toolName === 'link_client_with_pin') {
           toolResult = await BotToolsRegistry.linkClientWithPin(ctx, toolArgs);
           if (toolResult?.success) {
+            if (toolResult.autoPin && toolResult.clientOwnerId) {
+              issuedPin = {
+                pin: String(toolResult.autoPin),
+                clientOwnerId: Number(toolResult.clientOwnerId),
+                clientName: String(toolResult.clientName || ''),
+              };
+            }
             const refreshed = await ClientLookupSkill.identifyClient(phone);
             if (refreshed.client) linkedProfile = refreshed.client;
           }
@@ -502,8 +513,26 @@ ${summary ? summary : 'Sin historial acumulado.'}
         messagesPayload.push({
           role: 'tool',
           tool_call_id: toolCall.id,
-          content: JSON.stringify(toolResult ?? {}),
+          content: JSON.stringify(
+            toolResult && typeof toolResult === 'object' && 'autoPin' in toolResult
+              ? { ...toolResult, autoPin: '[entregado al cliente por el sistema]' }
+              : toolResult ?? {}
+          ),
         });
+      }
+
+      // El sistema generó un PIN nuevo para el cliente (ficha sin PIN previo).
+      // Se entrega con un texto determinista, sin depender del modelo.
+      if (issuedPin) {
+        await ClientPinSkill.markDelivered(issuedPin.clientOwnerId);
+        return {
+          replyText:
+            `Ya vinculé su número con su ficha en el estudio.\n\n` +
+            buildPinDeliveryMessage(issuedPin.clientName, issuedPin.pin),
+          targetQueue: 'OPERATIVA_CHICAS',
+          needsClarification: false,
+          requiresHuman: false,
+        };
       }
 
       // Un prospecto guardado SIEMPRE debe quedar en Gerencial con Mayra.

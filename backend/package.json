@@ -18,7 +18,8 @@
     "qa:dev": "tsx src/scripts/qa/developer_smoke.ts",
     "register:dev": "tsx src/scripts/qa/register_developer.ts",
     "verify:all": "npm run build && npm run test:bot-hardening && npm run qa:property && npm run qa:webhook",
-    "test:bot-hardening": "tsx src/scripts/test_bot_hardening.ts"
+    "test:bot-hardening": "tsx src/scripts/test_bot_hardening.ts",
+    "pins:audit": "tsx src/scripts/regenerate_weak_pins.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

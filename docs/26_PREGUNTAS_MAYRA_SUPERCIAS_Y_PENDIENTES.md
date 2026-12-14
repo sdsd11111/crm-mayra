@@ -164,7 +164,7 @@ Ya se dejó **solo la plantilla que Mayra envió** (disolución/liquidación). F
 - **Tarea anual** automática de Supercias.
 - **Importador masivo** de teléfonos.
 - Envío automático de los 3 PDFs al cliente.
-- Limpieza del bot legado (`WhatsAppBotEngine`), que no es el de producción.
+- ~~Limpieza del bot legado (`WhatsAppBotEngine`), que no es el de producción.~~ **Hecho:** se eliminaron `WhatsAppBotEngine.ts`, `DeepSeekAiService.ts` (solo lo usaba ese motor) y el script `test_bot_service_routing.ts` (probaba el motor viejo con expectativas desactualizadas). Producción ya usaba `BotOrchestrator`.
 
 ---
 

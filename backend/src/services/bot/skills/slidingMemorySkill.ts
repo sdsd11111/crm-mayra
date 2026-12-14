@@ -1,6 +1,7 @@
 // backend/src/services/bot/skills/slidingMemorySkill.ts
 import { prisma } from '../../../lib/prisma';
 import { ChatMessageItem } from '../types';
+import { redactSensitiveText } from '../../../utils/redactUtils';
 
 export class SlidingMemorySkill {
   private static MAX_SLIDING_MESSAGES = 10;
@@ -38,13 +39,14 @@ export class SlidingMemorySkill {
       .reverse()
       .map((m: any) => ({
         role: (m.sender === 'CLIENT' ? 'user' : 'assistant') as 'user' | 'assistant',
-        content: m.content,
+        // Nunca se reenvían credenciales al modelo (ni siquiera históricas).
+        content: redactSensitiveText(m.content),
         timestamp: m.createdAt.toISOString(),
       }));
 
     // Tomar los últimos MAX_SLIDING_MESSAGES
     const recent = ordered.slice(-this.MAX_SLIDING_MESSAGES);
-    const summary = ticket.aiSummary || '';
+    const summary = redactSensitiveText(ticket.aiSummary || '');
 
     return { summary, recentMessages: recent };
   }
@@ -72,7 +74,7 @@ export class SlidingMemorySkill {
     if (olderMessages.length === 0) return currentSummary;
 
     const historyChunk = olderMessages
-      .map((m: any) => `${m.sender === 'CLIENT' ? 'Cliente' : 'Estudio'}: ${m.content}`)
+      .map((m: any) => `${m.sender === 'CLIENT' ? 'Cliente' : 'Estudio'}: ${redactSensitiveText(m.content)}`)
       .join('\n');
 
     try {

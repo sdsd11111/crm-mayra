@@ -12,6 +12,7 @@ import { BunnyStorageService } from '../services/BunnyStorageService';
 import { MayraVoiceTaskService } from '../services/MayraVoiceTaskService';
 import { PushNotificationService } from '../services/PushNotificationService';
 import { phoneMatchKey } from '../utils/phoneUtils';
+import { redactSensitiveText } from '../utils/redactUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import { extractNovenoDigito, getObligationsForMonth } from '../utils/sriUtils';
 import multer from 'multer';
@@ -23,6 +24,26 @@ const upload = multer({
 });
 
 const router = Router();
+
+// Números autorizados a usar los comandos de prueba en producción, además del
+// equipo interno registrado en Usuarios. Por defecto: el número del programador.
+const TEST_COMMAND_PHONES = String(process.env.BOT_TEST_COMMAND_PHONES || '0967491847')
+  .split(',')
+  .map((p) => phoneMatchKey(p))
+  .filter(Boolean);
+
+// En producción el webhook NO puede quedar abierto: sin secreto se rechaza todo.
+// En desarrollo/pruebas se permite para no frenar el trabajo local.
+const isProduction = process.env.NODE_ENV === 'production';
+const webhookSecretConfigured = Boolean(process.env.WHATSAPP_WEBHOOK_SECRET);
+
+if (!webhookSecretConfigured) {
+  console.warn(
+    isProduction
+      ? '[WhatsApp Webhook] ⚠️ WHATSAPP_WEBHOOK_SECRET no está configurado: se RECHAZARÁN todos los eventos del webhook.'
+      : '[WhatsApp Webhook] Modo desarrollo: el webhook acepta eventos sin secreto.'
+  );
+}
 
 /**
  * Borra tickets y mensajes de un teléfono (sin tocar la ficha del cliente).
@@ -93,8 +114,11 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
   try {
     const body = req.body;
 
-    // Seguridad opcional: si se configura WHATSAPP_WEBHOOK_SECRET, exigirlo.
-    // No cambia nada si la variable no está definida (compatibilidad total).
+    // Seguridad del webhook:
+    //  - Si WHATSAPP_WEBHOOK_SECRET está configurado, se exige siempre.
+    //  - En producción es obligatorio (fail-closed): sin secreto no se procesa
+    //    nada, para que nadie pueda inyectar mensajes falsos al bot.
+    //  - En desarrollo/pruebas se acepta sin secreto.
     const expectedSecret = process.env.WHATSAPP_WEBHOOK_SECRET;
     if (expectedSecret) {
       const provided =
@@ -111,6 +135,12 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
         res.status(401).json({ status: 'UNAUTHORIZED' });
         return;
       }
+    } else if (isProduction) {
+      console.error(
+        '[WhatsApp Webhook] Evento RECHAZADO: falta WHATSAPP_WEBHOOK_SECRET en el entorno de producción.'
+      );
+      res.status(503).json({ status: 'WEBHOOK_NOT_CONFIGURED' });
+      return;
     }
 
     const event = body?.event;
@@ -137,6 +167,12 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
     const matchedInternal = internalUsers.find(
       (u) => u.phone && phoneMatchKey(u.phone) === senderPhoneKey
     );
+
+    // Los comandos de prueba (/reset, /simular_nuevo, /simular_cliente) son
+    // solo para el equipo interno y los números de la allowlist (programador).
+    // En producción un cliente no puede borrar su historial ni simular ser nuevo.
+    const isTestCommandPhone = TEST_COMMAND_PHONES.includes(senderPhoneKey);
+    const canUseTestCommands = !isProduction || Boolean(matchedInternal) || isTestCommandPhone;
 
     // Bot abierto a todos los clientes (filtro de pruebas removido)
 
@@ -219,7 +255,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
             sender: 'HUMAN',
             senderType: 'HUMAN',
             evolutionMessageId: messageId || null,
-            content: messageContent,
+            content: redactSensitiveText(messageContent),
           },
         });
 
@@ -249,7 +285,17 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
     if (cleanPhone && messageContent) {
       // 4.0 COMANDO DE RESET: Si el usuario escribe /reset o /reiniciar, limpiar tickets, sesiones e historial para pruebas
       const trimmedText = messageContent.trim().toLowerCase();
-      if (trimmedText === '/reset' || trimmedText === '/reiniciar') {
+
+      // Comandos reservados al equipo: un cliente no debe ejecutarlos.
+      if (!canUseTestCommands && trimmedText.startsWith('/')) {
+        await EvolutionApiService.sendTextMessage({
+          number: cleanPhone,
+          text: 'No reconozco ese comando. Escríbame su consulta y con gusto le ayudo. 😊',
+        });
+        res.status(200).json({ status: 'COMMAND_NOT_ALLOWED' });
+        return;
+      }
+      if (canUseTestCommands && (trimmedText === '/reset' || trimmedText === '/reiniciar')) {
         const tickets = await prisma.chatTicket.findMany({
           where: {
             OR: [
@@ -301,7 +347,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
       }
 
       // 4.0.1 COMANDOS DE PRUEBA: simular cliente nuevo sin borrar la ficha real
-      if (trimmedText === '/simular_nuevo') {
+      if (canUseTestCommands && trimmedText === '/simular_nuevo') {
         const cleaned = await clearTicketsForPhone(cleanPhone);
 
         const session = await prisma.botSession.findUnique({
@@ -344,7 +390,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
         return;
       }
 
-      if (trimmedText === '/simular_cliente') {
+      if (canUseTestCommands && trimmedText === '/simular_cliente') {
         const cleaned = await clearTicketsForPhone(cleanPhone);
 
         const session = await prisma.botSession.findUnique({
@@ -437,7 +483,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
             sender: 'CLIENT',
             senderType: 'CLIENT',
             evolutionMessageId: messageId || null,
-            content: messageContent || (incomingMedia ? `[Archivo: ${incomingMedia.fileName}]` : 'Mensaje multimedia'),
+            content: redactSensitiveText(messageContent || (incomingMedia ? `[Archivo: ${incomingMedia.fileName}]` : 'Mensaje multimedia')),
             mediaType: incomingMedia?.mediaType || null,
             mediaUrl: incomingMedia?.mediaUrl || null,
             mimeType: incomingMedia?.mimeType || null,
@@ -672,7 +718,7 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
           ticketId: parseInt(ticketId, 10),
           sender: 'HUMAN',
           senderType: 'HUMAN',
-          content: message,
+          content: redactSensitiveText(message),
         },
       });
 
@@ -789,7 +835,7 @@ router.post('/send-media', upload.single('file'), async (req: Request, res: Resp
           ticketId: tId,
           sender: 'HUMAN',
           senderType: 'HUMAN',
-          content: caption || (mediaTypeStr === 'AUDIO' ? '🎤 [Nota de voz enviada]' : `[Archivo adjunto: ${file.originalname}]`),
+          content: redactSensitiveText(caption || (mediaTypeStr === 'AUDIO' ? '🎤 [Nota de voz enviada]' : `[Archivo adjunto: ${file.originalname}]`)),
           mediaType: mediaTypeStr,
           mediaUrl: bunnyUrl,
           fileName: file.originalname,
@@ -879,7 +925,7 @@ router.post('/send-media-url', async (req: Request, res: Response): Promise<void
           ticketId: tId,
           sender: 'HUMAN',
           senderType: 'HUMAN',
-          content: caption || `📂 [Documento de Bóveda enviado: ${fileName}]`,
+          content: redactSensitiveText(caption || `📂 [Documento de Bóveda enviado: ${fileName}]`),
           mediaType: mediaTypeStr,
           mediaUrl,
           fileName,

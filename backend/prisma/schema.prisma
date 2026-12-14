@@ -47,6 +47,7 @@ model ClientOwner {
   whatsappPhone     String   @unique
   email             String?
   securityPin       String   @default("0000")
+  pinDeliveredAt    DateTime?
   isVip             Boolean  @default(false)
   dataConsentSigned Boolean  @default(false)
   notes             String?  @db.Text
