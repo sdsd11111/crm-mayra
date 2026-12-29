@@ -55,7 +55,8 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    if (parsed.direction !== 'inbound' || !parsed.senderPhone) {
+    const isInbound = parsed.direction === 'inbound' || parsed.direction === 'incoming';
+    if (!isInbound || !parsed.senderPhone) {
       res.status(200).json({ status: 'IGNORED_OUTBOUND_OR_EMPTY' });
       return;
     }
