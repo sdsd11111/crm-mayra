@@ -122,7 +122,16 @@ Write-Host "Los cambios locales no versionados no se tocan; los cambios versiona
 if (-not $SkipEnvSync) {
     $localEnv = Join-Path $PSScriptRoot 'backend\.env'
 
-    foreach ($envKey in @('GEMINI_API_KEY', 'WHATSAPP_WEBHOOK_SECRET', 'BOT_TEST_COMMAND_PHONES')) {
+    foreach ($envKey in @(
+        'GEMINI_API_KEY',
+        'WHATSAPP_WEBHOOK_SECRET',
+        'BOT_TEST_COMMAND_PHONES',
+        'ZERNIO_API_KEY',
+        'ZERNIO_ACCOUNT_ID',
+        'ZERNIO_PROFILE_ID',
+        'ZERNIO_WEBHOOK_SECRET',
+        'ZERNIO_ALLOWED_PHONES'
+    )) {
         $line = Get-Content -LiteralPath $localEnv -ErrorAction SilentlyContinue |
             Where-Object { $_ -match "^$envKey=" } |
             Select-Object -First 1

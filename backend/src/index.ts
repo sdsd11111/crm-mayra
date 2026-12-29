@@ -11,6 +11,7 @@ import documentRoutes from './routes/documents';
 import docDriveRoutes from './routes/docDrive';
 import ledgerRoutes from './routes/ledger';
 import whatsappRoutes from './routes/whatsapp';
+import zernioRoutes from './routes/zernio';
 import superciasRoutes from './routes/supercias';
 import taskRoutes from './routes/tasks';
 import pushRoutes from './routes/push';
@@ -55,7 +56,11 @@ app.use(cors({
   origin: CORS_ORIGIN,
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf;
+  },
+}));
 
 // Servir archivos locales si aplica fallback
 app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
@@ -76,6 +81,7 @@ app.use('/api/documents', documentRoutes);
 app.use('/api/doc-drive', docDriveRoutes);
 app.use('/api/ledger', ledgerRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/zernio', zernioRoutes);
 app.use('/api/supercias', superciasRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/push', pushRoutes);

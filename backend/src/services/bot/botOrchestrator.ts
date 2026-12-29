@@ -7,6 +7,7 @@ import { CallCenterDispatcherSkill } from './skills/callCenterDispatcherSkill';
 import { ClientPinSkill } from './skills/clientPinSkill';
 import { BotToolsRegistry } from './tools/botToolsRegistry';
 import { EvolutionApiService } from '../EvolutionApiService';
+import { ZernioService, ZernioReplyButton, ZernioListSection } from '../ZernioService';
 import { buildPinDeliveryMessage } from '../../utils/pinUtils';
 import { formatWhatsAppReply } from '../../utils/whatsappFormatUtils';
 import { prisma } from '../../lib/prisma';
@@ -15,11 +16,26 @@ export interface IncomingBotMessage {
   fromPhone: string;
   senderName?: string;
   messageText: string;
+  channel?: 'evolution' | 'zernio';
+  zernioConversationId?: string;
+  zernioAccountId?: string;
   mediaInfo?: {
     mediaType: string;
     mediaUrl: string;
     fileName: string;
     mimeType: string;
+  };
+}
+
+interface ChannelContext {
+  channel?: 'evolution' | 'zernio';
+  zernioConversationId?: string;
+  zernioAccountId?: string;
+  buttons?: ZernioReplyButton[];
+  listMenu?: {
+    buttonLabel: string;
+    sections: ZernioListSection[];
+    footerText?: string;
   };
 }
 
@@ -29,6 +45,9 @@ export class BotOrchestrator {
     {
       texts: string[];
       senderName?: string;
+      channel?: 'evolution' | 'zernio';
+      zernioConversationId?: string;
+      zernioAccountId?: string;
       mediaInfo?: IncomingBotMessage['mediaInfo'];
       timer: NodeJS.Timeout;
     }
@@ -51,11 +70,17 @@ export class BotOrchestrator {
       if (msg.messageText?.trim()) existing.texts.push(msg.messageText.trim());
       if (msg.mediaInfo) existing.mediaInfo = msg.mediaInfo;
       if (msg.senderName) existing.senderName = msg.senderName;
+      if (msg.channel) existing.channel = msg.channel;
+      if (msg.zernioConversationId) existing.zernioConversationId = msg.zernioConversationId;
+      if (msg.zernioAccountId) existing.zernioAccountId = msg.zernioAccountId;
     }
 
     const entry = existing || {
       texts: msg.messageText?.trim() ? [msg.messageText.trim()] : [],
       senderName: msg.senderName,
+      channel: msg.channel,
+      zernioConversationId: msg.zernioConversationId,
+      zernioAccountId: msg.zernioAccountId,
       mediaInfo: msg.mediaInfo,
       timer: null as unknown as NodeJS.Timeout,
     };
@@ -84,6 +109,9 @@ export class BotOrchestrator {
           fromPhone: msg.fromPhone,
           senderName: entry.senderName,
           messageText: entry.texts.join('\n'),
+          channel: entry.channel,
+          zernioConversationId: entry.zernioConversationId,
+          zernioAccountId: entry.zernioAccountId,
           mediaInfo: entry.mediaInfo,
         });
       } catch (err) {
@@ -187,7 +215,11 @@ export class BotOrchestrator {
           mediaInfo: msg.mediaInfo,
         });
 
-        await this.sendReplyBubbles(rawPhone, finalCredentialReply);
+        await this.sendReplyBubbles(rawPhone, finalCredentialReply, {
+          channel: msg.channel,
+          zernioConversationId: msg.zernioConversationId,
+          zernioAccountId: msg.zernioAccountId,
+        });
         if (pinDelivery) {
           await ClientPinSkill.markDelivered(pinDelivery.clientOwnerId);
         }
@@ -225,7 +257,11 @@ export class BotOrchestrator {
           escalationReason: identityOutcome.humanReason,
         });
 
-        await this.sendReplyBubbles(rawPhone, finalIdentityReply);
+        await this.sendReplyBubbles(rawPhone, finalIdentityReply, {
+          channel: msg.channel,
+          zernioConversationId: msg.zernioConversationId,
+          zernioAccountId: msg.zernioAccountId,
+        });
         if (identityOutcome.pinDeliveredFor) {
           await ClientPinSkill.markDelivered(identityOutcome.pinDeliveredFor);
         }
@@ -350,7 +386,57 @@ export class BotOrchestrator {
     );
 
     // 9. Skill de Burbujas Humanas: dividir respuesta en mensajes naturales espaciados
-    await this.sendReplyBubbles(rawPhone, turnResult.replyText);
+    const greetingListMenu =
+      isSimpleGreeting && msg.channel === 'zernio'
+        ? {
+            buttonLabel: 'Ver servicios',
+            footerText: 'Seleccione una opción para ayudarle',
+            sections: [
+              {
+                title: 'Servicios del Estudio',
+                rows: [
+                  {
+                    id: 'srv_asesoria',
+                    title: 'Asesoría Contable',
+                    description: 'Contabilidad, Supercias, IESS y Ministerio de Trabajo (SUT)',
+                  },
+                  {
+                    id: 'srv_impuestos',
+                    title: 'Declaración Impuestos',
+                    description: 'IVA mensual/semestral, Renta, Retenciones y ATS',
+                  },
+                  {
+                    id: 'srv_facturacion',
+                    title: 'Facturación Electrónica',
+                    description: 'Emisión de facturas electrónicas y acompañamiento SRI',
+                  },
+                  {
+                    id: 'srv_devolucion_iva',
+                    title: 'Devolución de IVA',
+                    description: 'Trámite para tercera edad y personas con discapacidad',
+                  },
+                  {
+                    id: 'srv_firmas',
+                    title: 'Firmas Electrónicas',
+                    description: 'Emisión y renovación de firma electrónica (.p12)',
+                  },
+                  {
+                    id: 'srv_sas',
+                    title: 'Creación / Liq. de SAS',
+                    description: 'Constitución, disolución y liquidación de compañías SAS',
+                  },
+                ],
+              },
+            ],
+          }
+        : undefined;
+
+    await this.sendReplyBubbles(rawPhone, turnResult.replyText, {
+      channel: msg.channel,
+      zernioConversationId: msg.zernioConversationId,
+      zernioAccountId: msg.zernioAccountId,
+      listMenu: greetingListMenu,
+    });
 
     // 10. El PIN ya salió: no se vuelve a enviar en los próximos turnos.
     if (pinDelivery) {
@@ -368,7 +454,72 @@ export class BotOrchestrator {
    * Envía una respuesta partida en burbujas humanas y registra los IDs de salida
    * para evitar que el eco del webhook (fromMe) dispare el bot de nuevo.
    */
-  private static async sendReplyBubbles(rawPhone: string, replyText: string): Promise<void> {
+  private static async sendReplyBubbles(
+    rawPhone: string,
+    replyText: string,
+    channelCtx?: ChannelContext
+  ): Promise<void> {
+    if (
+      channelCtx?.channel === 'zernio' &&
+      channelCtx.zernioConversationId
+    ) {
+      if (channelCtx.listMenu) {
+        const sendRes = await ZernioService.sendInteractiveList({
+          conversationId: channelCtx.zernioConversationId,
+          accountId: channelCtx.zernioAccountId,
+          bodyText: replyText,
+          buttonLabel: channelCtx.listMenu.buttonLabel,
+          sections: channelCtx.listMenu.sections,
+          footerText: channelCtx.listMenu.footerText,
+        });
+        const sentMsgId = sendRes?.id || sendRes?.message?.id;
+        if (sentMsgId) {
+          await prisma.processedWebhookEvent.create({
+            data: { messageId: `zernio_${sentMsgId}` },
+          }).catch(() => {});
+        }
+        return;
+      }
+
+      if (channelCtx.buttons && channelCtx.buttons.length > 0) {
+        const sendRes = await ZernioService.sendInteractiveButtons({
+          conversationId: channelCtx.zernioConversationId,
+          accountId: channelCtx.zernioAccountId,
+          bodyText: replyText,
+          buttons: channelCtx.buttons,
+        });
+        const sentMsgId = sendRes?.id || sendRes?.message?.id;
+        if (sentMsgId) {
+          await prisma.processedWebhookEvent.create({
+            data: { messageId: `zernio_${sentMsgId}` },
+          }).catch(() => {});
+        }
+        return;
+      }
+
+      const bubbles = HumanBubbleSkill.splitBubbles(replyText);
+      for (let i = 0; i < bubbles.length; i++) {
+        if (i > 0 && process.env.BOT_DEBOUNCE_MS === undefined) {
+          const pauseMs = 900 + Math.floor(Math.random() * 800);
+          await new Promise((r) => setTimeout(r, pauseMs));
+        }
+
+        const sendRes = await ZernioService.sendTextMessage({
+          conversationId: channelCtx.zernioConversationId,
+          accountId: channelCtx.zernioAccountId,
+          text: bubbles[i],
+        });
+
+        const sentMsgId = sendRes?.id || sendRes?.message?.id;
+        if (sentMsgId) {
+          await prisma.processedWebhookEvent.create({
+            data: { messageId: `zernio_${sentMsgId}` },
+          }).catch(() => {});
+        }
+      }
+      return;
+    }
+
     const bubbles = HumanBubbleSkill.splitBubbles(replyText);
 
     for (let i = 0; i < bubbles.length; i++) {
