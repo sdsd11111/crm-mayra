@@ -1,6 +1,5 @@
 // backend/src/services/ZernioService.ts
 import crypto from 'crypto';
-import axios from 'axios';
 import { phoneMatchKey } from '../utils/phoneUtils';
 
 export interface ZernioReplyButton {
@@ -149,6 +148,36 @@ export class ZernioService {
   }
 
   /**
+   * Envía un payload a la conversación de Zernio Inbox usando fetch nativo (Node 20+).
+   */
+  private static async postInboxMessage(
+    conversationId: string,
+    payload: Record<string, any>
+  ): Promise<any> {
+    const apiKey = this.getApiKey();
+    if (!apiKey || !payload.accountId || !conversationId) {
+      throw new Error('Faltan credenciales o conversationId para enviar por Zernio.');
+    }
+
+    const url = `${this.BASE_URL}/v1/inbox/conversations/${encodeURIComponent(conversationId)}/messages`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`Zernio API HTTP ${response.status}: ${errText}`);
+    }
+    return response.json();
+  }
+
+  /**
    * Envía un mensaje de texto simple a una conversación activa de Zernio Inbox.
    */
   public static async sendTextMessage(params: {
@@ -156,28 +185,11 @@ export class ZernioService {
     accountId?: string;
     text: string;
   }): Promise<any> {
-    const apiKey = this.getApiKey();
     const accountId = params.accountId || this.getDefaultAccountId();
-    if (!apiKey || !accountId || !params.conversationId) {
-      throw new Error('Faltan credenciales o conversationId para enviar por Zernio.');
-    }
-
-    const url = `${this.BASE_URL}/v1/inbox/conversations/${encodeURIComponent(params.conversationId)}/messages`;
-    const response = await axios.post(
-      url,
-      {
-        accountId,
-        message: params.text,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 15000,
-      }
-    );
-    return response.data;
+    return this.postInboxMessage(params.conversationId, {
+      accountId,
+      message: params.text,
+    });
   }
 
   /**
@@ -191,12 +203,7 @@ export class ZernioService {
     headerText?: string;
     footerText?: string;
   }): Promise<any> {
-    const apiKey = this.getApiKey();
     const accountId = params.accountId || this.getDefaultAccountId();
-    if (!apiKey || !accountId || !params.conversationId) {
-      throw new Error('Faltan credenciales o conversationId para enviar botones por Zernio.');
-    }
-
     const sanitizedButtons = params.buttons.slice(0, 3).map((btn) => ({
       type: 'reply',
       reply: {
@@ -218,23 +225,11 @@ export class ZernioService {
       interactive.footer = { text: params.footerText.slice(0, 60) };
     }
 
-    const url = `${this.BASE_URL}/v1/inbox/conversations/${encodeURIComponent(params.conversationId)}/messages`;
-    const response = await axios.post(
-      url,
-      {
-        accountId,
-        message: params.bodyText,
-        interactive,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 15000,
-      }
-    );
-    return response.data;
+    return this.postInboxMessage(params.conversationId, {
+      accountId,
+      message: params.bodyText,
+      interactive,
+    });
   }
 
   /**
@@ -249,12 +244,7 @@ export class ZernioService {
     headerText?: string;
     footerText?: string;
   }): Promise<any> {
-    const apiKey = this.getApiKey();
     const accountId = params.accountId || this.getDefaultAccountId();
-    if (!apiKey || !accountId || !params.conversationId) {
-      throw new Error('Faltan credenciales o conversationId para enviar lista por Zernio.');
-    }
-
     const sanitizedSections = params.sections.map((sec) => ({
       title: sec.title.slice(0, 24),
       rows: sec.rows.slice(0, 10).map((row) => ({
@@ -280,22 +270,10 @@ export class ZernioService {
       interactive.footer = { text: params.footerText.slice(0, 60) };
     }
 
-    const url = `${this.BASE_URL}/v1/inbox/conversations/${encodeURIComponent(params.conversationId)}/messages`;
-    const response = await axios.post(
-      url,
-      {
-        accountId,
-        message: params.bodyText,
-        interactive,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 15000,
-      }
-    );
-    return response.data;
+    return this.postInboxMessage(params.conversationId, {
+      accountId,
+      message: params.bodyText,
+      interactive,
+    });
   }
 }
