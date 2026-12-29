@@ -111,9 +111,12 @@ export class ZernioService {
       msg?.interactive?.button_reply ||
       msg?.interactive?.list_reply ||
       msg?.button ||
+      msg?.postback ||
       null;
 
-    const buttonReplyId = buttonReply?.id ? String(buttonReply.id) : undefined;
+    const buttonReplyId = buttonReply?.id || buttonReply?.payload
+      ? String(buttonReply.id || buttonReply.payload)
+      : undefined;
     const buttonReplyTitle =
       buttonReply?.title || buttonReply?.text
         ? String(buttonReply.title || buttonReply.text)
@@ -194,6 +197,7 @@ export class ZernioService {
 
   /**
    * Envía un mensaje interactivo con botones de respuesta nativos de WhatsApp (máx. 3 botones).
+   * Zernio usa el campo top-level `buttons` (postback) en lugar de `interactive.type = "button"`.
    */
   public static async sendInteractiveButtons(params: {
     conversationId: string;
@@ -205,30 +209,21 @@ export class ZernioService {
   }): Promise<any> {
     const accountId = params.accountId || this.getDefaultAccountId();
     const sanitizedButtons = params.buttons.slice(0, 3).map((btn) => ({
-      type: 'reply',
-      reply: {
-        id: btn.id.slice(0, 256),
-        title: btn.title.slice(0, 20),
-      },
+      type: 'postback',
+      title: btn.title.slice(0, 20),
+      payload: btn.id.slice(0, 256),
     }));
 
-    const interactive: Record<string, any> = {
-      type: 'button',
-      body: { text: params.bodyText },
-      action: { buttons: sanitizedButtons },
-    };
-
-    if (params.headerText) {
-      interactive.header = { type: 'text', text: params.headerText.slice(0, 60) };
-    }
-    if (params.footerText) {
-      interactive.footer = { text: params.footerText.slice(0, 60) };
-    }
+    const textParts = [
+      params.headerText ? `*${params.headerText}*` : '',
+      params.bodyText,
+      params.footerText ? `_${params.footerText}_` : '',
+    ].filter(Boolean);
 
     return this.postInboxMessage(params.conversationId, {
       accountId,
-      message: params.bodyText,
-      interactive,
+      message: textParts.join('\n\n'),
+      buttons: sanitizedButtons,
     });
   }
 

@@ -5,6 +5,12 @@ import { io } from '../index';
 import { ZernioService } from '../services/ZernioService';
 import { BotOrchestrator } from '../services/bot/botOrchestrator';
 import { PushNotificationService } from '../services/PushNotificationService';
+import { phoneMatchKey } from '../utils/phoneUtils';
+
+const TEST_COMMAND_PHONES = (process.env.BOT_TEST_COMMAND_PHONES || '')
+  .split(',')
+  .map((p) => phoneMatchKey(p))
+  .filter(Boolean);
 
 const router = Router();
 
@@ -83,6 +89,98 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
 
     if (!parsed.text) {
       res.status(200).json({ status: 'IGNORED_EMPTY_TEXT' });
+      return;
+    }
+
+    // Comandos de prueba (/reset, /simular_nuevo, /simular_cliente) para números autorizados
+    const trimmedText = parsed.text.trim().toLowerCase();
+    const senderPhoneKey = phoneMatchKey(parsed.senderPhone);
+    const canUseTestCommands =
+      process.env.NODE_ENV !== 'production' || TEST_COMMAND_PHONES.includes(senderPhoneKey);
+
+    if (canUseTestCommands && (trimmedText === '/reset' || trimmedText === '/reiniciar')) {
+      const tickets = await prisma.chatTicket.findMany({
+        where: {
+          OR: [
+            { whatsappPhone: parsed.senderPhone },
+            { whatsappPhone: { endsWith: parsed.senderPhone.slice(-9) } },
+          ],
+        },
+        select: { id: true },
+      });
+      const ticketIds = tickets.map((t) => t.id);
+      if (ticketIds.length > 0) {
+        await prisma.chatMessage.deleteMany({ where: { ticketId: { in: ticketIds } } });
+        await prisma.chatTicket.deleteMany({ where: { id: { in: ticketIds } } });
+      }
+      await prisma.botSession.deleteMany({
+        where: {
+          OR: [
+            { whatsappPhone: parsed.senderPhone },
+            { whatsappPhone: { endsWith: parsed.senderPhone.slice(-9) } },
+          ],
+        },
+      });
+
+      const sendRes = await ZernioService.sendTextMessage({
+        conversationId: parsed.conversationId,
+        accountId: parsed.accountId,
+        text: '🔄 *Historial reiniciado exitosamente.*\nSe borraron tus tickets, sesiones y mensajes previos. Ahora puedes iniciar una conversación desde cero.',
+      });
+      const sentId = sendRes?.id || sendRes?.message?.id;
+      if (sentId) {
+        await prisma.processedWebhookEvent.create({ data: { messageId: `zernio_${sentId}` } }).catch(() => {});
+      }
+      if (io) {
+        io.emit('whatsapp:new-message', { action: 'RESET', clientPhone: parsed.senderPhone });
+      }
+      res.status(200).json({ status: 'RESET_COMPLETED', cleanedTickets: ticketIds.length });
+      return;
+    }
+
+    if (canUseTestCommands && (trimmedText === '/simular_nuevo' || trimmedText === '/simular_cliente')) {
+      const simulateNew = trimmedText === '/simular_nuevo';
+      const tickets = await prisma.chatTicket.findMany({
+        where: {
+          OR: [
+            { whatsappPhone: parsed.senderPhone },
+            { whatsappPhone: { endsWith: parsed.senderPhone.slice(-9) } },
+          ],
+        },
+        select: { id: true },
+      });
+      const ticketIds = tickets.map((t) => t.id);
+      if (ticketIds.length > 0) {
+        await prisma.chatMessage.deleteMany({ where: { ticketId: { in: ticketIds } } });
+        await prisma.chatTicket.deleteMany({ where: { id: { in: ticketIds } } });
+      }
+
+      const session = await prisma.botSession.findUnique({ where: { whatsappPhone: parsed.senderPhone } });
+      const flowData =
+        session?.flowData && typeof session.flowData === 'object' ? { ...(session.flowData as any) } : {};
+      flowData.simulateNewProspect = simulateNew;
+
+      await prisma.botSession.upsert({
+        where: { whatsappPhone: parsed.senderPhone },
+        update: { flowData, currentFlow: 'IDLE', lastInteractionAt: new Date() },
+        create: { whatsappPhone: parsed.senderPhone, flowData, currentFlow: 'IDLE', lastInteractionAt: new Date() },
+      });
+
+      const sendRes = await ZernioService.sendTextMessage({
+        conversationId: parsed.conversationId,
+        accountId: parsed.accountId,
+        text: simulateNew
+          ? '🧪 *Modo cliente nuevo activado.*\nHistorial limpiado. Envía *hola* para iniciar como prospecto nuevo. Para volver: */simular_cliente*.'
+          : '✅ *Modo cliente real activado.*\nHistorial limpiado. El bot volverá a reconocerte con tu ficha real.',
+      });
+      const sentId = sendRes?.id || sendRes?.message?.id;
+      if (sentId) {
+        await prisma.processedWebhookEvent.create({ data: { messageId: `zernio_${sentId}` } }).catch(() => {});
+      }
+      if (io) {
+        io.emit('whatsapp:new-message', { action: 'RESET', clientPhone: parsed.senderPhone });
+      }
+      res.status(200).json({ status: simulateNew ? 'SIMULATE_NEW_ON' : 'SIMULATE_NEW_OFF' });
       return;
     }
 
