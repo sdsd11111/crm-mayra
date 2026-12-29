@@ -3,6 +3,7 @@ import { DocCategory } from '@prisma/client';
 import crypto from 'crypto';
 import { prisma } from '../../../lib/prisma';
 import { EvolutionApiService } from '../../EvolutionApiService';
+import { ZernioService } from '../../ZernioService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
 import { normalizeDocumentArgs, normalizeDocCategory } from '../../../utils/docCategoryUtils';
@@ -23,6 +24,9 @@ export interface ToolExecutionContext {
   ticketId: number;
   forcedQueue?: 'OPERATIVA_CHICAS' | 'GERENCIAL_MAYRA';
   documentMissingNotified?: boolean;
+  channel?: 'evolution' | 'zernio';
+  zernioConversationId?: string;
+  zernioAccountId?: string;
 }
 
 const MAX_PIN_ATTEMPTS = 5;
@@ -771,15 +775,38 @@ export class BotToolsRegistry {
 
     const ext = this.resolveFileExtension(doc.fileType, doc.bunnyUrl);
     const safeTitle = doc.title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
-    const sendRes = await EvolutionApiService.sendMediaMessage({
-      number: ctx.phone,
-      mediaUrl: doc.bunnyUrl,
-      caption: `📄 Aquí tiene su documento oficial: *${doc.title}*`,
-      mediaType: 'document',
-      fileName: `${safeTitle}.${ext}`,
-    });
+    const captionText = `📄 Aquí tiene su documento oficial: *${doc.title}*`;
 
-    if (!sendRes.success) {
+    let sendSuccess = false;
+    let sentMsgId: string | undefined;
+
+    if (ctx.channel === 'zernio' && ctx.zernioConversationId) {
+      try {
+        const zRes = await ZernioService.sendMediaMessage({
+          conversationId: ctx.zernioConversationId,
+          accountId: ctx.zernioAccountId,
+          mediaUrl: doc.bunnyUrl,
+          caption: captionText,
+          attachmentType: 'document',
+        });
+        sendSuccess = true;
+        sentMsgId = zRes?.id || zRes?.message?.id;
+      } catch (err) {
+        console.error('[sendClientDocument Zernio] Error al enviar documento:', err);
+      }
+    } else {
+      const sendRes = await EvolutionApiService.sendMediaMessage({
+        number: ctx.phone,
+        mediaUrl: doc.bunnyUrl,
+        caption: captionText,
+        mediaType: 'document',
+        fileName: `${safeTitle}.${ext}`,
+      });
+      sendSuccess = sendRes.success;
+      sentMsgId = (sendRes.data as any)?.key?.id;
+    }
+
+    if (!sendSuccess) {
       await prisma.chatTicket.update({
         where: { id: ctx.ticketId },
         data: { queueType: 'OPERATIVA_CHICAS', needsHumanAttention: true },
@@ -793,10 +820,10 @@ export class BotToolsRegistry {
 
     // Registrar el messageId del archivo enviado para que el eco fromMe
     // no se interprete como intervención humana ni pause el bot.
-    const sentMsgId = (sendRes.data as any)?.key?.id;
     if (sentMsgId) {
+      const eventKey = ctx.channel === 'zernio' ? `zernio_${sentMsgId}` : sentMsgId;
       await prisma.processedWebhookEvent
-        .create({ data: { messageId: sentMsgId } })
+        .create({ data: { messageId: eventKey } })
         .catch(() => {});
     }
 

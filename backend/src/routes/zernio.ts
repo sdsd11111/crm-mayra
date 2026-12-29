@@ -139,6 +139,7 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
       fromPhone: parsed.senderPhone,
       senderName: parsed.senderName,
       messageText: parsed.text,
+      buttonReplyId: parsed.buttonReplyId,
       channel: 'zernio',
       zernioConversationId: parsed.conversationId,
       zernioAccountId: parsed.accountId,

@@ -276,4 +276,23 @@ export class ZernioService {
       interactive,
     });
   }
+
+  /**
+   * Envía un archivo multimedia o documento (PDF) a una conversación de Zernio Inbox.
+   */
+  public static async sendMediaMessage(params: {
+    conversationId: string;
+    accountId?: string;
+    mediaUrl: string;
+    caption?: string;
+    attachmentType?: 'document' | 'image' | 'video' | 'audio';
+  }): Promise<any> {
+    const accountId = params.accountId || this.getDefaultAccountId();
+    return this.postInboxMessage(params.conversationId, {
+      accountId,
+      message: params.caption || '',
+      attachmentUrl: params.mediaUrl,
+      attachmentType: params.attachmentType || 'document',
+    });
+  }
 }
