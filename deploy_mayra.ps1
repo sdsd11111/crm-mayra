@@ -151,7 +151,12 @@ if (-not $SkipEnvSync) {
 
             & scp -i $key -o StrictHostKeyChecking=no $tmpKeyFile "${vpsHost}:/tmp/crm_mayra_env.txt"
             if ($LASTEXITCODE -eq 0) {
-                $syncCmd = "if ! grep -q '^$envKey=' $appFolder/backend/.env; then printf '\n' >> $appFolder/backend/.env; cat /tmp/crm_mayra_env.txt >> $appFolder/backend/.env; fi; rm -f /tmp/crm_mayra_env.txt"
+                # ZERNIO_ALLOWED_PHONES debe reflejar siempre la lista local (los
+                # demás secretos solo se agregan si faltan para no pisar producción).
+                $replaceIfExists = if ($envKey -eq 'ZERNIO_ALLOWED_PHONES') {
+                    "if grep -q '^$envKey=' $appFolder/backend/.env; then grep -v '^$envKey=' $appFolder/backend/.env > /tmp/crm_mayra_env_clean.txt; cat /tmp/crm_mayra_env_clean.txt /tmp/crm_mayra_env.txt > $appFolder/backend/.env; rm -f /tmp/crm_mayra_env_clean.txt; fi; "
+                } else { '' }
+                $syncCmd = "$replaceIfExists" + "if ! grep -q '^$envKey=' $appFolder/backend/.env; then printf '\n' >> $appFolder/backend/.env; cat /tmp/crm_mayra_env.txt >> $appFolder/backend/.env; fi; rm -f /tmp/crm_mayra_env.txt"
                 & ssh -i $key -o StrictHostKeyChecking=no $vpsHost $syncCmd
                 if ($LASTEXITCODE -ne 0) {
                     Write-Host "No se pudo sincronizar $envKey (no es bloqueante)." -ForegroundColor Yellow

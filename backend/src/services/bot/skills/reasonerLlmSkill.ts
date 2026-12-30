@@ -259,6 +259,9 @@ export class ReasonerLlmSkill {
     phone,
     ticketId,
     botSession,
+    channel,
+    zernioConversationId,
+    zernioAccountId,
   }: {
     incomingText: string;
     summary: string;
@@ -267,6 +270,9 @@ export class ReasonerLlmSkill {
     phone: string;
     ticketId: number;
     botSession?: { pinVerifiedUntil: Date | null; currentFlow: string } | null;
+    channel?: 'evolution' | 'zernio';
+    zernioConversationId?: string;
+    zernioAccountId?: string;
   }): Promise<BotTurnOutput> {
     const apiKey = process.env.DEEPSEEK_API_KEY;
     if (!apiKey) {
@@ -442,6 +448,9 @@ ${lastBotQuestion || '(ninguna)'}
       clientOwnerId: clientProfile?.id,
       ticketId,
       forcedQueue: isDevIva ? ('GERENCIAL_MAYRA' as const) : undefined,
+      channel,
+      zernioConversationId,
+      zernioAccountId,
     };
 
     const buildSafeFallback = (): string => {

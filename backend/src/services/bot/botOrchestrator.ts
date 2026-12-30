@@ -364,6 +364,9 @@ export class BotOrchestrator {
           clientProfile: client,
           phone: rawPhone,
           ticketId: currentTicketId,
+          channel: msg.channel,
+          zernioConversationId: msg.zernioConversationId,
+          zernioAccountId: msg.zernioAccountId,
         });
       } catch (llmError: any) {
         // Resiliencia: si el LLM falla, NO se pierde el mensaje del cliente.
