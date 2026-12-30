@@ -47,3 +47,24 @@ export function samePhone(a?: string | null, b?: string | null): boolean {
   const keyB = phoneMatchKey(b);
   return Boolean(keyA && keyB && keyA === keyB);
 }
+
+/**
+ * Números autorizados para que el bot responda automáticamente.
+ * Por defecto SOLO el número oficial de Mayra (+593 99 627 4187) y el del
+ * programador (593967491847). Se puede sobreescribir con BOT_ALLOWED_PHONES.
+ */
+const DEFAULT_BOT_ALLOWED_PHONES = '593996274187,593967491847';
+
+export function getBotAllowedPhones(): string[] {
+  const raw = (process.env.BOT_ALLOWED_PHONES || DEFAULT_BOT_ALLOWED_PHONES).trim();
+  const keys = raw
+    .split(',')
+    .map((p) => phoneMatchKey(p.trim()))
+    .filter(Boolean);
+  return keys.length > 0 ? keys : DEFAULT_BOT_ALLOWED_PHONES.split(',').map((p) => phoneMatchKey(p));
+}
+
+export function isBotReplyAllowed(phone?: string | null): boolean {
+  const key = phoneMatchKey(phone);
+  return Boolean(key && getBotAllowedPhones().includes(key));
+}

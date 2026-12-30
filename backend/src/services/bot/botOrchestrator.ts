@@ -11,6 +11,7 @@ import { WhatsAppOutboundService } from '../WhatsAppOutboundService';
 import { ZernioService, ZernioReplyButton, ZernioListSection } from '../ZernioService';
 import { buildPinDeliveryMessage } from '../../utils/pinUtils';
 import { formatWhatsAppReply } from '../../utils/whatsappFormatUtils';
+import { isBotReplyAllowed } from '../../utils/phoneUtils';
 import { prisma } from '../../lib/prisma';
 
 export interface IncomingBotMessage {
@@ -65,6 +66,14 @@ export class BotOrchestrator {
     msg: IncomingBotMessage,
     delayMs = Number(process.env.BOT_DEBOUNCE_MS ?? 3500)
   ): void {
+    // Lista estricta: el bot solo responde a los números autorizados.
+    if (!isBotReplyAllowed(msg.fromPhone)) {
+      console.log(
+        `🛡️ [BotOrchestrator] Mensaje de ${msg.fromPhone} ignorado: número fuera de la lista permitida.`
+      );
+      return;
+    }
+
     const key = msg.fromPhone.replace(/\D/g, '').slice(-9) || msg.fromPhone;
     const existing = this.debounceMap.get(key);
 

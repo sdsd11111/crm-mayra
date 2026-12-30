@@ -12,7 +12,7 @@ import { OutboundQueueService } from '../services/bot/outboundQueueService';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { MayraVoiceTaskService } from '../services/MayraVoiceTaskService';
 import { PushNotificationService } from '../services/PushNotificationService';
-import { phoneMatchKey } from '../utils/phoneUtils';
+import { phoneMatchKey, isBotReplyAllowed } from '../utils/phoneUtils';
 import { redactSensitiveText } from '../utils/redactUtils';
 import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import { extractNovenoDigito, getObligationsForMonth } from '../utils/sriUtils';
@@ -289,10 +289,12 @@ router.post('/webhook', async (req: Request, res: Response): Promise<void> => {
 
       // Comandos reservados al equipo: un cliente no debe ejecutarlos.
       if (!canUseTestCommands && trimmedText.startsWith('/')) {
-        await EvolutionApiService.sendTextMessage({
-          number: cleanPhone,
-          text: 'No reconozco ese comando. Escríbame su consulta y con gusto le ayudo. 😊',
-        });
+        if (isBotReplyAllowed(cleanPhone)) {
+          await EvolutionApiService.sendTextMessage({
+            number: cleanPhone,
+            text: 'No reconozco ese comando. Escríbame su consulta y con gusto le ayudo. 😊',
+          });
+        }
         res.status(200).json({ status: 'COMMAND_NOT_ALLOWED' });
         return;
       }
