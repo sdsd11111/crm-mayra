@@ -3,6 +3,7 @@ import { DocCategory } from '@prisma/client';
 import crypto from 'crypto';
 import { prisma } from '../../../lib/prisma';
 import { EvolutionApiService } from '../../EvolutionApiService';
+import { WhatsAppOutboundService } from '../../WhatsAppOutboundService';
 import { ZernioService } from '../../ZernioService';
 import { PushNotificationService } from '../../PushNotificationService';
 import { calculateClientBalance } from '../../../utils/balanceUtils';
@@ -1316,8 +1317,8 @@ _Por favor enviar el comprobante con la referencia para conciliar en su estado d
       .then(async (users) => {
         for (const u of users) {
           if (u.phone && u.phone.trim()) {
-            await EvolutionApiService.sendTextMessage({
-              number: u.phone.trim(),
+            await WhatsAppOutboundService.sendText({
+              phone: u.phone.trim(),
               text: waAlertText,
             }).catch((err) => console.error('[transferToHuman] Error WA a equipo:', err));
           }

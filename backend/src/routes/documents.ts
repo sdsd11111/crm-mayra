@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma';
 import { authenticateToken } from '../middleware/auth';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { EmailService } from '../services/EmailService';
-import { EvolutionApiService } from '../services/EvolutionApiService';
+import { WhatsAppOutboundService } from '../services/WhatsAppOutboundService';
 import { chargeCompletedTask } from '../services/ServiceBillingService';
 import { DocCategory } from '@prisma/client';
 
@@ -515,9 +515,9 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response): Promise<v
       `Categoría: ${doc.category.replace(/_/g, ' ')}\n\n` +
       `_Enviado por Estudio Contable Mayra Castillo_`;
 
-    // Enviar como documento/media a través de Evolution API
-    const sendRes = await EvolutionApiService.sendMediaMessage({
-      number: targetPhone,
+    // Enviar como documento/media: Zernio principal, Evolution como respaldo
+    const sendRes = await WhatsAppOutboundService.sendMedia({
+      phone: targetPhone,
       mediaUrl: doc.bunnyUrl,
       caption,
       mediaType: 'document',
@@ -527,7 +527,7 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response): Promise<v
     if (!sendRes.success) {
       res.status(502).json({
         success: false,
-        message: `Error al enviar por WhatsApp: ${sendRes.error || 'Evolution API no respondió'}`,
+        message: `Error al enviar por WhatsApp: ${sendRes.error || 'ningún canal de WhatsApp respondió'}`,
       });
       return;
     }

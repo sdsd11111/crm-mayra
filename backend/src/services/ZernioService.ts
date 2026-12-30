@@ -388,6 +388,51 @@ export class ZernioService {
   }
 
   /**
+   * Busca en la bandeja de Zernio una conversación de WhatsApp existente por teléfono.
+   * Se usa para envíos proactivos del CRM (cobranza, estados de cuenta, documentos).
+   */
+  public static async findConversationByPhone(
+    phone: string,
+    accountId?: string
+  ): Promise<{ conversationId: string; accountId: string } | null> {
+    const apiKey = this.getApiKey();
+    const acc = (accountId || this.getDefaultAccountId()).trim();
+    if (!apiKey || !acc) return null;
+
+    const digits = digitsOnly(phone);
+    if (!digits) return null;
+    const targetKey = digits.slice(-9);
+
+    const url =
+      `${this.BASE_URL}/v1/inbox/conversations?accountId=${encodeURIComponent(acc)}` +
+      `&platform=whatsapp&limit=100&sortOrder=desc`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`Zernio conversations HTTP ${response.status}: ${errText.slice(0, 200)}`);
+    }
+
+    const json = await response.json();
+    const items: any[] = Array.isArray(json?.data) ? json.data : [];
+    const match = items.find((c) => {
+      const candidates = [c?.participantId, c?.participantUsername, c?.participantName];
+      return candidates.some((v) => {
+        const k = digitsOnly(v).slice(-9);
+        return k.length === 9 && k === targetKey;
+      });
+    });
+
+    if (!match?.id) return null;
+    return {
+      conversationId: String(match.id),
+      accountId: String(match.accountId || acc),
+    };
+  }
+
+  /**
    * Descarga un adjunto entrante de Zernio.
    * Los adjuntos de WhatsApp apuntan a /v1/whatsapp/media/{mediaId} y exigen
    * Authorization: Bearer <ZERNIO_API_KEY>. Los CDN externos se descargan sin token.

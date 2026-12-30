@@ -6,7 +6,7 @@ import {
   AUTOMATED_CALENDAR_CATALOG,
   ScheduledObligation,
 } from '../utils/sriUtils';
-import { EvolutionApiService } from './EvolutionApiService';
+import { WhatsAppOutboundService } from './WhatsAppOutboundService';
 import { PushNotificationService } from './PushNotificationService';
 import {
   obligationUsesNinthDigit,
@@ -489,8 +489,8 @@ export class SriTaskCronService {
       ].join('\n');
 
       try {
-        const res = await EvolutionApiService.sendTextMessage({
-          number: mayraPhone,
+        const res = await WhatsAppOutboundService.sendText({
+          phone: mayraPhone,
           text: message,
         });
         if (res.success) {
@@ -574,8 +574,8 @@ export class SriTaskCronService {
       ].join('\n');
 
       try {
-        const res = await EvolutionApiService.sendTextMessage({
-          number: phone,
+        const res = await WhatsAppOutboundService.sendText({
+          phone,
           text: personalMessage,
         });
         if (res.success) {

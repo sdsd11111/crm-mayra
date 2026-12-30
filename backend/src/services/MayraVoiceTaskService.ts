@@ -1,6 +1,6 @@
 // backend/src/services/MayraVoiceTaskService.ts
 import { prisma } from '../lib/prisma';
-import { EvolutionApiService } from './EvolutionApiService';
+import { WhatsAppOutboundService } from './WhatsAppOutboundService';
 import { TaskNotificationService } from './TaskNotificationService';
 
 let ioInstance: any = null;
@@ -83,7 +83,7 @@ export class MayraVoiceTaskService {
           data: { currentFlow: 'IDLE', flowData: {} },
         });
         const cancelMsg = '❌ Creación de tarea cancelada.';
-        await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: cancelMsg }).catch(() => {});
+        await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: cancelMsg }).catch(() => {});
         return { created: false, reason: 'CANCELADO_POR_MAYRA', replyText: cancelMsg };
       }
 
@@ -146,7 +146,7 @@ export class MayraVoiceTaskService {
           .map((c, idx) => `${idx + 1}️⃣ *${c.razonSocial}* (${c.ruc || 'S/R'})`)
           .join('\n');
         const askMsg = `🔍 Encontré varios clientes parecidos para *"${flowData.title}"*:\n\n${optionsList}\n\nResponde con el *número* (1-${flowData.candidates.length}) o escribe *"ninguno"* si es tarea interna.`;
-        await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: askMsg }).catch(() => {});
+        await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: askMsg }).catch(() => {});
         return { created: false, awaitingInput: true, replyText: askMsg };
       }
     }
@@ -154,7 +154,7 @@ export class MayraVoiceTaskService {
     // Si no especificó cliente o no hubo coincidencia, preguntar
     await this.saveSession(cleanPhone, 'MAYRA_AWAITING_CLIENT', flowData);
     const askClientMsg = `📝 Entendido: *"${flowData.title}"*.\n\n👤 ¿De qué *cliente o empresa* es esta tarea? (Escribe el nombre/RUC, o responde *"ninguno"* si es tarea interna).`;
-    await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: askClientMsg }).catch(() => {});
+    await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: askClientMsg }).catch(() => {});
     return { created: false, awaitingInput: true, replyText: askClientMsg };
   }
 
@@ -198,12 +198,12 @@ export class MayraVoiceTaskService {
         .map((c, idx) => `${idx + 1}️⃣ *${c.razonSocial}* (${c.ruc || 'S/R'})`)
         .join('\n');
       const askMsg = `🔍 Encontré varios clientes:\n\n${optionsList}\n\nResponde con el *número* (1-${flowData.candidates.length}) o *"ninguno"*.`;
-      await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: askMsg }).catch(() => {});
+      await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: askMsg }).catch(() => {});
       return { created: false, awaitingInput: true, replyText: askMsg };
     }
 
     const notFoundMsg = `❌ No encontré ningún cliente llamado *"${replyText}"*. Intenta con otro nombre/RUC o responde *"ninguno"* para crearla sin cliente.`;
-    await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: notFoundMsg }).catch(() => {});
+    await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: notFoundMsg }).catch(() => {});
     return { created: false, awaitingInput: true, replyText: notFoundMsg };
   }
 
@@ -245,7 +245,7 @@ export class MayraVoiceTaskService {
     // Preguntar valor del servicio nuevo
     await this.saveSession(cleanPhone, 'MAYRA_AWAITING_PRICE', flowData);
     const askPriceMsg = `✅ Cliente: *${taxpayer.razonSocial}*\n💼 Servicio: *${svcName}*\n\n💰 ¿Qué *valor ($)* se cobrará por este servicio? (Responde el monto, ej: *20*, o *0* si es sin costo).`;
-    await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: askPriceMsg }).catch(() => {});
+    await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: askPriceMsg }).catch(() => {});
     return { created: false, awaitingInput: true, replyText: askPriceMsg };
   }
 
@@ -258,7 +258,7 @@ export class MayraVoiceTaskService {
     const numMatch = replyText.replace(',', '.').match(/\d+(\.\d+)?/);
     if (!numMatch) {
       const retryMsg = `⚠️ Por favor indica un valor numérico válido en dólares (ej: *15* o *0* si es sin costo).`;
-      await EvolutionApiService.sendTextMessage({ number: cleanPhone, text: retryMsg }).catch(() => {});
+      await WhatsAppOutboundService.sendText({ phone: cleanPhone, text: retryMsg }).catch(() => {});
       return { created: false, awaitingInput: true, replyText: retryMsg };
     }
     flowData.amount = Number(parseFloat(numMatch[0]).toFixed(2));
@@ -400,8 +400,8 @@ export class MayraVoiceTaskService {
       `_Tus asistentes ya la tienen visible en su checklist del CRM._`,
     ].filter(Boolean).join('\n');
 
-    await EvolutionApiService.sendTextMessage({
-      number: cleanPhone,
+    await WhatsAppOutboundService.sendText({
+      phone: cleanPhone,
       text: confirmationText,
     }).catch((err) => console.error('[MayraVoiceTaskService] Error enviando WhatsApp:', err));
 

@@ -48,11 +48,13 @@ export default function WhatsAppToastListener() {
         return;
       }
 
-      const phone = data.phone || data.whatsappPhone || '';
+      const phone = data.phone || data.whatsappPhone || data.clientPhone || '';
       const clientName = data.clientName || phone || 'Cliente WhatsApp';
+      const rawMessage =
+        data.message && typeof data.message === 'object' ? data.message.content : data.message;
       const preview =
         data.incomingMessage ||
-        data.message ||
+        rawMessage ||
         'Nuevo mensaje de cliente en espera de atención';
 
       if (!phone) return;

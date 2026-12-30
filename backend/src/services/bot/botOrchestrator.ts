@@ -7,6 +7,7 @@ import { CallCenterDispatcherSkill } from './skills/callCenterDispatcherSkill';
 import { ClientPinSkill } from './skills/clientPinSkill';
 import { BotToolsRegistry } from './tools/botToolsRegistry';
 import { EvolutionApiService } from '../EvolutionApiService';
+import { WhatsAppOutboundService } from '../WhatsAppOutboundService';
 import { ZernioService, ZernioReplyButton, ZernioListSection } from '../ZernioService';
 import { buildPinDeliveryMessage } from '../../utils/pinUtils';
 import { formatWhatsAppReply } from '../../utils/whatsappFormatUtils';
@@ -439,8 +440,8 @@ export class BotOrchestrator {
       const isOutsideHours = ecHour < 8 || ecHour >= 19;
       const personalPhone = process.env.MAYRA_PERSONAL_PHONE;
       if (isOutsideHours && personalPhone) {
-        EvolutionApiService.sendTextMessage({
-          number: personalPhone,
+        WhatsAppOutboundService.sendText({
+          phone: personalPhone,
           text: `⭐ *ALERTA CLIENTE VIP*: El cliente VIP *${client.fullName}* ha escrito fuera de horario: "${consolidatedText}".`,
         }).catch(() => { });
       }

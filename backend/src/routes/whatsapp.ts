@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { prisma } from '../lib/prisma';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { EvolutionApiService } from '../services/EvolutionApiService';
-import { ZernioService } from '../services/ZernioService';
+import { WhatsAppOutboundService } from '../services/WhatsAppOutboundService';
 
 import { BotOrchestrator } from '../services/bot/botOrchestrator';
 import { MediaIngestionService } from '../services/bot/mediaIngestionService';
@@ -550,11 +550,24 @@ router.use(authenticateToken);
 // Alias retrocompatible para el frontend
 router.get('/status', async (_req: Request, res: Response): Promise<void> => {
   try {
-    const result = await EvolutionApiService.getConnectionState();
+    // Evolution es respaldo: si falla, no debe impedir ver el estado de Zernio.
+    let result: any = { state: 'UNREACHABLE' };
+    try {
+      result = await EvolutionApiService.getConnectionState();
+    } catch (evoError: any) {
+      result = { state: 'UNREACHABLE', error: evoError?.message || 'Evolution API no disponible' };
+    }
+
     res.json({
       success: true,
       instanceName: process.env.EVOLUTION_INSTANCE_NAME || 'mayra_castillo',
       apiUrl: process.env.EVOLUTION_API_URL || 'http://178.238.238.158:8080',
+      channelMode: 'zernio-primary-evolution-backup',
+      zernio: {
+        configured: Boolean(process.env.ZERNIO_API_KEY && process.env.ZERNIO_ACCOUNT_ID),
+        accountId: process.env.ZERNIO_ACCOUNT_ID || '',
+        webhookConfigured: Boolean(process.env.ZERNIO_WEBHOOK_SECRET),
+      },
       ...result,
     });
   } catch (error: any) {
@@ -708,34 +721,21 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
     if (await blockAssistantOutsideOperativa(req, res, ticketId)) return;
 
     const parsedTicketId = ticketId ? parseInt(String(ticketId), 10) : null;
-    const ticketForChannel = parsedTicketId
-      ? await prisma.chatTicket.findUnique({
-          where: { id: parsedTicketId },
-          select: { channel: true, zernioConversationId: true, zernioAccountId: true },
-        })
-      : null;
 
-    let result: any;
-    if (
-      ticketForChannel?.channel === 'zernio' &&
-      ticketForChannel.zernioConversationId
-    ) {
-      result = await ZernioService.sendTextMessage({
-        conversationId: ticketForChannel.zernioConversationId,
-        accountId: ticketForChannel.zernioAccountId || undefined,
-        text: message,
+    // Canal principal Zernio (con búsqueda de conversación por teléfono) y
+    // Evolution como respaldo automático.
+    const result = await WhatsAppOutboundService.sendText({
+      phone,
+      text: message,
+      ticketId: parsedTicketId,
+    });
+
+    if (!result.success) {
+      res.status(502).json({
+        success: false,
+        message: result.error || 'No se pudo enviar el mensaje por ningún canal de WhatsApp.',
       });
-      const sentId = ZernioService.extractSentMessageId(result);
-      if (sentId) {
-        await prisma.processedWebhookEvent
-          .create({ data: { messageId: `zernio_${sentId}` } })
-          .catch(() => {});
-      }
-    } else {
-      result = await EvolutionApiService.sendTextMessage({
-        number: phone,
-        text: message,
-      });
+      return;
     }
 
     if (ticketId) {
@@ -772,9 +772,9 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
     res.json({
       success: true,
       message:
-        ticketForChannel?.channel === 'zernio'
+        result.channel === 'zernio'
           ? 'Mensaje enviado exitosamente vía Zernio.'
-          : 'Mensaje enviado exitosamente vía Evolution API.',
+          : 'Mensaje enviado exitosamente vía Evolution API (respaldo).',
       data: result,
     });
   } catch (error) {
@@ -835,60 +835,27 @@ router.post('/send-media', upload.single('file'), async (req: Request, res: Resp
       mediaTypeStr = 'VIDEO';
     }
 
-    // 4. Enviar mediante Evolution API o Zernio según el canal del ticket
-    let sendResult: any = null;
+    // 4. Enviar por el canal principal (Zernio → Evolution respaldo)
     const isPttAudio = isPtt === 'true' || isPtt === true || (mediaTypeStr === 'AUDIO' && file.mimetype.includes('opus'));
     const parsedTicketId = ticketId ? parseInt(String(ticketId), 10) : null;
-    const ticketForChannel = parsedTicketId
-      ? await prisma.chatTicket.findUnique({
-          where: { id: parsedTicketId },
-          select: { channel: true, zernioConversationId: true, zernioAccountId: true },
-        })
-      : null;
+    const base64Audio = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+    const sendResult = await WhatsAppOutboundService.sendMedia({
+      phone: cleanPhone,
+      mediaUrl: bunnyUrl,
+      base64: isPttAudio ? base64Audio : undefined,
+      caption: caption || '',
+      fileName: file.originalname,
+      mediaType: mediaTypeStr.toLowerCase() as 'image' | 'document' | 'video' | 'audio',
+      isVoiceNote: isPttAudio,
+      ticketId: parsedTicketId,
+    });
 
-    if (
-      ticketForChannel?.channel === 'zernio' &&
-      ticketForChannel.zernioConversationId
-    ) {
-      const zernioAttachmentType =
-        mediaTypeStr === 'IMAGE'
-          ? 'image'
-          : mediaTypeStr === 'VIDEO'
-            ? 'video'
-            : mediaTypeStr === 'AUDIO'
-              ? 'audio'
-              : 'file';
-      sendResult = await ZernioService.sendMediaMessage({
-        conversationId: ticketForChannel.zernioConversationId,
-        accountId: ticketForChannel.zernioAccountId || undefined,
-        mediaUrl: bunnyUrl,
-        caption: caption || '',
-        attachmentType: zernioAttachmentType,
-        fileName: file.originalname,
-        isVoiceNote: isPttAudio,
+    if (!sendResult.success) {
+      res.status(502).json({
+        success: false,
+        message: sendResult.error || 'No se pudo enviar el archivo por ningún canal de WhatsApp.',
       });
-      const zSentId = ZernioService.extractSentMessageId(sendResult);
-      if (zSentId) {
-        await prisma.processedWebhookEvent
-          .create({ data: { messageId: `zernio_${zSentId}` } })
-          .catch(() => {});
-      }
-    } else if (isPttAudio) {
-      // Nota de voz WhatsApp real PTT (Push-To-Talk)
-      const base64Audio = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
-      sendResult = await EvolutionApiService.sendWhatsAppAudio({
-        number: cleanPhone,
-        base64: base64Audio,
-      });
-    } else {
-      const evoMediaType = mediaTypeStr === 'IMAGE' ? 'image' : mediaTypeStr === 'VIDEO' ? 'video' : 'document';
-      sendResult = await EvolutionApiService.sendMediaMessage({
-        number: cleanPhone,
-        mediaUrl: bunnyUrl,
-        caption: caption || '',
-        fileName: file.originalname,
-        mediaType: evoMediaType,
-      });
+      return;
     }
 
     // 5. Guardar en BD del CRM
@@ -969,45 +936,23 @@ router.post('/send-media-url', async (req: Request, res: Response): Promise<void
     else if (['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) mediaTypeStr = 'VIDEO';
 
     const parsedTicketId = ticketId ? parseInt(String(ticketId), 10) : null;
-    const ticketForChannel = parsedTicketId
-      ? await prisma.chatTicket.findUnique({
-          where: { id: parsedTicketId },
-          select: { channel: true, zernioConversationId: true, zernioAccountId: true },
-        })
-      : null;
 
-    let sendResult: any;
-    if (
-      ticketForChannel?.channel === 'zernio' &&
-      ticketForChannel.zernioConversationId
-    ) {
-      sendResult = await ZernioService.sendMediaMessage({
-        conversationId: ticketForChannel.zernioConversationId,
-        accountId: ticketForChannel.zernioAccountId || undefined,
-        mediaUrl,
-        caption: caption || '',
-        attachmentType: mediaTypeStr === 'IMAGE' ? 'image' : mediaTypeStr === 'VIDEO' ? 'video' : 'file',
-        fileName,
-      });
-      const zSentId = ZernioService.extractSentMessageId(sendResult);
-      if (zSentId) {
-        await prisma.processedWebhookEvent
-          .create({ data: { messageId: `zernio_${zSentId}` } })
-          .catch(() => {});
-      }
-    } else {
-      // Mapear al formato de Evolution API
-      const evoMediaType: 'image' | 'video' | 'document' =
-        mediaTypeStr === 'IMAGE' ? 'image' : mediaTypeStr === 'VIDEO' ? 'video' : 'document';
+    // Enviar por el canal principal (Zernio → Evolution respaldo)
+    const sendResult = await WhatsAppOutboundService.sendMedia({
+      phone: cleanPhone,
+      mediaUrl,
+      caption: caption || '',
+      fileName,
+      mediaType: mediaTypeStr.toLowerCase() as 'image' | 'document' | 'video',
+      ticketId: parsedTicketId,
+    });
 
-      // Enviar mediante Evolution API (URL pública de BunnyCDN)
-      sendResult = await EvolutionApiService.sendMediaMessage({
-        number: cleanPhone,
-        mediaUrl,
-        caption: caption || '',
-        fileName,
-        mediaType: evoMediaType,
+    if (!sendResult.success) {
+      res.status(502).json({
+        success: false,
+        message: sendResult.error || 'No se pudo enviar el documento por ningún canal de WhatsApp.',
       });
+      return;
     }
 
     // Registrar en BD y actualizar ticket si se proporcionó ticketId

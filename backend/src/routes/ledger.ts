@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { PdfService } from '../services/PdfService';
 import { EmailService } from '../services/EmailService';
-import { EvolutionApiService } from '../services/EvolutionApiService';
+import { WhatsAppOutboundService } from '../services/WhatsAppOutboundService';
 import { BunnyStorageService } from '../services/BunnyStorageService';
 import { BillingCron } from '../services/BillingCron';
 import { calculateClientBalance } from '../utils/balanceUtils';
@@ -958,12 +958,13 @@ router.post(
       }
 
       const caption = `📄 *Estado de Cuenta — Estudio Contable Mayra Castillo*\nEstimado(a) *${client.fullName}*, adjuntamos el detalle de sus servicios y abonos.\n💰 *Saldo pendiente actual:* $${totalBalance.toFixed(2)}`;
-      const waRes = await EvolutionApiService.sendMediaMessage({
-        number: targetPhone,
+      const waRes = await WhatsAppOutboundService.sendMedia({
+        phone: targetPhone,
         mediaUrl,
         base64,
         fileName,
         caption,
+        mediaType: 'document',
       });
 
       if (!waRes.success) {

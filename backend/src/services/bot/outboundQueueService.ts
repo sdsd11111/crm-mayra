@@ -1,6 +1,6 @@
 // backend/src/services/bot/outboundQueueService.ts
 import { prisma } from '../../lib/prisma';
-import { EvolutionApiService } from '../EvolutionApiService';
+import { WhatsAppOutboundService } from '../WhatsAppOutboundService';
 
 export class OutboundQueueService {
   private static isRunning = false;
@@ -187,42 +187,47 @@ export class OutboundQueueService {
 
       let sendResult: any = null;
 
-      // 2. Si tiene documento/media o si es solo texto
-      if (nextJob.mediaUrl) {
-        sendResult = await EvolutionApiService.sendMediaUrl({
-          number: nextJob.whatsappPhone,
-          mediaUrl: nextJob.mediaUrl,
-          caption: nextJob.textContent,
-          fileName: nextJob.fileName || 'documento.pdf',
-        });
-      } else {
-        sendResult = await EvolutionApiService.sendTextMessage({
-          number: nextJob.whatsappPhone,
-          text: nextJob.textContent,
-        });
-      }
-
-      // 2.1 Si Evolution no confirma el envío, NO marcar como SENT.
-      if (!sendResult || sendResult.success === false) {
-        throw new Error(
-          sendResult?.error || 'Evolution API no confirmó el envío del mensaje.',
-        );
-      }
-
-      // 3. REGISTRO OBLIGATORIO: Guardar evolutionMessageId para que el escudo fromMe NO auto-pause el bot
-      const sentMessageId = sendResult?.data?.key?.id;
-      if (sentMessageId) {
-        await prisma.processedWebhookEvent.create({
-          data: { messageId: sentMessageId },
-        }).catch(() => {});
-      }
-
-      // 4. Buscar o crear ticket para reflejar el envío en el CRM
+      // 2. Buscar ticket para usar su canal (Zernio principal / Evolution respaldo)
       const ticket = await prisma.chatTicket.findFirst({
         where: { whatsappPhone: nextJob.whatsappPhone },
         orderBy: { updatedAt: 'desc' },
       });
 
+      // 2.1 Enviar por texto o media por el canal principal disponible
+      if (nextJob.mediaUrl) {
+        sendResult = await WhatsAppOutboundService.sendMedia({
+          phone: nextJob.whatsappPhone,
+          mediaUrl: nextJob.mediaUrl,
+          caption: nextJob.textContent,
+          fileName: nextJob.fileName || 'documento.pdf',
+          mediaType: 'document',
+          ticketId: ticket?.id,
+        });
+      } else {
+        sendResult = await WhatsAppOutboundService.sendText({
+          phone: nextJob.whatsappPhone,
+          text: nextJob.textContent,
+          ticketId: ticket?.id,
+        });
+      }
+
+      // 2.2 Si ningún canal confirma el envío, NO marcar como SENT.
+      if (!sendResult || sendResult.success === false) {
+        throw new Error(
+          sendResult?.error || 'Ningún canal de WhatsApp confirmó el envío del mensaje.',
+        );
+      }
+
+      // 3. REGISTRO OBLIGATORIO: Guardar el id del mensaje para que el eco no auto-pause el bot.
+      //    (El servicio ya registra los ids Zernio; aquí se conserva el escudo para Evolution.)
+      const sentMessageId = sendResult?.messageId || sendResult?.data?.key?.id;
+      if (sentMessageId && sendResult?.channel !== 'zernio') {
+        await prisma.processedWebhookEvent.create({
+          data: { messageId: sentMessageId },
+        }).catch(() => {});
+      }
+
+      // 4. Reflejar el envío en el CRM si existe ticket
       if (ticket) {
         await prisma.chatMessage.create({
           data: {

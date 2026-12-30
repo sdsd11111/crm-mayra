@@ -54,6 +54,12 @@ interface InstanceStatus {
   success: boolean;
   instanceName: string;
   state: 'open' | 'connecting' | 'close' | 'DISCONNECTED' | 'UNREACHABLE' | string;
+  channelMode?: string;
+  zernio?: {
+    configured: boolean;
+    accountId?: string;
+    webhookConfigured?: boolean;
+  };
 }
 
 interface TaskItem {
@@ -989,10 +995,10 @@ function ConfiguracionView() {
               <div>
                 <h2 className="text-base font-bold text-[#1E2A3C] flex items-center gap-2">
                   <Radio className="text-[#166BA3]" size={18} />
-                  Conexión WhatsApp Evolution API
+                  WhatsApp — Zernio (principal) + Evolution API (respaldo)
                 </h2>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Gestiona la instancia de WhatsApp conectada para el bot automático y las asistentes.
+                  Zernio es el canal principal para el bot, el Centro WhatsApp y los envíos del CRM. Evolution API queda como respaldo automático.
                 </p>
               </div>
 
@@ -1018,10 +1024,10 @@ function ConfiguracionView() {
                 />
                 <div>
                   <span className="text-xs font-bold text-[#1E2A3C]">
-                    {isWaConnected ? 'Instancia Conectada y Operativa' : 'Instancia Desconectada / Sin sesión'}
+                    Zernio: {waStatus?.zernio?.configured ? 'Canal principal configurado' : 'Sin configurar'} · Evolution (respaldo): {isWaConnected ? 'Conectado' : 'Desconectado'}
                   </span>
                   <p className="text-[11px] text-gray-400">
-                    Instancia: <strong className="text-slate-600">{waStatus?.instanceName || 'mayra_castillo'}</strong> · Estado: <span className="font-mono">{waStatus?.state || 'desconocido'}</span>
+                    Cuenta Zernio: <strong className="text-slate-600">{waStatus?.zernio?.accountId || 'N/D'}</strong> · Instancia respaldo: <strong className="text-slate-600">{waStatus?.instanceName || 'mayra_castillo'}</strong> · Estado: <span className="font-mono">{waStatus?.state || 'desconocido'}</span>
                   </p>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 // backend/src/services/TaskNotificationService.ts
 import { prisma } from '../lib/prisma';
 import { PushNotificationService } from './PushNotificationService';
-import { EvolutionApiService } from './EvolutionApiService';
+import { WhatsAppOutboundService } from './WhatsAppOutboundService';
 import { stripInternalTags } from '../utils/taskTextUtils';
 
 
@@ -136,8 +136,8 @@ export class TaskNotificationService {
 
     lines.push('', `👉 Revisa el CRM aquí: ${taskUrl}`);
 
-    const result = await EvolutionApiService.sendTextMessage({
-      number: targetPhone,
+    const result = await WhatsAppOutboundService.sendText({
+      phone: targetPhone,
       text: lines.join('\n'),
     });
 

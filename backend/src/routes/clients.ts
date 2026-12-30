@@ -9,7 +9,7 @@ import { sanitizeTaxpayerForRole } from '../utils/sanitizeUtils';
 import { parseProspectSubject, buildProspectNotes } from '../utils/prospectUtils';
 import { generateSecurePin, isWeakPin } from '../utils/pinUtils';
 import { sanitizeAsistenteResponse } from '../middleware/asistenteSanitizer';
-import { EvolutionApiService } from '../services/EvolutionApiService';
+import { WhatsAppOutboundService } from '../services/WhatsAppOutboundService';
 import { TaxRegime, BillingFrequency, EntryType, BankAccount } from '@prisma/client';
 
 const router = Router();
@@ -1093,7 +1093,7 @@ router.post('/taxpayers/:taxpayerId/send-firma-tariff', async (req: Request, res
       `📞 *Teléfono:* 099 627 4187\n\n` +
       `_Requisitos Persona Natural: Foto de cédula ambos lados, selfie al mentón y correo._`;
 
-    const result = await EvolutionApiService.sendTextMessage({ number: phone, text: message });
+    const result = await WhatsAppOutboundService.sendText({ phone, text: message });
     if (!result.success) {
       res.status(502).json({
         success: false,
