@@ -293,6 +293,38 @@ export class MediaIngestionService {
     const finalFileName = fileName || `archivo_${Date.now()}.${defaultExt}`;
     const finalMime = mimeType || (isAudio ? 'audio/ogg' : isImage ? 'image/jpeg' : isVideo ? 'video/mp4' : 'application/pdf');
 
+    return this.processMediaBuffer({
+      phone,
+      clientIdentifier,
+      buffer,
+      mimeType: finalMime,
+      fileName: finalFileName,
+      mediaType: isAudio ? 'AUDIO' : isImage ? 'IMAGE' : isVideo ? 'VIDEO' : 'DOCUMENT',
+    });
+  }
+
+  /**
+   * Procesa un medio ya descargado (por ejemplo desde Zernio): lo sube a BunnyCDN,
+   * transcribe audio / aplica OCR a imágenes y devuelve la metadata lista para el CRM.
+   */
+  public static async processMediaBuffer({
+    phone,
+    clientIdentifier,
+    buffer,
+    mimeType,
+    fileName,
+    mediaType,
+  }: {
+    phone: string;
+    clientIdentifier?: string | null;
+    buffer: Buffer;
+    mimeType: string;
+    fileName: string;
+    mediaType: 'AUDIO' | 'IMAGE' | 'DOCUMENT' | 'VIDEO';
+  }): Promise<ProcessedMedia> {
+    const finalMime = mimeType || 'application/octet-stream';
+    const finalFileName = fileName || `archivo_${Date.now()}`;
+
     // Subir a BunnyCDN bajo clientes/{identificador}/chat-media
     const { bunnyUrl } = await BunnyStorageService.uploadWhatsappMedia({
       phone,
@@ -307,27 +339,19 @@ export class MediaIngestionService {
     let docCategory: string | undefined;
 
     // ── Transcripción de audio ──
-    if (isAudio) {
+    if (mediaType === 'AUDIO') {
       const result = await this.transcribeAudio(buffer, finalMime);
       if (result) transcription = result;
     }
 
     // ── OCR de imagen ──
-    if (isImage) {
+    if (mediaType === 'IMAGE') {
       const result = await this.extractImageText(buffer, finalMime);
       if (result) {
         ocrText = result.ocrText;
         docCategory = result.docCategory;
       }
     }
-
-    const mediaType: 'AUDIO' | 'IMAGE' | 'DOCUMENT' | 'VIDEO' = isAudio
-      ? 'AUDIO'
-      : isImage
-      ? 'IMAGE'
-      : isVideo
-      ? 'VIDEO'
-      : 'DOCUMENT';
 
     // Guardar adjunto si cliente está en flujo FIRMA_STEPS
     const session = await prisma.botSession.findUnique({

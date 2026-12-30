@@ -314,55 +314,62 @@ function WhatsAppView() {
           data.phone?.includes(selectedChat.whatsappPhone.slice(-8)));
 
       if (phoneMatch) {
-        if (data.message) {
-          const m = data.message;
+        const appendRealtimeMessage = (m: any, fallbackId: number) => {
+          if (!m) return;
           const senderType =
             m.senderType === 'CLIENT' || m.sender === 'CLIENT'
               ? 'client'
               : m.senderType === 'BOT' || m.sender === 'BOT' || m.sender === 'SYSTEM'
                 ? 'bot'
                 : 'agent';
+          setMessages((prev) => {
+            const id = String(m.id || fallbackId);
+            if (prev.some((x) => x.id === id)) return prev;
+            return [
+              ...prev,
+              {
+                id,
+                sender: senderType,
+                text: m.content || '',
+                timestamp: new Date(m.createdAt || Date.now()).toLocaleTimeString('es-EC', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+                mediaType: m.mediaType,
+                mediaUrl: m.mediaUrl,
+                fileName: m.fileName,
+              },
+            ];
+          });
+        };
 
+        if (data.message) {
+          appendRealtimeMessage(data.message, Date.now());
+        } else if (data.incomingMessage) {
           setMessages((prev) => [
             ...prev,
             {
-              id: String(m.id || Date.now()),
-              sender: senderType,
-              text: m.content || '',
-              timestamp: new Date(m.createdAt || Date.now()).toLocaleTimeString('es-EC', {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-              mediaType: m.mediaType,
-              mediaUrl: m.mediaUrl,
-              fileName: m.fileName,
+              id: String(Date.now()),
+              sender: 'client',
+              text: data.incomingMessage,
+              timestamp: new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }),
             },
           ]);
-        } else if (data.incomingMessage || data.botReply) {
-          if (data.incomingMessage) {
+        }
+
+        if (data.botReply) {
+          if (typeof data.botReply === 'string') {
             setMessages((prev) => [
               ...prev,
               {
-                id: String(Date.now()),
-                sender: 'client',
-                text: data.incomingMessage,
+                id: String(Date.now() + 1),
+                sender: 'bot',
+                text: data.botReply,
                 timestamp: new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }),
               },
             ]);
-          }
-          if (data.botReply) {
-            const botText = typeof data.botReply === 'string' ? data.botReply : data.botReply.content;
-            if (botText) {
-              setMessages((prev) => [
-                ...prev,
-                {
-                  id: String(Date.now() + 1),
-                  sender: 'bot',
-                  text: botText,
-                  timestamp: new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }),
-                },
-              ]);
-            }
+          } else {
+            appendRealtimeMessage({ ...data.botReply, senderType: 'BOT', sender: 'BOT' }, Date.now() + 1);
           }
         }
       }

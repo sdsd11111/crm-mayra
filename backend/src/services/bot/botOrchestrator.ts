@@ -188,6 +188,9 @@ export class BotOrchestrator {
       const createdT = await prisma.chatTicket.create({
         data: {
           whatsappPhone: rawPhone,
+          channel: msg.channel === 'zernio' ? 'zernio' : 'evolution',
+          zernioConversationId: msg.zernioConversationId || null,
+          zernioAccountId: msg.zernioAccountId || null,
           clientOwnerId: client?.id || null,
           queueType: 'OPERATIVA_CHICAS',
           subject: `Chat - ${client?.fullName || msg.senderName || 'Cliente WhatsApp'}`,
@@ -195,6 +198,17 @@ export class BotOrchestrator {
         },
       });
       currentTicketId = createdT.id;
+    } else if (msg.channel === 'zernio' && msg.zernioConversationId) {
+      await prisma.chatTicket
+        .update({
+          where: { id: currentTicketId },
+          data: {
+            channel: 'zernio',
+            zernioConversationId: msg.zernioConversationId,
+            zernioAccountId: msg.zernioAccountId || null,
+          },
+        })
+        .catch(() => {});
     }
 
     // 4.5 Entrega determinista de claves del SRI (usuario/RUC + contraseña).
@@ -206,6 +220,9 @@ export class BotOrchestrator {
         text: consolidatedText,
         clientOwnerId: client.id,
         ticketId: currentTicketId,
+        channel: msg.channel,
+        zernioConversationId: msg.zernioConversationId,
+        zernioAccountId: msg.zernioAccountId,
       });
 
       if (credentialReply) {
@@ -529,7 +546,7 @@ export class BotOrchestrator {
           sections: channelCtx.listMenu.sections,
           footerText: channelCtx.listMenu.footerText,
         });
-        const sentMsgId = sendRes?.id || sendRes?.message?.id;
+        const sentMsgId = ZernioService.extractSentMessageId(sendRes);
         if (sentMsgId) {
           await prisma.processedWebhookEvent.create({
             data: { messageId: `zernio_${sentMsgId}` },
@@ -545,7 +562,7 @@ export class BotOrchestrator {
           bodyText: replyText,
           buttons: channelCtx.buttons,
         });
-        const sentMsgId = sendRes?.id || sendRes?.message?.id;
+        const sentMsgId = ZernioService.extractSentMessageId(sendRes);
         if (sentMsgId) {
           await prisma.processedWebhookEvent.create({
             data: { messageId: `zernio_${sentMsgId}` },
@@ -567,7 +584,7 @@ export class BotOrchestrator {
           text: bubbles[i],
         });
 
-        const sentMsgId = sendRes?.id || sendRes?.message?.id;
+        const sentMsgId = ZernioService.extractSentMessageId(sendRes);
         if (sentMsgId) {
           await prisma.processedWebhookEvent.create({
             data: { messageId: `zernio_${sentMsgId}` },
@@ -609,8 +626,19 @@ export class BotOrchestrator {
     text: string;
     clientOwnerId: number;
     ticketId: number;
+    channel?: 'evolution' | 'zernio';
+    zernioConversationId?: string;
+    zernioAccountId?: string;
   }): Promise<string | null> {
-    const { phone, text, clientOwnerId, ticketId } = params;
+    const {
+      phone,
+      text,
+      clientOwnerId,
+      ticketId,
+      channel,
+      zernioConversationId,
+      zernioAccountId,
+    } = params;
     const trimmed = text.trim();
     const asksCredentials = /(clave|contrase[nñ]a|password|credencial)/i.test(trimmed);
     const isPinOnly = /^\D*\d{4}\D*$/.test(trimmed);
@@ -716,7 +744,17 @@ export class BotOrchestrator {
     let docNote = '';
     if (pendingDoc) {
       const docRes = await BotToolsRegistry
-        .sendClientDocument({ phone, clientOwnerId, ticketId }, { category: pendingDoc })
+        .sendClientDocument(
+          {
+            phone,
+            clientOwnerId,
+            ticketId,
+            channel,
+            zernioConversationId,
+            zernioAccountId,
+          },
+          { category: pendingDoc }
+        )
         .catch(() => null);
       if (docRes?.success) {
         docNote = '\n\n📄 También le acabo de enviar el documento solicitado.';
@@ -1574,6 +1612,9 @@ export class BotOrchestrator {
         text: 'clave sri firma iess sut',
         clientOwnerId: client.id,
         ticketId,
+        channel,
+        zernioConversationId,
+        zernioAccountId,
       });
       return {
         handled: true,

@@ -787,10 +787,11 @@ export class BotToolsRegistry {
           accountId: ctx.zernioAccountId,
           mediaUrl: doc.bunnyUrl,
           caption: captionText,
-          attachmentType: 'document',
+          attachmentType: 'file',
+          fileName: `${safeTitle}.${ext}`,
         });
         sendSuccess = true;
-        sentMsgId = zRes?.id || zRes?.message?.id;
+        sentMsgId = ZernioService.extractSentMessageId(zRes);
       } catch (err) {
         console.error('[sendClientDocument Zernio] Error al enviar documento:', err);
       }

@@ -326,6 +326,9 @@ model ChatTicket {
   clientOwnerId        Int?
   clientOwner          ClientOwner? @relation(fields: [clientOwnerId], references: [id])
   whatsappPhone        String
+  channel              String       @default("evolution") // evolution | zernio
+  zernioConversationId String?
+  zernioAccountId      String?
   queueType            String       @default("OPERATIVA_CHICAS") // OPERATIVA_CHICAS, GERENCIAL_MAYRA, COBRANZA
   subject              String
   status               String       @default("ABIERTO")

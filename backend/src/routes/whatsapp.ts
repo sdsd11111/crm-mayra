@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { prisma } from '../lib/prisma';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { EvolutionApiService } from '../services/EvolutionApiService';
+import { ZernioService } from '../services/ZernioService';
 
 import { BotOrchestrator } from '../services/bot/botOrchestrator';
 import { MediaIngestionService } from '../services/bot/mediaIngestionService';
@@ -706,10 +707,36 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
     // Modo Ciego: ASISTENTE solo responde tickets de OPERATIVA_CHICAS.
     if (await blockAssistantOutsideOperativa(req, res, ticketId)) return;
 
-    const result = await EvolutionApiService.sendTextMessage({
-      number: phone,
-      text: message,
-    });
+    const parsedTicketId = ticketId ? parseInt(String(ticketId), 10) : null;
+    const ticketForChannel = parsedTicketId
+      ? await prisma.chatTicket.findUnique({
+          where: { id: parsedTicketId },
+          select: { channel: true, zernioConversationId: true, zernioAccountId: true },
+        })
+      : null;
+
+    let result: any;
+    if (
+      ticketForChannel?.channel === 'zernio' &&
+      ticketForChannel.zernioConversationId
+    ) {
+      result = await ZernioService.sendTextMessage({
+        conversationId: ticketForChannel.zernioConversationId,
+        accountId: ticketForChannel.zernioAccountId || undefined,
+        text: message,
+      });
+      const sentId = ZernioService.extractSentMessageId(result);
+      if (sentId) {
+        await prisma.processedWebhookEvent
+          .create({ data: { messageId: `zernio_${sentId}` } })
+          .catch(() => {});
+      }
+    } else {
+      result = await EvolutionApiService.sendTextMessage({
+        number: phone,
+        text: message,
+      });
+    }
 
     if (ticketId) {
       // Registrar mensaje humano en BD
@@ -744,7 +771,10 @@ router.post('/send-reply', async (req: Request, res: Response): Promise<void> =>
 
     res.json({
       success: true,
-      message: 'Mensaje enviado exitosamente vía Evolution API.',
+      message:
+        ticketForChannel?.channel === 'zernio'
+          ? 'Mensaje enviado exitosamente vía Zernio.'
+          : 'Mensaje enviado exitosamente vía Evolution API.',
       data: result,
     });
   } catch (error) {
@@ -805,11 +835,45 @@ router.post('/send-media', upload.single('file'), async (req: Request, res: Resp
       mediaTypeStr = 'VIDEO';
     }
 
-    // 4. Enviar mediante Evolution API
+    // 4. Enviar mediante Evolution API o Zernio según el canal del ticket
     let sendResult: any = null;
     const isPttAudio = isPtt === 'true' || isPtt === true || (mediaTypeStr === 'AUDIO' && file.mimetype.includes('opus'));
+    const parsedTicketId = ticketId ? parseInt(String(ticketId), 10) : null;
+    const ticketForChannel = parsedTicketId
+      ? await prisma.chatTicket.findUnique({
+          where: { id: parsedTicketId },
+          select: { channel: true, zernioConversationId: true, zernioAccountId: true },
+        })
+      : null;
 
-    if (isPttAudio) {
+    if (
+      ticketForChannel?.channel === 'zernio' &&
+      ticketForChannel.zernioConversationId
+    ) {
+      const zernioAttachmentType =
+        mediaTypeStr === 'IMAGE'
+          ? 'image'
+          : mediaTypeStr === 'VIDEO'
+            ? 'video'
+            : mediaTypeStr === 'AUDIO'
+              ? 'audio'
+              : 'file';
+      sendResult = await ZernioService.sendMediaMessage({
+        conversationId: ticketForChannel.zernioConversationId,
+        accountId: ticketForChannel.zernioAccountId || undefined,
+        mediaUrl: bunnyUrl,
+        caption: caption || '',
+        attachmentType: zernioAttachmentType,
+        fileName: file.originalname,
+        isVoiceNote: isPttAudio,
+      });
+      const zSentId = ZernioService.extractSentMessageId(sendResult);
+      if (zSentId) {
+        await prisma.processedWebhookEvent
+          .create({ data: { messageId: `zernio_${zSentId}` } })
+          .catch(() => {});
+      }
+    } else if (isPttAudio) {
       // Nota de voz WhatsApp real PTT (Push-To-Talk)
       const base64Audio = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
       sendResult = await EvolutionApiService.sendWhatsAppAudio({
@@ -904,18 +968,47 @@ router.post('/send-media-url', async (req: Request, res: Response): Promise<void
     if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic'].includes(ext)) mediaTypeStr = 'IMAGE';
     else if (['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) mediaTypeStr = 'VIDEO';
 
-    // Mapear al formato de Evolution API
-    const evoMediaType: 'image' | 'video' | 'document' =
-      mediaTypeStr === 'IMAGE' ? 'image' : mediaTypeStr === 'VIDEO' ? 'video' : 'document';
+    const parsedTicketId = ticketId ? parseInt(String(ticketId), 10) : null;
+    const ticketForChannel = parsedTicketId
+      ? await prisma.chatTicket.findUnique({
+          where: { id: parsedTicketId },
+          select: { channel: true, zernioConversationId: true, zernioAccountId: true },
+        })
+      : null;
 
-    // Enviar mediante Evolution API (URL pública de BunnyCDN)
-    const sendResult = await EvolutionApiService.sendMediaMessage({
-      number: cleanPhone,
-      mediaUrl,
-      caption: caption || '',
-      fileName,
-      mediaType: evoMediaType,
-    });
+    let sendResult: any;
+    if (
+      ticketForChannel?.channel === 'zernio' &&
+      ticketForChannel.zernioConversationId
+    ) {
+      sendResult = await ZernioService.sendMediaMessage({
+        conversationId: ticketForChannel.zernioConversationId,
+        accountId: ticketForChannel.zernioAccountId || undefined,
+        mediaUrl,
+        caption: caption || '',
+        attachmentType: mediaTypeStr === 'IMAGE' ? 'image' : mediaTypeStr === 'VIDEO' ? 'video' : 'file',
+        fileName,
+      });
+      const zSentId = ZernioService.extractSentMessageId(sendResult);
+      if (zSentId) {
+        await prisma.processedWebhookEvent
+          .create({ data: { messageId: `zernio_${zSentId}` } })
+          .catch(() => {});
+      }
+    } else {
+      // Mapear al formato de Evolution API
+      const evoMediaType: 'image' | 'video' | 'document' =
+        mediaTypeStr === 'IMAGE' ? 'image' : mediaTypeStr === 'VIDEO' ? 'video' : 'document';
+
+      // Enviar mediante Evolution API (URL pública de BunnyCDN)
+      sendResult = await EvolutionApiService.sendMediaMessage({
+        number: cleanPhone,
+        mediaUrl,
+        caption: caption || '',
+        fileName,
+        mediaType: evoMediaType,
+      });
+    }
 
     // Registrar en BD y actualizar ticket si se proporcionó ticketId
     if (ticketId) {

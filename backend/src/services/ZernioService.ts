@@ -1,6 +1,6 @@
 // backend/src/services/ZernioService.ts
 import crypto from 'crypto';
-import { phoneMatchKey } from '../utils/phoneUtils';
+import { digitsOnly, phoneMatchKey } from '../utils/phoneUtils';
 
 export interface ZernioReplyButton {
   id: string;
@@ -18,22 +18,40 @@ export interface ZernioListSection {
   rows: ZernioListRow[];
 }
 
+export interface ZernioAttachment {
+  type: string; // image | video | file | audio | sticker | share
+  url: string;
+  mimeType?: string;
+  fileName?: string;
+  payload?: {
+    voice?: boolean;
+    id?: string;
+    [key: string]: any;
+  };
+}
+
 export interface ParsedZernioInbound {
   event: string;
+  eventId: string;
   messageId: string;
+  platformMessageId: string;
+  platform: string;
   conversationId: string;
   accountId: string;
-  direction: 'inbound' | 'outbound' | string;
+  direction: 'incoming' | 'outgoing' | string;
   senderPhone: string;
   senderName?: string;
   text: string;
+  attachments: ZernioAttachment[];
   buttonReplyId?: string;
   buttonReplyTitle?: string;
+  timestamp?: string;
 }
 
 /**
- * Servicio estático para integrar Zernio API (WhatsApp Business Cloud API):
- * validación de webhooks HMAC, lista blanca de pruebas, envío de texto y botones nativos.
+ * Servicio estático para integrar Zernio API (WhatsApp Business Cloud API / Inbox):
+ * validación de webhooks HMAC, lista blanca opcional de pruebas, envío de texto,
+ * botones/listas nativas, archivos multimedia y descarga autenticada de adjuntos.
  */
 export class ZernioService {
   private static readonly BASE_URL = 'https://api.zernio.com';
@@ -80,8 +98,9 @@ export class ZernioService {
   }
 
   /**
-   * Control de lista blanca por teléfono para pruebas seguras.
-   * Si ZERNIO_ALLOWED_PHONES está definido, solo permite esos números.
+   * Control de lista blanca opcional por teléfono para pruebas seguras.
+   * Si ZERNIO_ALLOWED_PHONES está vacío o no definido, se permite cualquier número
+   * (mismo comportamiento abierto que Evolution API).
    */
   public static isPhoneAllowed(phone: string): boolean {
     const rawAllowlist = (process.env.ZERNIO_ALLOWED_PHONES || '').trim();
@@ -98,15 +117,19 @@ export class ZernioService {
   }
 
   /**
-   * Extrae de forma uniforme los datos de un evento `message.received` de Zernio,
-   * soportando texto plano y respuestas de botones interactivos nativos.
+   * Extrae de forma uniforme los datos de `message.received` / `message.sent`
+   * de Zernio, incluyendo texto, adjuntos y respuestas de botones/listas nativas.
    */
   public static extractIncomingMessage(payload: any): ParsedZernioInbound {
     const event = String(payload?.event || '');
     const msg = payload?.message || {};
     const conv = payload?.conversation || {};
     const acc = payload?.account || {};
+    const meta = payload?.metadata && typeof payload.metadata === 'object' ? payload.metadata : {};
 
+    const direction = String(msg?.direction || 'incoming');
+
+    // Button/list reply metadata: Zernio expone los campos en payload.metadata.
     const buttonReply =
       msg?.interactive?.button_reply ||
       msg?.interactive?.list_reply ||
@@ -114,40 +137,98 @@ export class ZernioService {
       msg?.postback ||
       null;
 
-    const buttonReplyId = buttonReply?.id || buttonReply?.payload
-      ? String(buttonReply.id || buttonReply.payload)
-      : undefined;
+    const buttonReplyId =
+      meta?.interactiveId ||
+      meta?.buttonPayload ||
+      meta?.quickReplyPayload ||
+      meta?.postbackPayload ||
+      buttonReply?.id ||
+      buttonReply?.payload ||
+      undefined;
     const buttonReplyTitle =
-      buttonReply?.title || buttonReply?.text
-        ? String(buttonReply.title || buttonReply.text)
-        : undefined;
+      meta?.postbackTitle ||
+      buttonReply?.title ||
+      buttonReply?.text ||
+      (buttonReplyId && msg?.text ? String(msg.text) : undefined);
 
-    const rawText =
+    const attachments: ZernioAttachment[] = Array.isArray(msg?.attachments)
+      ? msg.attachments
+          .filter((a: any) => a && typeof a === 'object')
+          .map((a: any) => ({
+            type: String(a.type || 'file').toLowerCase(),
+            url: String(a.url || ''),
+            mimeType: a.mimeType ? String(a.mimeType) : undefined,
+            fileName: a.fileName ? String(a.fileName) : undefined,
+            payload: a.payload && typeof a.payload === 'object' ? a.payload : undefined,
+          }))
+          .filter((a: ZernioAttachment) => Boolean(a.url))
+      : [];
+
+    // Sender precedence:
+    //  - Entrante: sender.phoneNumber (E.164), luego sender.id (teléfono), luego participante.
+    //  - Saliente: el remitente es el negocio; el contacto es conversation.participantId.
+    const senderPhoneNumber = String(msg?.sender?.phoneNumber || '').trim();
+    const senderId = String(msg?.sender?.id || '').trim();
+    const senderIdDigits = digitsOnly(senderId);
+    const participantId = String(conv?.participantId || '').trim();
+    const participantDigits = digitsOnly(participantId);
+
+    const rawSenderId =
+      direction === 'outgoing'
+        ? participantDigits || digitsOnly(senderPhoneNumber) || senderIdDigits
+        : digitsOnly(senderPhoneNumber) || (senderIdDigits.length >= 9 ? senderIdDigits : '') || participantDigits;
+
+    const eventId = String(payload?.id || '');
+    const platformMessageId = String(msg?.platformMessageId || '');
+    const internalId = String(msg?.id || '');
+
+    // El id de plataforma (wamid) coincide con el messageId que devuelve el endpoint de envío.
+    const messageId = platformMessageId || internalId || eventId;
+
+    const messageText = String(
       msg?.text ??
-      msg?.body ??
-      buttonReplyTitle ??
-      buttonReplyId ??
-      '';
-
-    const rawSenderId = String(
-      msg?.sender?.id ||
-        msg?.from ||
-        conv?.participant?.id ||
+        msg?.body ??
+        msg?.caption ??
         ''
-    );
+    ).trim();
+
+    const rawText = messageText || buttonReplyTitle || buttonReplyId || '';
 
     return {
       event,
-      messageId: String(msg?.id || payload?.id || ''),
+      eventId,
+      messageId,
+      platformMessageId,
+      platform: String(msg?.platform || ''),
       conversationId: String(msg?.conversationId || conv?.id || ''),
-      accountId: String(acc?.id || this.getDefaultAccountId()),
-      direction: String(msg?.direction || 'inbound'),
-      senderPhone: rawSenderId.replace(/\D/g, ''),
-      senderName: msg?.sender?.name ? String(msg.sender.name) : undefined,
+      accountId: String(acc?.accountId || acc?.id || this.getDefaultAccountId()),
+      direction,
+      senderPhone: rawSenderId,
+      senderName: msg?.sender?.name
+        ? String(msg.sender.name)
+        : conv?.participantName
+          ? String(conv.participantName)
+          : undefined,
       text: String(rawText).trim(),
-      buttonReplyId,
-      buttonReplyTitle,
+      attachments,
+      buttonReplyId: buttonReplyId !== undefined ? String(buttonReplyId) : undefined,
+      buttonReplyTitle: buttonReplyTitle !== undefined ? String(buttonReplyTitle) : undefined,
+      timestamp: msg?.sentAt ? String(msg.sentAt) : undefined,
     };
+  }
+
+  /**
+   * Extrae el ID de mensaje de la respuesta de envío de Zernio.
+   * Respuesta real: { success: true, data: { messageId, conversationId, ... } }
+   */
+  public static extractSentMessageId(response: any): string | undefined {
+    const id =
+      response?.data?.messageId ||
+      response?.messageId ||
+      response?.id ||
+      response?.message?.id ||
+      response?.data?.id;
+    return id ? String(id) : undefined;
   }
 
   /**
@@ -197,7 +278,6 @@ export class ZernioService {
 
   /**
    * Envía un mensaje interactivo con botones de respuesta nativos de WhatsApp (máx. 3 botones).
-   * Zernio usa el campo top-level `buttons` (postback) en lugar de `interactive.type = "button"`.
    */
   public static async sendInteractiveButtons(params: {
     conversationId: string;
@@ -274,20 +354,81 @@ export class ZernioService {
 
   /**
    * Envía un archivo multimedia o documento (PDF) a una conversación de Zernio Inbox.
+   * Zernio usa attachmentType: image | video | audio | file | sticker (NO "document").
    */
   public static async sendMediaMessage(params: {
     conversationId: string;
     accountId?: string;
     mediaUrl: string;
     caption?: string;
-    attachmentType?: 'document' | 'image' | 'video' | 'audio';
+    attachmentType?: 'document' | 'image' | 'video' | 'audio' | 'file';
+    fileName?: string;
+    isVoiceNote?: boolean;
   }): Promise<any> {
     const accountId = params.accountId || this.getDefaultAccountId();
-    return this.postInboxMessage(params.conversationId, {
+    const rawType = params.attachmentType || 'file';
+    const zernioType =
+      rawType === 'document' ? 'file' : rawType;
+
+    const payload: Record<string, any> = {
       accountId,
       message: params.caption || '',
       attachmentUrl: params.mediaUrl,
-      attachmentType: params.attachmentType || 'document',
+      attachmentType: zernioType,
+    };
+
+    if (zernioType === 'file' && params.fileName) {
+      payload.attachmentName = params.fileName.slice(0, 200);
+    }
+    if (zernioType === 'audio' && params.isVoiceNote) {
+      payload.voiceNote = true;
+    }
+
+    return this.postInboxMessage(params.conversationId, payload);
+  }
+
+  /**
+   * Descarga un adjunto entrante de Zernio.
+   * Los adjuntos de WhatsApp apuntan a /v1/whatsapp/media/{mediaId} y exigen
+   * Authorization: Bearer <ZERNIO_API_KEY>. Los CDN externos se descargan sin token.
+   */
+  public static async downloadMedia(url: string): Promise<{
+    buffer: Buffer;
+    contentType: string;
+    fileName?: string;
+  }> {
+    const fullUrl = /^https?:\/\//i.test(url)
+      ? url
+      : `${this.BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+
+    const headers: Record<string, string> = {};
+    const isZernioUrl = fullUrl.startsWith(this.BASE_URL) || fullUrl.includes('/v1/whatsapp/media/');
+    if (isZernioUrl) {
+      const apiKey = this.getApiKey();
+      if (apiKey) {
+        headers.Authorization = `Bearer ${apiKey}`;
+      }
+    }
+
+    const response = await fetch(fullUrl, {
+      headers,
+      signal: AbortSignal.timeout(30000),
     });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      throw new Error(`Zernio media HTTP ${response.status}: ${errText.slice(0, 200)}`);
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    const contentType = response.headers.get('content-type') || 'application/octet-stream';
+    const disposition = response.headers.get('content-disposition') || '';
+    const nameMatch = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+    const fileName = nameMatch ? decodeURIComponent(nameMatch[1].replace(/"/g, '').trim()) : undefined;
+
+    return {
+      buffer: Buffer.from(arrayBuffer),
+      contentType,
+      fileName,
+    };
   }
 }
