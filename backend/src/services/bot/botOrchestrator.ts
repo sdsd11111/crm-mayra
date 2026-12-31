@@ -543,14 +543,36 @@ export class BotOrchestrator {
     replyText: string,
     channelCtx?: ChannelContext
   ): Promise<void> {
-    if (
-      channelCtx?.channel === 'zernio' &&
-      channelCtx.zernioConversationId
-    ) {
+    // Conversaciones que llegan por Zernio SIEMPRE responden por Zernio.
+    // No se mezcla con Evolution aunque falte el conversationId en el payload:
+    // en ese caso se busca la conversación en la bandeja de Zernio por teléfono.
+    if (channelCtx?.channel === 'zernio') {
+      let conversationId = channelCtx.zernioConversationId || '';
+      let accountId = channelCtx.zernioAccountId;
+
+      if (!conversationId) {
+        try {
+          const found = await ZernioService.findConversationByPhone(rawPhone);
+          if (found) {
+            conversationId = found.conversationId;
+            accountId = accountId || found.accountId;
+          }
+        } catch (err: any) {
+          console.warn('[BotOrchestrator] No se pudo resolver conversación Zernio:', err?.message || err);
+        }
+      }
+
+      if (!conversationId) {
+        console.error(
+          `[BotOrchestrator] Mensaje Zernio de ${rawPhone} sin conversationId; se omite envío para no mezclar canales.`
+        );
+        return;
+      }
+
       if (channelCtx.listMenu) {
         const sendRes = await ZernioService.sendInteractiveList({
-          conversationId: channelCtx.zernioConversationId,
-          accountId: channelCtx.zernioAccountId,
+          conversationId,
+          accountId,
           bodyText: replyText,
           buttonLabel: channelCtx.listMenu.buttonLabel,
           sections: channelCtx.listMenu.sections,
@@ -567,8 +589,8 @@ export class BotOrchestrator {
 
       if (channelCtx.buttons && channelCtx.buttons.length > 0) {
         const sendRes = await ZernioService.sendInteractiveButtons({
-          conversationId: channelCtx.zernioConversationId,
-          accountId: channelCtx.zernioAccountId,
+          conversationId,
+          accountId,
           bodyText: replyText,
           buttons: channelCtx.buttons,
         });
@@ -589,8 +611,8 @@ export class BotOrchestrator {
         }
 
         const sendRes = await ZernioService.sendTextMessage({
-          conversationId: channelCtx.zernioConversationId,
-          accountId: channelCtx.zernioAccountId,
+          conversationId,
+          accountId,
           text: bubbles[i],
         });
 
