@@ -14,9 +14,21 @@ export interface ProcessedMedia {
 
 // ─────────────────────────── Gemini Multimodal ───────────────────────────────
 
+// Modelos Gemini multimodales vigentes. El modelo `gemini-2.0-flash-exp` fue
+// retirado por Google (devuelve 404). Se puede sobreescribir con GEMINI_MODEL.
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
+
+function getGeminiModels(): string[] {
+  const override = (process.env.GEMINI_MODEL || '').trim();
+  const primary = override || DEFAULT_GEMINI_MODEL;
+  return [primary, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== primary)];
+}
+
 /**
- * Llama a la API de Gemini 2.0 Flash con un payload de contenido (texto + inline data)
- * Retorna el texto generado o null si falla.
+ * Llama a la API de Gemini con un payload de contenido (texto + inline data)
+ * probando el modelo configurado y modelos de respaldo si alguno no está disponible.
+ * Retorna el texto generado o null si todos fallan.
  */
 async function callGemini(
   parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>,
@@ -25,36 +37,40 @@ async function callGemini(
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent?key=${apiKey}`;
-    const body = {
-      system_instruction: { parts: [{ text: instruction }] },
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 1024,
-      },
-    };
+  const body = {
+    system_instruction: { parts: [{ text: instruction }] },
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      temperature: 0.1,
+      maxOutputTokens: 2048,
+    },
+  };
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+  for (const model of getGeminiModels()) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
 
-    if (!res.ok) {
-      const err = await res.text();
-      console.error('[Gemini] Error HTTP:', res.status, err.slice(0, 200));
+      if (!res.ok) {
+        const err = await res.text();
+        console.error(`[Gemini] Error HTTP (${model}):`, res.status, err.slice(0, 200));
+        continue;
+      }
+
+      const data = await res.json();
+      const text: string = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
+      if (text) return text;
       return null;
+    } catch (err) {
+      console.error(`[Gemini] Error en llamada (${model}):`, err);
     }
-
-    const data = await res.json();
-    const text: string = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
-    return text || null;
-  } catch (err) {
-    console.error('[Gemini] Error en llamada:', err);
-    return null;
   }
+
+  return null;
 }
 
 /**
@@ -63,8 +79,15 @@ async function callGemini(
  */
 async function transcribeAudioGemini(audioBuffer: Buffer, mimeType: string): Promise<string | null> {
   const base64Audio = audioBuffer.toString('base64');
-  // Normalizar mimeType: Gemini acepta audio/ogg, audio/mp4, audio/mpeg, audio/wav
-  const safeMime = mimeType.startsWith('audio/') ? mimeType : 'audio/ogg';
+  // Normalizar mimeType: Gemini acepta audio/ogg, audio/mp4, audio/mpeg, audio/wav.
+  // Algunos webhooks (Zernio/WhatsApp) envían parámetros como "audio/ogg; codecs=opus".
+  const rawMime = String(mimeType || '').split(';')[0].trim().toLowerCase();
+  const safeMime =
+    rawMime === 'audio/opus'
+      ? 'audio/ogg'
+      : rawMime.startsWith('audio/')
+        ? rawMime
+        : 'audio/ogg';
 
   const result = await callGemini(
     [
@@ -236,7 +259,7 @@ export class MediaIngestionService {
       }
     }
 
-    console.warn('[MediaIngestion] No se pudo transcribir audio — sin API keys configuradas');
+    console.warn('[MediaIngestion] No se pudo transcribir audio — Gemini/Groq/OpenAI fallaron o no están configurados');
     return null;
   }
 
